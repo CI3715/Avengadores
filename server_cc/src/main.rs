@@ -34,7 +34,7 @@ async fn ping() -> Json<Ping> {
 
     let ms = Ping {
         estado: String::from("ok"),
-        mensaje: String::from("holis"),
+        mensaje: String::from("Servidor Cuentas Claras activo"),
         version: String::from("0.1.0"),
         timestamp: now_utc.to_rfc3339() 
     };
