@@ -1,0 +1,9 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dominio",
+    "crates/aplicacion",
+    "crates/infraestructura",
+    "server_cc",
+    "tauri-app/src-tauri",
+]

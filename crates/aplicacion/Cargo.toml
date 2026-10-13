@@ -1,0 +1,12 @@
+[package]
+name = "aplicacion"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dominio = { path = "../dominio" }
+rust_decimal = { version = "1.36", features = ["serde-with-str"] }
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "1.0"
+uuid = { version = "1.10", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
