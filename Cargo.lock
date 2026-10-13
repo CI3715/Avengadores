@@ -3752,6 +3752,7 @@ dependencies = [
  "aplicacion",
  "dominio",
  "infraestructura",
+ "rust_decimal",
  "serde",
  "serde_json",
  "tauri",

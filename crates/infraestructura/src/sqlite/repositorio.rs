@@ -3,10 +3,13 @@ use aplicacion::puertos::RepositorioLibro;
 use dominio::EventoLibro;
 use rusqlite::{params, Connection};
 use std::path::Path;
+use std::sync::Mutex;
 
 /// Adaptador de infraestructura para el almacenamiento local del libro en SQLite embebido.
+/// Envuelve la conexion en un Mutex para proveer seguridad en entornos concurrentes (Send + Sync),
+/// satisfaciendo los requerimientos de puertos de aplicacion y el gestor de estado de Tauri.
 pub struct RepositorioSqlite {
-    conn: Connection,
+    conn: Mutex<Connection>,
 }
 
 impl RepositorioSqlite {
@@ -17,7 +20,9 @@ impl RepositorioSqlite {
             ErrorAplicacion::Repositorio(format!("No fue posible abrir el archivo SQLite local: {}", e))
         })?;
 
-        let mut repo = Self { conn };
+        let repo = Self {
+            conn: Mutex::new(conn),
+        };
         repo.inicializar_tablas()?;
         Ok(repo)
     }
@@ -29,7 +34,9 @@ impl RepositorioSqlite {
             ErrorAplicacion::Repositorio(format!("No fue posible inicializar SQLite en memoria: {}", e))
         })?;
 
-        let mut repo = Self { conn };
+        let repo = Self {
+            conn: Mutex::new(conn),
+        };
         repo.inicializar_tablas()?;
         Ok(repo)
     }
@@ -37,32 +44,34 @@ impl RepositorioSqlite {
     /// Ejecuta la definicion del esquema de datos (DDL).
     /// El libro se modela como una secuencia inmutable de eventos (Event Sourcing).
     /// La clave primaria en la columna 'id' respalda la propiedad de idempotencia (INV-13).
-    pub fn inicializar_tablas(&mut self) -> Result<(), ErrorAplicacion> {
-        self.conn
-            .execute(
-                "CREATE TABLE IF NOT EXISTS eventos_libro (
-                    id TEXT PRIMARY KEY,
-                    tipo TEXT NOT NULL,
-                    timestamp TEXT NOT NULL,
-                    dispositivo_origen TEXT NOT NULL,
-                    payload TEXT NOT NULL
-                );",
-                [],
-            )
-            .map_err(|e| {
-                ErrorAplicacion::Repositorio(format!("Fallo al crear la tabla eventos_libro: {}", e))
-            })?;
+    pub fn inicializar_tablas(&self) -> Result<(), ErrorAplicacion> {
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+        })?;
+
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS eventos_libro (
+                id TEXT PRIMARY KEY,
+                tipo TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                dispositivo_origen TEXT NOT NULL,
+                payload TEXT NOT NULL
+            );",
+            [],
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Fallo al crear la tabla eventos_libro: {}", e))
+        })?;
 
         // Indice secundario sobre la marca temporal para garantizar orden determinista
         // al reconstruir las proyecciones de cuentas.
-        self.conn
-            .execute(
-                "CREATE INDEX IF NOT EXISTS idx_eventos_timestamp ON eventos_libro (timestamp);",
-                [],
-            )
-            .map_err(|e| {
-                ErrorAplicacion::Repositorio(format!("Fallo al indexar eventos por marca temporal: {}", e))
-            })?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_eventos_timestamp ON eventos_libro (timestamp);",
+            [],
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Fallo al indexar eventos por marca temporal: {}", e))
+        })?;
 
         Ok(())
     }
@@ -83,16 +92,19 @@ impl RepositorioLibro for RepositorioSqlite {
             ErrorAplicacion::Repositorio(format!("Error serializando payload del evento {}: {}", id_str, e))
         })?;
 
-        self.conn
-            .execute(
-                "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT(id) DO NOTHING;",
-                params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
-            )
-            .map_err(|e| {
-                ErrorAplicacion::Repositorio(format!("Error ejecutando insercion de evento en SQLite: {}", e))
-            })?;
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+        })?;
+
+        conn.execute(
+            "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO NOTHING;",
+            params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Error ejecutando insercion de evento en SQLite: {}", e))
+        })?;
 
         Ok(())
     }
@@ -100,8 +112,11 @@ impl RepositorioLibro for RepositorioSqlite {
     /// Recupera la secuencia completa de eventos registrados, ordenada cronologicamente.
     /// A partir de esta coleccion, la capa de aplicacion calcula el estado proyectado de las cuentas.
     fn listar_eventos(&self) -> Result<Vec<EventoLibro>, ErrorAplicacion> {
-        let mut stmt = self
-            .conn
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+        })?;
+
+        let mut stmt = conn
             .prepare("SELECT payload FROM eventos_libro ORDER BY timestamp ASC;")
             .map_err(|e| {
                 ErrorAplicacion::Repositorio(format!("Error compilando consulta de eventos: {}", e))
