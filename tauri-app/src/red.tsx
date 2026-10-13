@@ -1,44 +1,13 @@
+
 import { useState } from "react";
 import axios from "axios";
 
-// temporal, deberia crearse una carpeta de componentes 
 interface RespuestaPing {
   estado: string;
   mensaje: string;
   version: string;
   timestamp: string;
 }
-
-function App() {
-
-  const {data, loading, error, statusCode, latencia, verificar} = Fetchinador('http://127.0.0.1:3000/ping')
-
-  return(
-    <div className="App">
-      <h1> Cuentas Claras </h1>
-
-      <button onClick={verificar} disabled={loading}>
-        Verificar Conexión con el Servidor
-      </button>
-
-      <p>
-        Estado:{" "}
-        {loading ? "Verificando..." : data ? "Conectado" : error ? "Error" : "Desconectado"}
-      </p>
-
-      {data && (
-        <ul>
-          <li>Mensaje: {data.mensaje}</li>
-          <li>Versión: {data.version}</li>
-          <li>Latencia: {latencia} ms</li>
-          <li>Código HTTP: {statusCode}</li>
-        </ul>
-      )}
-      {error && <p>{error}</p>}
-    </div>
-  );
-}
-
 
 export function Fetchinador(url: string) {
   const [data, setData] = useState<RespuestaPing | null>(null);
@@ -79,5 +48,3 @@ export function Fetchinador(url: string) {
   } 
   return {data, loading, error, statusCode, latencia, verificar}
 }
-
-export default App
