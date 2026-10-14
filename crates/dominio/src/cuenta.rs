@@ -62,4 +62,10 @@ impl Cuenta {
             saldo_actual: saldo_inicial,
         })
     }
+
+    /// Getter para la moneda (la moneda no puede cambiarse luego).
+    pub fn moneda(&self) -> CodigoMoneda {
+        self.moneda
+    }
+
 }
