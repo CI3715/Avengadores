@@ -29,14 +29,14 @@ pub struct CrearCuentaPayload {
 
 /// Comando IPC para consultar el catalogo de monedas soportadas por el sistema (RF-CAM-01).
 #[tauri::command]
-pub fn listar_monedas() -> Result<Vec<MonedaDto>, String> {
+fn listar_monedas() -> Result<Vec<MonedaDto>, String> {
     let use_case = ListarMonedasUseCase::nuevo();
     Ok(use_case.ejecutar())
 }
 
 /// Comando IPC para consultar las cuentas existentes y los subtotales por moneda (RF-LIB-01, INV-02).
 #[tauri::command]
-pub fn listar_cuentas(state: State<'_, AppState>) -> Result<ResumenCuentasDto, String> {
+fn listar_cuentas(state: State<'_, AppState>) -> Result<ResumenCuentasDto, String> {
     let repo = state
         .repo
         .lock()
@@ -54,7 +54,7 @@ pub fn listar_cuentas(state: State<'_, AppState>) -> Result<ResumenCuentasDto, S
 
 /// Comando IPC para crear una nueva cuenta financiera en el libro inmutable (RF-SOC-03).
 #[tauri::command]
-pub fn crear_cuenta(
+fn crear_cuenta(
     state: State<'_, AppState>,
     payload: CrearCuentaPayload,
 ) -> Result<CuentaDto, String> {
