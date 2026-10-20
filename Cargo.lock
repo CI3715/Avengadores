@@ -1874,6 +1874,7 @@ dependencies = [
  "chrono",
  "dominio",
  "rusqlite",
+ "rust_decimal",
  "serde",
  "serde_json",
  "thiserror 1.0.69",
@@ -3750,6 +3751,7 @@ name = "tauri-app"
 version = "0.1.0"
 dependencies = [
  "aplicacion",
+ "chrono",
  "dominio",
  "infraestructura",
  "rust_decimal",
@@ -3758,6 +3760,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "uuid",
 ]
 
 [[package]]
