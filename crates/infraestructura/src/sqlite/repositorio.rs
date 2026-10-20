@@ -83,9 +83,7 @@ impl RepositorioLibro for RepositorioSqlite {
     /// duplicado no altere el estado ni dispare fallos de ejecucion (Invariante INV-13).
     fn guardar_evento(&mut self, evento: &EventoLibro) -> Result<(), ErrorAplicacion> {
         let id_str = evento.id().to_string();
-        let tipo_str = match evento {
-            EventoLibro::CuentaCreada(_) => "CuentaCreada",
-        };
+        let tipo_str = evento.tipo_str();
         let timestamp_str = evento.timestamp().to_rfc3339();
         let dispositivo = evento.dispositivo_origen();
         let payload_json = serde_json::to_string(evento).map_err(|e| {
@@ -153,11 +151,9 @@ impl RepositorioLibro for RepositorioSqlite {
         let nombre_normalizado = nombre.trim().to_lowercase();
 
         for evento in eventos {
-            match evento {
-                EventoLibro::CuentaCreada(cuenta) => {
-                    if cuenta.nombre.trim().to_lowercase() == nombre_normalizado {
-                        return Ok(true);
-                    }
+            if let EventoLibro::CuentaCreada(cuenta) = evento {
+                if cuenta.nombre.trim().to_lowercase() == nombre_normalizado {
+                    return Ok(true);
                 }
             }
         }

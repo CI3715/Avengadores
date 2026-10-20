@@ -38,11 +38,9 @@ impl RepositorioLibro for RepositorioEnMemoria {
     fn existe_cuenta_con_nombre(&self, nombre: &str) -> Result<bool, ErrorAplicacion> {
         let nombre_normalizado = nombre.trim().to_lowercase();
         for evento in &self.eventos {
-            match evento {
-                EventoLibro::CuentaCreada(cuenta) => {
-                    if cuenta.nombre.trim().to_lowercase() == nombre_normalizado {
-                        return Ok(true);
-                    }
+            if let EventoLibro::CuentaCreada(cuenta) = evento {
+                if cuenta.nombre.trim().to_lowercase() == nombre_normalizado {
+                    return Ok(true);
                 }
             }
         }
