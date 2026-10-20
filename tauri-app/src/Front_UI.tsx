@@ -3,13 +3,7 @@ import { Fetchinador } from "./red";
 import "./App.css";
 import logo1 from './assets/dolar-de-saco.svg';
 
-// temporal, deberia crearse una carpeta de componentes 
-// interface RespuestaPing {
-//   estado: string;
-//   mensaje: string;
-//   version: string;
-//   timestamp: string;
-// }
+
 
 interface sidebarArg{
   titulo: string
@@ -74,8 +68,6 @@ function Status(){
 }
 function App() {
 
-
-
   return(
     <div className="contenedores">
       <SideBar titulo="barra" />
@@ -84,46 +76,5 @@ function App() {
     </div>
   );
 }
-
-
-// export function Fetchinador(url: string) {
-//   const [data, setData] = useState<RespuestaPing | null>(null);
-//   const [loading, setLoading] = useState(false);
-//   const [error, setError] = useState<string | null>(null);
-//   const [statusCode, setStatusCode] = useState(-1);
-//   const [latencia, setLatencia] = useState<number | null>(null);
-
-//   const verificar = () => {
-//     setLoading(true)
-//     setError(null)
-//     setData(null)
-//     setLatencia(null)
-
-//     // medir el tiempo de inicio para calcular la latencia
-//     const inicio = performance.now()
-
-//     axios
-//       .get(url)
-//       .then((response) => {
-//         setData(response.data);
-//         setStatusCode(response.status)
-//       })
-//       .catch((error) => {
-//         if(error.response){ // EL SERVIDOR RESPONDIO, pero con error... ñoelamadre
-//           setStatusCode(error.response.status)
-//           setError(`El servidor respondió con un error (código ${error.response.status})`);
-//         }
-//         else{ // y este adicional para cuando el server esta apagafo y no recive respuesta
-//           setStatusCode(0)
-//           setError(`No se recibió respuesta del servidor`);
-//         }
-//       } )
-//       .finally(() => {
-//         setLatencia(Math.round(performance.now() - inicio)) // calcular la latencia en milisegundos
-//         setLoading(false)
-//       })
-//   } 
-//   return {data, loading, error, statusCode, latencia, verificar}
-// }
 
 export default App

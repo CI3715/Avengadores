@@ -7,7 +7,7 @@
 .contenedores{
   display: flex;
   flex-direction: row;
-  
+  justify-content:left;
   margin: 0;
   padding: 0;
   background-color: beige;
@@ -16,14 +16,16 @@
 
 .sidebar{
   background-color: burlywood;
-  flex: 0 0 30%;
+  min-width: 150px;
+  max-width: 200px;
   height: 100vh;
+  padding: 5px;
   
 }
 
 .page{
   background-color: blanchedalmond;
-  flex: 0 0 70%;
+  width: 100%;
 }
 
 .SideBar-Button{
@@ -31,7 +33,8 @@
   flex-direction: row;
   width: 100%;
   height: 40px;
-  margin: 6px;
+  margin-top: 4px;
+  margin-bottom: 4px;
   background-color: chocolate;
   
   border-radius: 6px;
@@ -41,8 +44,8 @@
 
 .sidebar-iconito{
   width: 20%;
-  height: 100%;
-  margin-left: 5%;
+  height: 90%;
+  margin-left: 5px;
 }
 
 .sidebar-iconito img{
