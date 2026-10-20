@@ -33,6 +33,7 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                         }
                     } else { cuentas.insert(cuenta.id, cuenta); }
                 }
+                _ => {}
             }
         }
         let mut cuentas: Vec<_> = cuentas.into_values().collect();
@@ -57,4 +58,3 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
         })
     }
 }
-

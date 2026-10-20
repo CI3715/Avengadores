@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +45,74 @@ pub struct ErrorValidacionDto {
     pub mensaje: String,
 }
 
+// -------------------------------------------------------------
+// DTOs para Entrega 3: Movimientos, Correcciones y Categorías
+// -------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistrarMovimientoDto {
+    pub cuenta_id: String,
+    pub tipo_movimiento: String, // "Ingreso" o "Gasto"
+    #[serde(with = "rust_decimal::serde::str")]
+    pub monto: Decimal,
+    pub moneda: String,
+    pub categoria_id: String,
+    pub descripcion: String,
+    pub fecha: NaiveDate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CorregirMovimientoDto {
+    pub cuenta_id: String,
+    pub movimiento_original_id: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub nuevo_monto: Decimal,
+    pub nueva_categoria_id: Option<String>,
+    pub nueva_descripcion: Option<String>,
+    pub nueva_fecha: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrearCategoriaDto {
+    pub nombre: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoriaDto {
+    pub id: String,
+    pub nombre: String,
+    pub es_personalizada: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MovimientoDetalleDto {
+    pub id: String,
+    pub cuenta_id: String,
+    pub tipo: String, // "Ingreso" o "Gasto"
+    #[serde(with = "rust_decimal::serde::str")]
+    pub monto_vigente: Decimal,
+    pub monto_formateado: String,
+    pub categoria_id: String,
+    pub categoria_nombre: String,
+    pub descripcion: String,
+    pub fecha: NaiveDate,
+    pub corregido: bool,
+    pub fecha_registro: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetalleCuentaDto {
+    pub cuenta_id: String,
+    pub nombre: String,
+    pub tipo: String,
+    pub moneda: String,
+    pub simbolo_moneda: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub saldo_actual: Decimal,
+    pub saldo_actual_formateado: String,
+    pub movimientos: Vec<MovimientoDetalleDto>,
+}
+
 /// Formato local sin convertir dinero a coma flotante ni redondear valores inválidos.
 pub(crate) fn formatear_monto(cantidad: Decimal, moneda: dominio::CodigoMoneda) -> String {
     let mut exacto = cantidad;
@@ -62,10 +131,13 @@ pub(crate) fn formatear_monto(cantidad: Decimal, moneda: dominio::CodigoMoneda) 
 
 pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {
     CuentaDto {
-        id: cuenta.id.to_string(), nombre: cuenta.nombre.clone(),
-        tipo: cuenta.tipo.as_str().into(), moneda: cuenta.moneda.as_str().into(),
+        id: cuenta.id.to_string(),
+        nombre: cuenta.nombre.clone(),
+        tipo: cuenta.tipo.as_str().into(),
+        moneda: cuenta.moneda.as_str().into(),
         simbolo_moneda: cuenta.moneda.simbolo().into(),
-        saldo_inicial: cuenta.saldo_inicial, saldo_actual: cuenta.saldo_actual,
+        saldo_inicial: cuenta.saldo_inicial,
+        saldo_actual: cuenta.saldo_actual,
         saldo_formateado: formatear_monto(cuenta.saldo_actual, cuenta.moneda),
     }
 }
