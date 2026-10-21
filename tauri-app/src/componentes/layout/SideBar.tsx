@@ -26,12 +26,12 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
           activo={pantallaActiva === "mis-cuentas"}
           onClick={() => onNavegar("mis-cuentas")}
         />
-        <SideBarButton
+        {/* <SideBarButton
           texto="Estado del servidor"
           icono="servidor"
           activo={pantallaActiva === "estado-servidor"}
           onClick={() => onNavegar("estado-servidor")}
-        />
+        /> */}
       </nav>
     </aside>
   );
