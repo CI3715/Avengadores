@@ -1,8 +1,4 @@
-
-*{
-  margin: 0;
-  padding: 0;
-}
+/* layout.css — Estilos del esqueleto de la app (antes App.css): contenedor principal, SideBar, sus botones y el área MainPage. Usar los colores de estilos/variables.css. */
 
 .contenedores{
   display: flex;
@@ -11,7 +7,7 @@
   margin: 0;
   padding: 0;
   background-color: beige;
-  
+
 }
 
 .sidebar{
@@ -20,7 +16,7 @@
   max-width: 200px;
   height: 100vh;
   padding: 5px;
-  
+
 }
 
 .page{
@@ -36,10 +32,10 @@
   margin-top: 4px;
   margin-bottom: 4px;
   background-color: chocolate;
-  
+
   border-radius: 6px;
   align-items: center;
-  
+
 }
 
 .sidebar-iconito{
@@ -52,7 +48,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  
+
 }
 
 .sidebar-text{

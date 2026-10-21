@@ -1,0 +1,6 @@
+/* global.css — Estilos base de toda la app: reset, tipografía, body y utilidades generales. Los estilos de cada componente o pantalla van en su propio .css junto al componente. Debe funcionar desde 360 px de ancho (RNF-19). */
+
+*{
+  margin: 0;
+  padding: 0;
+}

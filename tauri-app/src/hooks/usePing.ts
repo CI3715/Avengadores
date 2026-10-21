@@ -1,15 +1,9 @@
-
+// usePing.ts — Hook (antes "Fetchinador" en red.tsx) que maneja el estado del ping al servidor: data, loading, error, statusCode y latencia. La petición en sí vive en servicios/servidorServicio.ts.
 import { useState } from "react";
-import axios from "axios";
+import { hacerPing } from "../servicios/servidorServicio";
+import type { RespuestaPing } from "../tipos/ping";
 
-interface RespuestaPing {
-  estado: string;
-  mensaje: string;
-  version: string;
-  timestamp: string;
-}
-
-export function Fetchinador(url: string) {
+export function usePing(url: string) {
   const [data, setData] = useState<RespuestaPing | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,8 +19,7 @@ export function Fetchinador(url: string) {
     // medir el tiempo de inicio para calcular la latencia
     const inicio = performance.now()
 
-    axios
-      .get(url)
+    hacerPing(url)
       .then((response) => {
         setData(response.data);
         setStatusCode(response.status)
@@ -45,6 +38,6 @@ export function Fetchinador(url: string) {
         setLatencia(Math.round(performance.now() - inicio)) // calcular la latencia en milisegundos
         setLoading(false)
       })
-  } 
+  }
   return {data, loading, error, statusCode, latencia, verificar}
 }
