@@ -1,0 +1,112 @@
+/* misCuentas.css — Estilos de la pantalla "Mis cuentas": panel con la lista de cuentas, cada fila de cuenta y el pie con los subtotales por moneda. */
+
+.mis-cuentas-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
+}
+
+.panel-cuentas {
+  overflow: hidden;
+}
+
+/* ---------- Lista de cuentas ---------- */
+
+.lista-cuentas {
+  list-style: none;
+}
+
+.cuenta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.cuenta-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radio);
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.cuenta-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.cuenta-nombre {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cuenta-detalle {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.cuenta-saldo {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- Subtotales por moneda ---------- */
+
+.subtotales {
+  padding: 14px 16px;
+  background-color: var(--color-superficie-alterna);
+}
+
+.subtotales-titulo {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-suave);
+}
+
+.subtotales-lista {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  margin: 8px 0;
+}
+
+.subtotal {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.subtotal-codigo {
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+.subtotal-monto {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.subtotales-nota {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+@media (max-width: 720px) {
+  .cuenta {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .subtotales {
+    padding: 12px;
+  }
+}

@@ -1,0 +1,44 @@
+/* comunes.css — Estilos de los componentes reutilizables de componentes/comunes (EstadoVacio, MensajeError...). */
+
+/* ---------- EstadoVacio ---------- */
+
+.estado-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.estado-vacio-titulo {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.estado-vacio-descripcion {
+  max-width: 360px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- MensajeError ---------- */
+
+.mensaje-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-error);
+  border-radius: var(--radio);
+  background-color: var(--color-error-suave);
+  color: var(--color-error);
+}
+
+.mensaje-error p {
+  flex: 1;
+  min-width: 180px;
+  font-size: 14px;
+}

@@ -85,6 +85,9 @@
 }
 
 .page-contenido {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   padding: 24px;
   max-width: 960px;
   width: 100%;
