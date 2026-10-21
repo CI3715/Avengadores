@@ -1,4 +1,120 @@
-/* comunes.css — Estilos de los componentes reutilizables de componentes/comunes (EstadoVacio, MensajeError...). */
+/* comunes.css — Estilos de los componentes reutilizables de componentes/comunes (EstadoVacio, MensajeError, Modal, CampoFormulario...). */
+
+/* ---------- Modal ---------- */
+
+.modal-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(10, 20, 16, 0.45);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100vh - 32px);
+  background-color: var(--color-superficie);
+  border-radius: var(--radio-grande);
+  box-shadow: var(--sombra-modal);
+  overflow: hidden;
+}
+
+.modal-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 8px;
+}
+
+.modal-cabecera h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.modal-subtitulo {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-texto-suave);
+}
+
+.modal-cerrar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie-alterna);
+  color: var(--color-texto);
+}
+
+.modal-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 12px 20px 20px;
+  overflow-y: auto;
+}
+
+.modal-pie {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--color-borde);
+  background-color: var(--color-superficie-alterna);
+}
+
+/* ---------- CampoFormulario ---------- */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campo-etiqueta {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.campo input,
+.campo select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie);
+}
+
+.campo--error input,
+.campo--error select {
+  border-color: var(--color-error);
+}
+
+.campo-mensaje {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.campo-mensaje svg {
+  flex: none;
+}
+
+.campo-mensaje--error {
+  color: var(--color-error);
+}
 
 /* ---------- EstadoVacio ---------- */
 

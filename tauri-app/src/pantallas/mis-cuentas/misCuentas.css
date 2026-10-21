@@ -1,5 +1,10 @@
 /* misCuentas.css — Estilos de la pantalla "Mis cuentas": panel con la lista de cuentas, cada fila de cuenta y el pie con los subtotales por moneda. */
 
+.mis-cuentas-barra {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .mis-cuentas-cargando {
   padding: 24px 0;
   color: var(--color-texto-suave);
