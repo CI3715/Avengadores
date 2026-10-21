@@ -1,6 +1,93 @@
 /* global.css — Estilos base de toda la app: reset, tipografía, body y utilidades generales. Los estilos de cada componente o pantalla van en su propio .css junto al componente. Debe funcionar desde 360 px de ancho (RNF-19). */
 
-*{
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family: var(--fuente-texto);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-texto);
+  background-color: var(--color-fondo);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primario);
+  outline-offset: 2px;
+}
+
+/* Botones reutilizables: <button className="boton boton--primario"> */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--radio);
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.boton--primario {
+  background-color: var(--color-primario);
+  color: var(--color-texto-sobre-marca);
+}
+
+.boton--primario:hover:not(:disabled) {
+  background-color: var(--color-primario-hover);
+}
+
+.boton--secundario {
+  background-color: var(--color-superficie);
+  border-color: var(--color-borde-fuerte);
+  color: var(--color-texto);
+}
+
+.boton--secundario:hover:not(:disabled) {
+  background-color: var(--color-superficie-alterna);
+}
+
+.boton:disabled {
+  opacity: 0.6;
+}
+
+/* Tarjeta blanca genérica */
+.tarjeta {
+  background-color: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-grande);
+}
+
+/* Montos de dinero: tipografía monoespaciada para que las cifras se alineen */
+.monto {
+  font-family: var(--fuente-montos);
+  white-space: nowrap;
 }

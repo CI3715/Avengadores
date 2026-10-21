@@ -1,0 +1,106 @@
+// Icono.tsx — Íconos SVG propios de la app (sin librerías externas). Uso: <Icono nombre="banco" />. Toman el color del texto (currentColor); para agregar uno nuevo, añadir su nombre y su dibujo en "trazos".
+import type { ReactNode } from "react";
+
+export type NombreIcono =
+  | "billetera"
+  | "servidor"
+  | "efectivo"
+  | "banco"
+  | "billetera_digital"
+  | "candado"
+  | "usuario"
+  | "mas"
+  | "cerrar"
+  | "alerta"
+  | "info";
+
+const trazos: Record<NombreIcono, ReactNode> = {
+  billetera: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M6 6V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+      <circle cx="16.5" cy="14.5" r="1" />
+    </>
+  ),
+  servidor: (
+    <>
+      <rect x="4" y="4" width="16" height="6" rx="1.5" />
+      <rect x="4" y="14" width="16" height="6" rx="1.5" />
+      <path d="M8 7h.01M8 17h.01" />
+    </>
+  ),
+  efectivo: (
+    <>
+      <rect x="2.5" y="6.5" width="19" height="11" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6 10v4M18 10v4" />
+    </>
+  ),
+  banco: (
+    <>
+      <path d="M3 9.5 12 4l9 5.5" />
+      <path d="M4 20h16" />
+      <path d="M6 11v6M10 11v6M14 11v6M18 11v6" />
+    </>
+  ),
+  billetera_digital: (
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2" />
+      <path d="M11 18h2" />
+    </>
+  ),
+  candado: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    </>
+  ),
+  usuario: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
+  mas: <path d="M12 5v14M5 12h14" />,
+  cerrar: <path d="M6 6l12 12M18 6 6 18" />,
+  alerta: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5h.01" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5h.01" />
+    </>
+  ),
+};
+
+interface IconoProps {
+  nombre: NombreIcono;
+  tamano?: number;
+  className?: string;
+}
+
+function Icono({ nombre, tamano = 18, className }: IconoProps) {
+  return (
+    <svg
+      className={className}
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {trazos[nombre]}
+    </svg>
+  );
+}
+
+export default Icono

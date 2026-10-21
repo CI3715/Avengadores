@@ -1,58 +1,196 @@
-/* layout.css — Estilos del esqueleto de la app (antes App.css): contenedor principal, SideBar, sus botones y el área MainPage. Usar los colores de estilos/variables.css. */
+/* layout.css — Estilos del esqueleto de la app: contenedor principal, SideBar, sus botones, el área MainPage y la CabeceraPagina. En pantallas angostas la barra lateral pasa a ser una barra superior (RNF-19). */
 
-.contenedores{
+.contenedores {
   display: flex;
-  flex-direction: row;
-  justify-content:left;
-  margin: 0;
-  padding: 0;
-  background-color: beige;
-
+  min-height: 100%;
 }
 
-.sidebar{
-  background-color: burlywood;
-  min-width: 150px;
-  max-width: 200px;
-  height: 100vh;
-  padding: 5px;
+/* ---------- Barra lateral ---------- */
 
-}
-
-.page{
-  background-color: blanchedalmond;
-  width: 100%;
-}
-
-.SideBar-Button{
+.sidebar {
+  flex: 0 0 var(--ancho-sidebar);
   display: flex;
-  flex-direction: row;
-  width: 100%;
-  height: 40px;
-  margin-top: 4px;
-  margin-bottom: 4px;
-  background-color: chocolate;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 14px;
+  background-color: var(--color-marca);
+  color: var(--color-texto-sobre-marca);
+}
 
-  border-radius: 6px;
+.sidebar-marca {
+  display: flex;
   align-items: center;
-
+  gap: 10px;
+  padding: 0 4px;
 }
 
-.sidebar-iconito{
-  width: 20%;
-  height: 90%;
-  margin-left: 5px;
+.sidebar-logo {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radio-chico);
+  background-color: var(--color-primario-suave);
 }
 
-.sidebar-iconito img{
+.sidebar-logo img {
+  width: 18px;
+  height: 18px;
+}
+
+.sidebar-titulo {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-boton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--radio);
+  background: transparent;
+  color: var(--color-texto-sobre-marca-suave);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
 }
 
-.sidebar-text{
+.sidebar-boton:hover {
+  background-color: var(--color-marca-hover);
+  color: var(--color-texto-sobre-marca);
+}
 
-  background-color: aquamarine;
-  margin-left: 5%;
+.sidebar-boton--activo {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: var(--color-texto-sobre-marca);
+}
+
+/* ---------- Área principal ---------- */
+
+.page {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-fondo);
+}
+
+.page-contenido {
+  padding: 24px;
+  max-width: 960px;
+  width: 100%;
+}
+
+/* ---------- Cabecera de página ---------- */
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 20px 24px;
+  background-color: var(--color-superficie);
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.cabecera h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.cabecera-subtitulo {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-texto-suave);
+}
+
+.cabecera-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.cabecera-distintivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cabecera-usuario {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cabecera-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: var(--color-superficie-alterna);
+  border: 1px solid var(--color-borde);
+  color: var(--color-texto-suave);
+}
+
+.cabecera-usuario-nombre {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cabecera-usuario-detalle {
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Pantallas angostas (teléfono, desde 360 px) ---------- */
+
+@media (max-width: 720px) {
+  .contenedores {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    overflow-x: auto;
+  }
+
+  .sidebar-titulo {
+    display: none;
+  }
+
+  .sidebar-nav {
+    flex-direction: row;
+  }
+
+  .sidebar-boton {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .cabecera,
+  .page-contenido {
+    padding: 16px;
+  }
 }

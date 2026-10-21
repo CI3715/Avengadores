@@ -1,18 +1,39 @@
 // SideBar.tsx — Barra lateral de navegación (Mis cuentas, Estado del servidor, etc.). Solo presenta y avisa a App qué pantalla se eligió; no contiene reglas de negocio.
 import SideBarButton from "./SideBarButton";
+import logo from "../../assets/dolar-de-saco.svg";
+import type { Pantalla } from "../../App";
 import "./layout.css";
 
-interface sidebarArg{
-  titulo: string
+interface SideBarProps {
+  pantallaActiva: Pantalla;
+  onNavegar: (pantalla: Pantalla) => void;
 }
 
-function SideBar({titulo}: sidebarArg){
-  return(
-      <div className="sidebar">
-          <p>{titulo}</p>
-          <SideBarButton />
-          <SideBarButton />
+function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-marca">
+        <span className="sidebar-logo">
+          <img src={logo} alt="" />
+        </span>
+        <span className="sidebar-titulo">Cuentas Claras</span>
       </div>
+
+      <nav className="sidebar-nav">
+        <SideBarButton
+          texto="Mis cuentas"
+          icono="billetera"
+          activo={pantallaActiva === "mis-cuentas"}
+          onClick={() => onNavegar("mis-cuentas")}
+        />
+        <SideBarButton
+          texto="Estado del servidor"
+          icono="servidor"
+          activo={pantallaActiva === "estado-servidor"}
+          onClick={() => onNavegar("estado-servidor")}
+        />
+      </nav>
+    </aside>
   );
 }
 
