@@ -1,10 +1,13 @@
 use std::sync::Mutex;
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use aplicacion::casos_de_uso::{
-    CrearCuentaCmd, CrearCuentaUseCase, ListarCuentasUseCase, ListarMonedasUseCase,
+    CorregirMovimientoCmd, CorregirMovimientoUseCase, CrearCategoriaCmd, CrearCategoriaUseCase,
+    CrearCuentaCmd, CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
+    ListarMonedasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoCmd,
+    RegistrarMovimientoUseCase,
 };
 use aplicacion::errores::ErrorAplicacion;
 use aplicacion::puertos::{GeneradorId, Reloj, RepositorioLibro};
@@ -355,4 +358,288 @@ fn test_listar_cuentas_idempotencia_eventos_duplicados() {
 
     let sub_usd = resumen.subtotales.iter().find(|s| s.moneda == "USD").unwrap();
     assert_eq!(sub_usd.total, Decimal::new(10000, 2), "El subtotal no debe duplicarse");
+}
+
+#[test]
+fn test_registrar_ingreso_y_gasto_exitoso() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // Crear cuenta
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta Principal USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2), // $1000.00
+        }).unwrap()
+    };
+
+    // Registrar ingreso (RF-LIB-03)
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let ingreso_dto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::new(25000, 2), // $250.00
+        moneda: "USD".to_string(),
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Pago quincena".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    }).expect("El registro del ingreso debe ser exitoso");
+
+    assert_eq!(ingreso_dto.tipo, "Ingreso");
+    assert_eq!(ingreso_dto.monto_vigente, Decimal::new(25000, 2));
+    assert_eq!(ingreso_dto.categoria_id, "cat-salario");
+    assert_eq!(ingreso_dto.categoria_nombre, "Salario / Ingresos Laborales");
+
+    // Registrar gasto (RF-LIB-04)
+    let gasto_dto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(7500, 2), // $75.00
+        moneda: "USD".to_string(),
+        categoria_id: "cat-alim".to_string(),
+        descripcion: "Almuerzo de trabajo".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 16).unwrap(),
+    }).expect("El registro del gasto debe ser exitoso");
+
+    assert_eq!(gasto_dto.tipo, "Gasto");
+    assert_eq!(gasto_dto.monto_vigente, Decimal::new(7500, 2));
+    assert_eq!(gasto_dto.categoria_id, "cat-alim");
+    assert_eq!(gasto_dto.categoria_nombre, "Alimentación");
+
+    // Verificar proyección de saldo con ObtenerDetalleCuenta (RF-LIB-09, INV-05)
+    let detalle_uc = ObtenerDetalleCuentaUseCase::nuevo(&repo);
+    let detalle = detalle_uc.ejecutar(&cuenta.id).expect("Detalle de cuenta exitoso");
+
+    // Saldo: 1000 + 250 - 75 = 1175.00
+    assert_eq!(detalle.saldo_actual, Decimal::new(117500, 2));
+    assert_eq!(detalle.movimientos.len(), 2);
+}
+
+#[test]
+fn test_rechazo_movimiento_monto_cero_o_negativo() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2),
+        }).unwrap()
+    };
+
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+
+    // Monto cero
+    let err_cero = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::ZERO,
+        moneda: "USD".to_string(),
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Cero".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    });
+    assert!(matches!(err_cero, Err(ErrorAplicacion::Validacion { campo, .. }) if campo == "monto"));
+
+    // Monto negativo
+    let err_negativo = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(-5000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "comida".to_string(),
+        descripcion: "Negativo".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    });
+    assert!(matches!(err_negativo, Err(ErrorAplicacion::Validacion { campo, .. }) if campo == "monto"));
+}
+
+#[test]
+fn test_rechazo_movimiento_moneda_distinta() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta en USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2),
+        }).unwrap()
+    };
+
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let err = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::new(10000, 2),
+        moneda: "EUR".to_string(), // Moneda incompatible (INV-02)
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Intento en EUR".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    });
+
+    assert!(matches!(err, Err(ErrorAplicacion::Dominio(ErrorDominio::MonedasDistintas { .. }))));
+}
+
+#[test]
+fn test_corregir_movimiento_delta_positivo_gasto() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // Cuenta con saldo inicial $1,000.00
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Banesco USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2),
+        }).unwrap()
+    };
+
+    // Registrar gasto original de $500.00 (saldo queda en $500.00)
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let gasto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(50000, 2), // $500.00
+        moneda: "USD".to_string(),
+        categoria_id: "cat-alim".to_string(),
+        descripcion: "Compra supermercado".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    }).unwrap();
+
+    // Corregir gasto de $500.00 a $50.00 (Sección 2.2 del enunciado: delta = +$450.00)
+    let mut corregir_uc = CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let corregido = corregir_uc.ejecutar(CorregirMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        movimiento_original_id: gasto.id.clone(),
+        nuevo_monto: Decimal::new(5000, 2), // $50.00
+        nueva_categoria_id: None,
+        nueva_descripcion: Some("Corrección: fue $50 no $500".to_string()),
+        nueva_fecha: None,
+    }).expect("La corrección debe ser exitosa");
+
+    assert_eq!(corregido.monto_vigente, Decimal::new(5000, 2));
+    assert!(corregido.corregido);
+    assert_eq!(corregido.descripcion, "Corrección: fue $50 no $500");
+
+    // Verificar en el log de eventos la presencia de MovimientoCorregido con delta +450.00
+    let eventos = repo.listar_eventos().unwrap();
+    let evento_correccion = eventos.iter().find_map(|e| {
+        if let EventoLibro::MovimientoCorregido(c) = e {
+            Some(c)
+        } else {
+            None
+        }
+    }).expect("Debe existir el evento MovimientoCorregido en el log");
+
+    assert_eq!(evento_correccion.monto_ajuste.cantidad, Decimal::new(45000, 2), "Delta de ajuste debe ser +$450.00");
+    assert_eq!(evento_correccion.nuevo_monto_vigente.cantidad, Decimal::new(5000, 2));
+
+    // Verificar proyección de saldo (INV-05): Saldo inicial ($1,000) - $500 + $450 = $950.00
+    let detalle_uc = ObtenerDetalleCuentaUseCase::nuevo(&repo);
+    let detalle = detalle_uc.ejecutar(&cuenta.id).unwrap();
+
+    assert_eq!(detalle.saldo_actual, Decimal::new(95000, 2), "El saldo final corregido debe ser exactamente $950.00");
+    assert_eq!(detalle.movimientos.len(), 1, "Debe haber 1 solo movimiento vigente");
+    assert_eq!(detalle.movimientos[0].monto_vigente, Decimal::new(5000, 2));
+    assert!(detalle.movimientos[0].corregido);
+}
+
+#[test]
+fn test_corregir_movimiento_delta_positivo_ingreso() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // Cuenta con saldo inicial $1,000.00
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Ahorros USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2),
+        }).unwrap()
+    };
+
+    // Registrar ingreso original de $200.00
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let ingreso = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::new(20000, 2), // $200.00
+        moneda: "USD".to_string(),
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Bono inicial".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    }).unwrap();
+
+    // Corregir ingreso a $300.00 (delta = +$100.00)
+    let mut corregir_uc = CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    corregir_uc.ejecutar(CorregirMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        movimiento_original_id: ingreso.id.clone(),
+        nuevo_monto: Decimal::new(30000, 2), // $300.00
+        nueva_categoria_id: None,
+        nueva_descripcion: None,
+        nueva_fecha: None,
+    }).unwrap();
+
+    // Verificar proyección de saldo: $1,000 + $200 + $100 = $1,300.00
+    let detalle_uc = ObtenerDetalleCuentaUseCase::nuevo(&repo);
+    let detalle = detalle_uc.ejecutar(&cuenta.id).unwrap();
+
+    assert_eq!(detalle.saldo_actual, Decimal::new(130000, 2), "Saldo debe ser $1,300.00");
+    assert_eq!(detalle.movimientos[0].monto_vigente, Decimal::new(30000, 2));
+    assert!(detalle.movimientos[0].corregido);
+}
+
+#[test]
+fn test_catalogo_categorias_base_y_personalizadas() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // 1. Listar inicial (debe contener 11 de base)
+    {
+        let listar_uc = ListarCategoriasUseCase::nuevo(&repo);
+        let cats_inicial = listar_uc.ejecutar().unwrap();
+        assert_eq!(cats_inicial.len(), 11, "Debe contener exactamente las 11 categorías de fábrica");
+    }
+
+    // 2. Crear categoría personalizada (RF-LIB-07)
+    {
+        let mut crear_cat = CrearCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        let cat_creada = crear_cat.ejecutar(CrearCategoriaCmd {
+            nombre: "Consultoría Externa".to_string(),
+        }).expect("Creación de categoría válida");
+
+        assert_eq!(cat_creada.nombre, "Consultoría Externa");
+        assert!(cat_creada.es_personalizada);
+    }
+
+    // 3. Listar de nuevo: ahora son 12
+    {
+        let listar_uc = ListarCategoriasUseCase::nuevo(&repo);
+        let cats_actual = listar_uc.ejecutar().unwrap();
+        assert_eq!(cats_actual.len(), 12);
+        assert!(cats_actual.iter().any(|c| c.nombre == "Consultoría Externa" && c.es_personalizada));
+    }
+
+    // 4. Intentar duplicar categoría base existente (case-insensitive) -> Rechazo
+    {
+        let mut crear_cat = CrearCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        let err_duplicado_base = crear_cat.ejecutar(CrearCategoriaCmd {
+            nombre: "alimentación".to_string(), // ya existe "Alimentación"
+        });
+        assert!(err_duplicado_base.is_err());
+
+        // 5. Intentar duplicar categoría personalizada existente (case-insensitive) -> Rechazo
+        let err_duplicado_pers = crear_cat.ejecutar(CrearCategoriaCmd {
+            nombre: "consultoría externa".to_string(),
+        });
+        assert!(err_duplicado_pers.is_err());
+    }
 }

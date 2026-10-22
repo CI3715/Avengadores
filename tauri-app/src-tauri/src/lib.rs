@@ -3,7 +3,10 @@ use std::sync::Mutex;
 use tauri::{Manager, State};
 
 use aplicacion::casos_de_uso::{
-    CrearCuentaCmd, CrearCuentaUseCase, ListarCuentasUseCase, ListarMonedasUseCase,
+    CorregirMovimientoCmd, CorregirMovimientoUseCase, CrearCategoriaCmd, CrearCategoriaUseCase,
+    CrearCuentaCmd, CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
+    ListarMonedasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoCmd,
+    RegistrarMovimientoUseCase,
 };
 use aplicacion::dtos::{
     CategoriaDto, CorregirMovimientoDto, CrearCategoriaDto, CuentaDto, DetalleCuentaDto,
@@ -98,29 +101,8 @@ fn listar_categorias(state: State<'_, AppState>) -> Result<Vec<CategoriaDto>, St
         .lock()
         .map_err(|e| format!("Fallo al bloquear el repositorio: {}", e))?;
 
-    let mut categorias: Vec<CategoriaDto> = catalogo_categorias_base()
-        .into_iter()
-        .map(|c| CategoriaDto {
-            id: c.id,
-            nombre: c.nombre,
-            es_personalizada: c.es_personalizada,
-        })
-        .collect();
-
-    // Agregar categorías personalizadas almacenadas en eventos
-    if let Ok(eventos) = repo.listar_eventos() {
-        for evento in eventos {
-            if let dominio::EventoLibro::CategoriaCreada(cat) = evento {
-                categorias.push(CategoriaDto {
-                    id: cat.id.to_string(),
-                    nombre: cat.nombre,
-                    es_personalizada: true,
-                });
-            }
-        }
-    }
-
-    Ok(categorias)
+    let use_case = ListarCategoriasUseCase::nuevo(&*repo);
+    use_case.ejecutar().map_err(|e| e.to_string())
 }
 
 /// Comando IPC para crear una categoría personalizada (RF-LIB-07).
@@ -134,68 +116,71 @@ fn crear_categoria(
         .lock()
         .map_err(|e| format!("Fallo al bloquear el repositorio: {}", e))?;
 
-    let nombre_trim = payload.nombre.trim();
-    if nombre_trim.is_empty() {
-        return Err("El nombre de la categoría no puede estar vacío.".to_string());
-    }
+    let mut use_case = CrearCategoriaUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
 
-    // Verificar si ya existe entre las base o personalizadas (case-insensitive)
-    let base = catalogo_categorias_base();
-    if base.iter().any(|c| c.nombre.trim().eq_ignore_ascii_case(nombre_trim)) {
-        return Err(format!("Ya existe una categoría base con el nombre '{}'.", nombre_trim));
-    }
-
-    let eventos = repo.listar_eventos().map_err(|e| e.to_string())?;
-    for evento in &eventos {
-        if let dominio::EventoLibro::CategoriaCreada(cat) = evento {
-            if cat.nombre.trim().eq_ignore_ascii_case(nombre_trim) {
-                return Err(format!("Ya existe una categoría personalizada con el nombre '{}'.", nombre_trim));
-            }
-        }
-    }
-
-    let cat_id = uuid::Uuid::new_v4();
-    let evento = dominio::EventoLibro::CategoriaCreada(dominio::CategoriaCreada {
-        id: cat_id,
-        nombre: nombre_trim.to_string(),
-        timestamp: chrono::Utc::now(),
-        dispositivo_origen: state.dispositivo.clone(),
-    });
-
-    repo.guardar_evento(&evento).map_err(|e| e.to_string())?;
-
-    Ok(CategoriaDto {
-        id: cat_id.to_string(),
-        nombre: nombre_trim.to_string(),
-        es_personalizada: true,
-    })
+    use_case.ejecutar(payload.into()).map_err(|e| e.to_string())
 }
 
 /// Comando IPC para registrar un gasto o ingreso (RF-LIB-03, RF-LIB-04).
 #[tauri::command]
 fn registrar_movimiento(
-    _state: State<'_, AppState>,
-    _payload: RegistrarMovimientoDto,
+    state: State<'_, AppState>,
+    payload: RegistrarMovimientoDto,
 ) -> Result<MovimientoDetalleDto, String> {
-    Err("El caso de uso RegistrarMovimiento se encuentra en desarrollo en la capa de aplicación.".to_string())
+    let mut repo = state
+        .repo
+        .lock()
+        .map_err(|e| format!("Fallo al bloquear el repositorio: {}", e))?;
+
+    let mut use_case = RegistrarMovimientoUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+
+    use_case.ejecutar(payload.into()).map_err(|e| e.to_string())
 }
 
 /// Comando IPC para corregir un movimiento previo mediante ajuste delta (RF-LIB-06).
 #[tauri::command]
 fn corregir_movimiento(
-    _state: State<'_, AppState>,
-    _payload: CorregirMovimientoDto,
+    state: State<'_, AppState>,
+    payload: CorregirMovimientoDto,
 ) -> Result<MovimientoDetalleDto, String> {
-    Err("El caso de uso CorregirMovimiento se encuentra en desarrollo en la capa de aplicación.".to_string())
+    let mut repo = state
+        .repo
+        .lock()
+        .map_err(|e| format!("Fallo al bloquear el repositorio: {}", e))?;
+
+    let mut use_case = CorregirMovimientoUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+
+    use_case.ejecutar(payload.into()).map_err(|e| e.to_string())
 }
 
 /// Comando IPC para obtener el saldo actual y el desglose de movimientos de una cuenta (RF-LIB-09).
 #[tauri::command]
 fn obtener_detalle_cuenta(
-    _state: State<'_, AppState>,
-    _cuenta_id: String,
+    state: State<'_, AppState>,
+    cuenta_id: String,
 ) -> Result<DetalleCuentaDto, String> {
-    Err("El caso de uso ObtenerDetalleCuenta se encuentra en desarrollo en la capa de aplicación.".to_string())
+    let repo = state
+        .repo
+        .lock()
+        .map_err(|e| format!("Fallo al bloquear el repositorio: {}", e))?;
+
+    let use_case = ObtenerDetalleCuentaUseCase::nuevo(&*repo);
+    use_case.ejecutar(&cuenta_id).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
