@@ -6,8 +6,12 @@ pub mod moneda;
 pub mod monto;
 pub mod movimiento;
 
-pub use categoria::{catalogo_categorias_base, Categoria};
-pub use cuenta::{Cuenta, TipoCuenta};
+pub use categoria::{
+    buscar_categoria_base, catalogo_categorias_base, es_categoria_base, Categoria,
+};
+pub use cuenta::{
+    calcular_composicion_cuenta, calcular_saldo_cuenta, ComposicionSaldo, Cuenta, TipoCuenta,
+};
 pub use errores::ErrorDominio;
 pub use evento::{
     CategoriaCreada, CuentaCreada, EventoLibro, MovimientoCorregido, MovimientoRegistrado,
