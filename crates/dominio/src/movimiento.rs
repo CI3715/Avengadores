@@ -60,7 +60,7 @@ impl Movimiento {
         if monto.cantidad <= Decimal::ZERO {
             return Err(ErrorDominio::MontoInvalido {
                 campo: "monto",
-                mensaje: "El monto del movimiento debe ser mayor que cero".to_string(),
+                mensaje: "El monto del movimiento debe ser mayor que cero.".to_string(),
             });
         }
 
@@ -68,7 +68,7 @@ impl Movimiento {
         if cat_trim.is_empty() {
             return Err(ErrorDominio::CategoriaInvalida {
                 campo: "categoria",
-                mensaje: "La categoría del movimiento no puede estar vacía".to_string(),
+                mensaje: "Selecciona una categoría válida para el movimiento.".to_string(),
             });
         }
 
@@ -106,7 +106,7 @@ impl Movimiento {
         if nuevo_monto.cantidad < Decimal::ZERO {
             return Err(ErrorDominio::MontoInvalido {
                 campo: "monto",
-                mensaje: "El nuevo monto vigente no puede ser negativo".to_string(),
+                mensaje: "El nuevo monto del movimiento no puede ser negativo.".to_string(),
             });
         }
 

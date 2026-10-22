@@ -15,14 +15,14 @@ pub struct Monto {
 impl Monto {
     /// Alejandro: Implementa la validación de decimales de la moneda (INV-03)
     pub fn nuevo(cantidad: Decimal, moneda: CodigoMoneda) -> Result<Self, ErrorDominio> {
-        // Implementar validación de escala decimal según moneda.decimales()
         let max_decimales = u32::from(moneda.decimales());
         if cantidad.scale() > max_decimales {
             return Err(ErrorDominio::SaldoInvalido {
                 campo: "saldo_inicial",
                 mensaje: format!(
-                    "La cantidad {} excede los {} decimales de {}",
-                    cantidad, max_decimales, moneda.as_str()
+                    "El monto no puede tener más de {} decimales para {}.",
+                    max_decimales,
+                    moneda.as_str()
                 ),
             });
         }

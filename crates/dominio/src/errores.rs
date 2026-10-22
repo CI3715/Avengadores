@@ -1,56 +1,59 @@
 use thiserror::Error;
 
+/// Errores del núcleo de dominio puro estructurados por campo (RNF-18).
+/// Cumple con usabilidad: indican qué ocurrió y qué acción puede tomar el usuario,
+/// sin exponer nombres internos de variables, columnas o trazas técnicas.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ErrorDominio {
-    #[error("El campo '{campo}' no puede estar vacío ni contener solo espacios")]
+    #[error("Escribe un nombre para la cuenta.")]
     NombreVacio { campo: &'static str },
 
-    #[error("El nombre '{nombre}' ya existe para otra cuenta")]
+    #[error("Ya existe una cuenta con el nombre '{nombre}'. Elige un nombre distinto.")]
     NombreDuplicado {
         campo: &'static str,
         nombre: String,
     },
 
-    #[error("La moneda '{moneda}' no pertenece al catálogo válido")]
+    #[error("Selecciona una moneda válida del catálogo disponible.")]
     MonedaDesconocida {
         campo: &'static str,
         moneda: String,
     },
 
-    #[error("El saldo inicial en el campo '{campo}' es inválido: {mensaje}")]
+    #[error("{mensaje}")]
     SaldoInvalido {
         campo: &'static str,
         mensaje: String,
     },
 
-    #[error("No se pueden sumar o comparar montos de monedas distintas ({de} vs {a})")]
+    #[error("No se pueden operar montos de monedas distintas ({de} y {a}). Deben pertenecer a la misma moneda.")]
     MonedasDistintas { de: String, a: String },
 
-    #[error("La moneda de una cuenta no puede cambiarse después de creada")]
+    #[error("La moneda de la cuenta no se puede modificar una vez creada.")]
     MonedaInmutable,
 
-    #[error("El monto en el campo '{campo}' es inválido: {mensaje}")]
+    #[error("{mensaje}")]
     MontoInvalido {
         campo: &'static str,
         mensaje: String,
     },
 
-    #[error("La categoría en el campo '{campo}' es inválida: {mensaje}")]
+    #[error("{mensaje}")]
     CategoriaInvalida {
         campo: &'static str,
         mensaje: String,
     },
 
-    #[error("La fecha en el campo '{campo}' es inválida: {mensaje}")]
+    #[error("{mensaje}")]
     FechaInvalida {
         campo: &'static str,
         mensaje: String,
     },
 
-    #[error("Un movimiento registrado es inmutable: no se puede modificar ni eliminar (INV-04)")]
+    #[error("Un movimiento registrado no se puede modificar ni eliminar. Registra una corrección para asentar el ajuste.")]
     MovimientoInmutable,
 
-    #[error("Las categorías base son de fábrica y no pueden eliminarse ni modificarse")]
+    #[error("Las categorías predeterminadas de fábrica no pueden modificarse ni eliminarse.")]
     CategoriaBaseInmutable,
 }
 

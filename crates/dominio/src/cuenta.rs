@@ -63,7 +63,7 @@ impl Cuenta {
         if saldo_inicial < Decimal::ZERO {
             return Err(ErrorDominio::SaldoInvalido {
                 campo: "saldo_inicial",
-                mensaje: "El saldo inicial no puede ser negativo".to_string(),
+                mensaje: "El saldo inicial no puede ser negativo ni tener más de 2 decimales.".to_string(),
             });
         }
         Ok(Self {
