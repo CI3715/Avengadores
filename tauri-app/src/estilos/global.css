@@ -1,5 +1,6 @@
 /* global.css — Estilos base de toda la app: reset, tipografía, body y utilidades generales. Los estilos de cada componente o pantalla van en su propio .css junto al componente. Debe funcionar desde 360 px de ancho (RNF-19). */
 
+/* Reset: quita márgenes por defecto y hace que padding y borde cuenten dentro del ancho */
 *,
 *::before,
 *::after {
@@ -8,12 +9,14 @@
   padding: 0;
 }
 
+/* La app ocupa siempre todo el alto de la ventana */
 html,
 body,
 #root {
   height: 100%;
 }
 
+/* Fuente, tamaño y colores base de toda la app */
 body {
   font-family: var(--fuente-texto);
   font-size: 15px;
@@ -23,6 +26,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Los controles de formulario usan la misma fuente y color que el resto */
 button,
 input,
 select {
@@ -30,14 +34,17 @@ select {
   color: inherit;
 }
 
+/* Manito al pasar sobre cualquier botón */
 button {
   cursor: pointer;
 }
 
+/* Botón desactivado: cursor de prohibido */
 button:disabled {
   cursor: not-allowed;
 }
 
+/* Contorno visible al navegar con el teclado (Tab) */
 :focus-visible {
   outline: 2px solid var(--color-primario);
   outline-offset: 2px;
@@ -56,6 +63,7 @@ button:disabled {
   font-weight: 500;
 }
 
+/* Botón principal: fondo de color de la marca */
 .boton--primario {
   background-color: var(--color-primario);
   color: var(--color-texto-sobre-marca);
@@ -65,6 +73,7 @@ button:disabled {
   background-color: var(--color-primario-hover);
 }
 
+/* Botón secundario: fondo blanco con borde */
 .boton--secundario {
   background-color: var(--color-superficie);
   border-color: var(--color-borde-fuerte);
@@ -75,6 +84,7 @@ button:disabled {
   background-color: var(--color-superficie-alterna);
 }
 
+/* Cualquier botón desactivado se ve más claro */
 .boton:disabled {
   opacity: 0.6;
 }

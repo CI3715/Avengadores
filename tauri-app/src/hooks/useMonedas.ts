@@ -5,10 +5,11 @@ import type { MonedaDto } from "../tipos/moneda";
 import type { ErrorApp } from "../tipos/errores";
 
 export function useMonedas() {
-  const [monedas, setMonedas] = useState<MonedaDto[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState<ErrorApp | null>(null);
+  const [monedas, setMonedas] = useState<MonedaDto[]>([]);   // catálogo que entrega el núcleo
+  const [cargando, setCargando] = useState(true);             // true hasta que llega la respuesta
+  const [error, setError] = useState<ErrorApp | null>(null);  // error para mostrar si la carga falla
 
+  // Pide el catálogo una sola vez, al abrir el formulario
   useEffect(() => {
     // Evita actualizar el estado si el componente se desmontó antes de que llegara la respuesta.
     let activo = true;
@@ -24,6 +25,7 @@ export function useMonedas() {
         if (activo) setCargando(false);
       });
 
+    // Al cerrar el formulario se marca como inactivo para ignorar una respuesta tardía
     return () => {
       activo = false;
     };

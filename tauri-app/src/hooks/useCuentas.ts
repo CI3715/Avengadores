@@ -4,13 +4,15 @@ import { crearCuenta as crearCuentaServicio, listarCuentas } from "../servicios/
 import type { CrearCuentaPayload, CuentaDto, ResumenCuentasDto } from "../tipos/cuenta";
 import type { ErrorApp } from "../tipos/errores";
 
+// Valor inicial mientras no llega la respuesta del núcleo
 const RESUMEN_VACIO: ResumenCuentasDto = { cuentas: [], subtotales: [] };
 
 export function useCuentas() {
-  const [resumen, setResumen] = useState<ResumenCuentasDto>(RESUMEN_VACIO);
+  const [resumen, setResumen] = useState<ResumenCuentasDto>(RESUMEN_VACIO); // cuentas y subtotales por moneda
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<ErrorApp | null>(null);
 
+  // Pide al núcleo la lista actualizada de cuentas
   const recargar = useCallback(async () => {
     setCargando(true);
     setError(null);
@@ -23,6 +25,7 @@ export function useCuentas() {
     }
   }, []);
 
+  // Carga la lista al abrir la pantalla
   useEffect(() => {
     recargar();
   }, [recargar]);
@@ -40,6 +43,7 @@ export function useCuentas() {
     [recargar],
   );
 
+  // Se devuelven cuentas y subtotales por separado para que la pantalla los use directo
   return {
     cuentas: resumen.cuentas,
     subtotales: resumen.subtotales,

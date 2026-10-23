@@ -7,11 +7,14 @@
  */
 export function limpiarEntradaMonto(texto: string): string {
   let limpio = texto;
+  // Punto escrito al final sin coma previa: se cambia por coma decimal
   if (!limpio.includes(",") && limpio.endsWith(".") && limpio.indexOf(".") === limpio.length - 1) {
     limpio = limpio.slice(0, -1) + ",";
   }
+  // Se borra todo lo que no sea dígito, coma o guion
   limpio = limpio.replace(/[^\d,-]/g, "");
 
+  // El guion solo vale al inicio; si hay varias comas, se queda solo la primera
   const negativo = limpio.startsWith("-");
   const [entero, ...decimales] = limpio.replace(/-/g, "").split(",");
   const numero = decimales.length > 0 ? `${entero},${decimales.join("")}` : entero;
@@ -25,6 +28,8 @@ export function limpiarEntradaMonto(texto: string): string {
  */
 export function entradaMontoParaNucleo(texto: string): string | null {
   if (texto === "") return "0";
+  // Debe ser: guion opcional, al menos un dígito y, si hay coma, decimales opcionales
   if (!/^-?\d+(,\d*)?$/.test(texto)) return null;
+  // "10," se envía como "10" y la coma pasa a ser punto
   return texto.replace(/,$/, "").replace(",", ".");
 }

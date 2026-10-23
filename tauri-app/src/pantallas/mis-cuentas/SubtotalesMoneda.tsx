@@ -2,14 +2,16 @@
 import type { SubtotalMonedaDto } from "../../tipos/cuenta";
 
 interface SubtotalesMonedaProps {
-  subtotales: SubtotalMonedaDto[];
+  subtotales: SubtotalMonedaDto[]; // uno por cada moneda que tenga al menos una cuenta
 }
 
+// Pie del panel de cuentas con los subtotales
 function SubtotalesMoneda({ subtotales }: SubtotalesMonedaProps) {
   return (
     <footer className="subtotales">
       <p className="subtotales-titulo">Subtotal por moneda</p>
 
+      {/* Código de la moneda en pequeño y el total ya formateado por el núcleo */}
       <ul className="subtotales-lista">
         {subtotales.map((subtotal) => (
           <li key={subtotal.moneda} className="subtotal">
@@ -19,6 +21,7 @@ function SubtotalesMoneda({ subtotales }: SubtotalesMonedaProps) {
         ))}
       </ul>
 
+      {/* Recordatorio de la regla para el usuario */}
       <p className="subtotales-nota">Los montos de monedas distintas no se suman.</p>
     </footer>
   );

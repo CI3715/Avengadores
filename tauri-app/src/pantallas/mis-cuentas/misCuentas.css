@@ -1,15 +1,18 @@
 /* misCuentas.css — Estilos de la pantalla "Mis cuentas": panel con la lista de cuentas, cada fila de cuenta y el pie con los subtotales por moneda. */
 
+/* Fila con el botón "Nueva cuenta" alineado a la derecha */
 .mis-cuentas-barra {
   display: flex;
   justify-content: flex-end;
 }
 
+/* Texto "Cargando cuentas…" de la primera carga */
 .mis-cuentas-cargando {
   padding: 24px 0;
   color: var(--color-texto-suave);
 }
 
+/* Tarjeta que contiene la lista y los subtotales; overflow recorta las esquinas redondeadas */
 .panel-cuentas {
   overflow: hidden;
 }
@@ -41,11 +44,13 @@
   background-color: var(--color-superficie-alterna);
 }
 
+/* Flecha › al final de la fila */
 .cuenta-flecha {
   flex: none;
   color: var(--color-texto-suave);
 }
 
+/* Cuadro de color con el ícono del tipo de cuenta */
 .cuenta-icono {
   flex: none;
   display: grid;
@@ -57,11 +62,13 @@
   color: var(--color-primario);
 }
 
+/* Nombre y "Tipo · Moneda"; ocupa el espacio libre del medio */
 .cuenta-datos {
   flex: 1;
   min-width: 0;
 }
 
+/* Si el nombre es muy largo se corta con "…" */
 .cuenta-nombre {
   display: block;
   font-weight: 600;
@@ -76,6 +83,7 @@
   color: var(--color-texto-suave);
 }
 
+/* Saldo a la derecha de la fila */
 .cuenta-saldo {
   font-size: 15px;
   font-weight: 600;
@@ -83,11 +91,13 @@
 
 /* ---------- Subtotales por moneda ---------- */
 
+/* Pie gris del panel con los subtotales por moneda */
 .subtotales {
   padding: 14px 16px;
   background-color: var(--color-superficie-alterna);
 }
 
+/* Título "SUBTOTAL POR MONEDA" en mayúsculas pequeñas */
 .subtotales-titulo {
   font-size: 11px;
   font-weight: 700;
@@ -96,6 +106,7 @@
   color: var(--color-texto-suave);
 }
 
+/* Subtotales en fila; bajan a otra línea si no caben */
 .subtotales-lista {
   list-style: none;
   display: flex;
@@ -110,6 +121,7 @@
   gap: 6px;
 }
 
+/* Código de la moneda en pequeño, ej. "USD" */
 .subtotal-codigo {
   font-size: 11px;
   color: var(--color-texto-suave);
@@ -120,11 +132,13 @@
   font-weight: 600;
 }
 
+/* Nota "Los montos de monedas distintas no se suman" */
 .subtotales-nota {
   font-size: 12px;
   color: var(--color-texto-suave);
 }
 
+/* Pantallas angostas: filas con menos relleno */
 @media (max-width: 720px) {
   .cuenta {
     gap: 10px;

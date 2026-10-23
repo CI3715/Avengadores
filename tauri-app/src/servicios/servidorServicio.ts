@@ -2,6 +2,7 @@
 import axios from "axios";
 import type { RespuestaPing } from "../tipos/ping";
 
+// Hace GET /ping al servidor; la respuesta y los errores los maneja el hook usePing
 export function hacerPing(url: string) {
   return axios.get<RespuestaPing>(url);
 }

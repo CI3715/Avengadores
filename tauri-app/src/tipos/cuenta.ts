@@ -4,33 +4,35 @@ import type { MovimientoDetalleDto } from "./movimiento";
 /** Valores que entiende el dominio (TipoCuenta::as_str en crates/dominio/src/cuenta.rs). */
 export type TipoCuenta = "efectivo" | "banco" | "billetera_digital";
 
+// Una cuenta tal como la devuelve el núcleo en la lista de "Mis cuentas"
 export interface CuentaDto {
   id: string;
   nombre: string;
   tipo: TipoCuenta;
-  moneda: string;
-  simbolo_moneda: string;
+  moneda: string;          // código, ej. "USD"; no cambia después de creada
+  simbolo_moneda: string;  // ej. "$"
   saldo_inicial: string;
   saldo_actual: string;
-  /** Saldo ya formateado por el núcleo, ej. "Bs. 1.250,50". Es el que se muestra. */
+  /** Saldo ya formateado por el núcleo, Es el que se muestra. */
   saldo_formateado: string;
 }
 
+// Suma de los saldos de todas las cuentas de una misma moneda
 export interface SubtotalMonedaDto {
-  moneda: string;
+  moneda: string;   // código, ej. "VES"
   simbolo: string;
   total: string;
   /** Subtotal ya formateado por el núcleo, ej. "$ 420,00". Es el que se muestra. */
   total_formateado: string;
 }
 
-/** Respuesta de invoke('listar_cuentas'). Un subtotal por moneda, nunca un total entre monedas (INV-02). */
+/** Respuesta de invoke('listar_cuentas'). Un subtotal por moneda, nunca un total entre monedas */
 export interface ResumenCuentasDto {
   cuentas: CuentaDto[];
   subtotales: SubtotalMonedaDto[];
 }
 
-/** Argumento `payload` de invoke('crear_cuenta'). saldo_inicial va como texto con punto decimal, ej. "10.55". */
+/** de invoke('crear_cuenta'). saldo_inicial va como texto con punto decimal */
 export interface CrearCuentaPayload {
   nombre: string;
   tipo: TipoCuenta;
@@ -38,8 +40,8 @@ export interface CrearCuentaPayload {
   saldo_inicial: string;
 }
 
-// Respuesta de invoke('obtener_detalle_cuenta'): saldo actual y movimientos de una cuenta (RF-LIB-09).
-// Pendiente de backend: aún no trae la composición (saldo inicial, total ingresos, gastos y ajustes).
+// Respuesta de invoke('obtener_detalle_cuenta'): saldo actual y movimientos de una cuenta 
+//Pendiente de backend: aún no trae la composición (saldo inicial, total ingresos, gastos y ajustes) !!!!
 export interface DetalleCuentaDto {
   cuenta_id: string;
   nombre: string;
