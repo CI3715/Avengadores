@@ -169,3 +169,81 @@
   min-width: 180px;
   font-size: 14px;
 }
+
+/* ---------- Selector de opciones con tarjetas ---------- */
+/* Lo usan el tipo de cuenta (3 opciones) y el tipo de movimiento (2 opciones):
+   las columnas se reparten solas según cuántas opciones haya. */
+
+.selector-tipo {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
+.selector-tipo-opcion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.selector-tipo-opcion:hover:not(:disabled) {
+  background-color: var(--color-superficie-alterna);
+}
+
+/* Opción elegida: borde más grueso y fondo verde suave */
+.selector-tipo-opcion--elegida,
+.selector-tipo-opcion--elegida:hover:not(:disabled) {
+  border: 2px solid var(--color-primario);
+  padding: 11px 5px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+/* ---------- Campo de monto con símbolo de la moneda ---------- */
+
+.campo-monto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie);
+}
+
+.campo--error .campo-monto {
+  border-color: var(--color-error);
+}
+
+/* El contorno de foco se dibuja en la caja completa, no solo en el input */
+.campo-monto:focus-within {
+  outline: 2px solid var(--color-primario);
+  outline-offset: 2px;
+}
+
+.campo .campo-monto input {
+  border: none;
+  padding: 10px 0;
+  text-align: right;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.campo .campo-monto input:focus-visible {
+  outline: none;
+}
+
+.campo-monto-simbolo {
+  flex: none;
+  color: var(--color-texto-suave);
+  font-weight: 600;
+}

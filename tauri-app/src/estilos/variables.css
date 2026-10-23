@@ -25,6 +25,9 @@
   --color-error: #b3261e;
   --color-error-suave: #fbeceb;
   --color-exito: #1f7a4d;
+  --color-advertencia: #d9a21b;       /* borde de avisos que no son errores (ej. saldo negativo) */
+  --color-advertencia-suave: #fdf5e1;
+  --color-advertencia-texto: #7a5200;
 
   /* Tipografía: fuentes del sistema, la app debe funcionar sin internet (RNF-03) */
   --fuente-texto: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

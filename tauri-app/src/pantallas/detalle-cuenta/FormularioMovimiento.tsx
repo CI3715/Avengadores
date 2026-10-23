@@ -1,0 +1,242 @@
+// FormularioMovimiento.tsx — Ventana para registrar un gasto o un ingreso en una cuenta (Entrega 3): tipo, monto, fecha, categoría y nota opcional.
+// La moneda es siempre la de la cuenta; el usuario no la elige.
+// Las validaciones (monto positivo, decimales, categoría, fecha) las hace el núcleo; aquí solo se muestra el error que devuelva.
+// Antes de un gasto que deja la cuenta en negativo se pide confirmación (RF-LIB-04).
+import { useState, type FormEvent } from "react";
+import Modal from "../../componentes/comunes/Modal";
+import CampoFormulario from "../../componentes/comunes/CampoFormulario";
+import MensajeError from "../../componentes/comunes/MensajeError";
+import Icono from "../../componentes/comunes/Icono";
+import SelectorTipoMovimiento from "./SelectorTipoMovimiento";
+import { useCategorias } from "../../hooks/useCategorias";
+import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
+import { fechaDeHoy } from "../../utilidades/fechas";
+import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
+import type { DetalleCuentaDto } from "../../tipos/cuenta";
+import type { RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
+import type { ErrorApp } from "../../tipos/errores";
+import "./formularioMovimiento.css";
+
+// Campos del formulario que pueden mostrar un error
+type Campo = "tipo" | "monto" | "fecha" | "categoria" | "nota";
+
+// El núcleo nombra los campos a su manera; aquí se traducen a los campos del formulario
+const CAMPO_SEGUN_NUCLEO: Record<string, Campo> = {
+  tipo_movimiento: "tipo",
+  monto: "monto",
+  fecha: "fecha",
+  categoria: "categoria",
+  categoria_id: "categoria",
+  descripcion: "nota",
+};
+
+const ID_FORMULARIO = "formulario-movimiento";
+
+interface FormularioMovimientoProps {
+  cuenta: DetalleCuentaDto; // cuenta donde se anota el movimiento (moneda, símbolo y saldo actual)
+  onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<unknown>;
+  onCerrar: () => void;
+}
+
+function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovimientoProps) {
+  const { categorias, cargando: cargandoCategorias, error: errorCategorias } = useCategorias();
+
+  // Valores del formulario
+  const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
+  const [monto, setMonto] = useState("");
+  const [fecha, setFecha] = useState(fechaDeHoy());
+  const [categoriaId, setCategoriaId] = useState("");
+  const [nota, setNota] = useState("");
+
+  // Errores y estado del envío
+  const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  // true cuando se está mostrando la advertencia de saldo negativo y se espera la confirmación
+  const [confirmandoNegativo, setConfirmandoNegativo] = useState(false);
+
+  // Quita el error de un campo cuando el usuario lo modifica
+  function limpiarError(campo: Campo) {
+    setErrores((actuales) => ({ ...actuales, [campo]: undefined }));
+    setErrorGeneral(null);
+    // Si cambia el monto o el tipo, la advertencia anterior ya no aplica
+    if (campo === "monto" || campo === "tipo") setConfirmandoNegativo(false);
+  }
+
+  // Muestra el error del núcleo debajo del campo indicado, o arriba si es general
+  function mostrarError(error: ErrorApp) {
+    const campo = error.campo ? CAMPO_SEGUN_NUCLEO[error.campo] : undefined;
+    if (campo) {
+      setErrores({ [campo]: error.mensaje });
+    } else {
+      setErrorGeneral(error.mensaje);
+    }
+  }
+
+  async function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    setErrores({});
+    setErrorGeneral(null);
+
+    // 1. Pasar el monto escrito ("50,00") al formato del núcleo ("50.00")
+    const montoNucleo = entradaMontoParaNucleo(monto);
+    if (montoNucleo === null) {
+      setErrores({ monto: "Escribe un número válido, por ejemplo 50,00." });
+      return;
+    }
+
+    // 2. Si es un gasto que deja la cuenta en negativo, primero se pide confirmación
+    if (tipo === "Gasto" && !confirmandoNegativo && gastoDejaSaldoNegativo(cuenta.saldo_actual, montoNucleo)) {
+      setConfirmandoNegativo(true);
+      return;
+    }
+
+    // 3. Enviar al núcleo; si acepta, se cierra la ventana y el detalle se recarga
+    setGuardando(true);
+    try {
+      await onRegistrar({
+        cuenta_id: cuenta.cuenta_id,
+        tipo_movimiento: tipo,
+        monto: montoNucleo,
+        moneda: cuenta.moneda,
+        categoria_id: categoriaId,
+        descripcion: nota,
+        fecha,
+      });
+      onCerrar();
+    } catch (error) {
+      setConfirmandoNegativo(false);
+      mostrarError(error as ErrorApp);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  // Botones del pie: cambian cuando se está pidiendo confirmar el saldo negativo
+  const pie = confirmandoNegativo ? (
+    <>
+      <button type="button" className="boton boton--secundario" onClick={() => setConfirmandoNegativo(false)} disabled={guardando}>
+        Revisar
+      </button>
+      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando}>
+        {guardando ? "Guardando…" : "Registrar de todas formas"}
+      </button>
+    </>
+  ) : (
+    <>
+      <button type="button" className="boton boton--secundario" onClick={onCerrar} disabled={guardando}>
+        Cancelar
+      </button>
+      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando}>
+        {guardando ? "Guardando…" : tipo === "Gasto" ? "Registrar gasto" : "Registrar ingreso"}
+      </button>
+    </>
+  );
+
+  return (
+    <Modal
+      titulo="Registrar movimiento"
+      subtitulo={`En ${cuenta.nombre} · ${cuenta.moneda}`}
+      onCerrar={onCerrar}
+      pie={pie}
+      bloqueado={guardando}
+    >
+      <form id={ID_FORMULARIO} className="formulario-movimiento" onSubmit={enviar} noValidate>
+        {errorGeneral && <MensajeError mensaje={errorGeneral} />}
+        {errorCategorias && <MensajeError mensaje={errorCategorias.mensaje} />}
+
+        <CampoFormulario etiqueta="Tipo" error={errores.tipo}>
+          <SelectorTipoMovimiento
+            valor={tipo}
+            onCambiar={(nuevo) => {
+              setTipo(nuevo);
+              limpiarError("tipo");
+            }}
+            deshabilitado={guardando}
+          />
+        </CampoFormulario>
+
+        {/* Monto con el símbolo de la moneda de la cuenta delante */}
+        <CampoFormulario etiqueta="Monto" htmlFor="movimiento-monto" error={errores.monto}>
+          <div className="campo-monto">
+            <span className="campo-monto-simbolo">{cuenta.simbolo_moneda}</span>
+            <input
+              id="movimiento-monto"
+              type="text"
+              inputMode="decimal"
+              className="monto"
+              placeholder="0,00"
+              value={monto}
+              onChange={(e) => {
+                setMonto(limpiarEntradaMonto(e.target.value));
+                limpiarError("monto");
+              }}
+              disabled={guardando}
+              autoFocus
+            />
+          </div>
+        </CampoFormulario>
+
+        <CampoFormulario etiqueta="Fecha" htmlFor="movimiento-fecha" error={errores.fecha}>
+          <input
+            id="movimiento-fecha"
+            type="date"
+            value={fecha}
+            onChange={(e) => {
+              setFecha(e.target.value);
+              limpiarError("fecha");
+            }}
+            disabled={guardando}
+          />
+        </CampoFormulario>
+
+        <CampoFormulario etiqueta="Categoría" htmlFor="movimiento-categoria" error={errores.categoria}>
+          <select
+            id="movimiento-categoria"
+            value={categoriaId}
+            onChange={(e) => {
+              setCategoriaId(e.target.value);
+              limpiarError("categoria");
+            }}
+            disabled={guardando || cargandoCategorias}
+          >
+            {/* Sin categoría elegida se envía vacía y el núcleo la rechaza indicando el campo */}
+            <option value="">{cargandoCategorias ? "Cargando categorías…" : "Elige una categoría"}</option>
+            {categorias.map((categoria) => (
+              <option key={categoria.id} value={categoria.id}>
+                {categoria.nombre}
+              </option>
+            ))}
+          </select>
+        </CampoFormulario>
+
+        <CampoFormulario etiqueta="Nota (opcional)" htmlFor="movimiento-nota" error={errores.nota}>
+          <input
+            id="movimiento-nota"
+            type="text"
+            placeholder="Ej.: Mercado del sábado"
+            value={nota}
+            onChange={(e) => {
+              setNota(e.target.value);
+              limpiarError("nota");
+            }}
+            disabled={guardando}
+          />
+        </CampoFormulario>
+
+        {/* Advertencia de saldo negativo: aparece antes de confirmar el gasto */}
+        {confirmandoNegativo && (
+          <div className="advertencia" role="alert">
+            <Icono nombre="alerta" />
+            <p>
+              Este gasto dejará la cuenta con saldo negativo. Saldo actual:{" "}
+              <strong className="monto">{cuenta.saldo_actual_formateado}</strong>. ¿Quieres registrarlo de todas formas?
+            </p>
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+export default FormularioMovimiento
