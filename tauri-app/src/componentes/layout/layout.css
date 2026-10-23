@@ -92,13 +92,12 @@
   background-color: var(--color-fondo);
 }
 
-/* Contenido de cada pantalla, con ancho máximo para que no se estire demasiado. */
+/* Contenido de cada pantalla: ocupa todo el ancho disponible y crece con la ventana. */
 .page-contenido {
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 24px;
-  max-width: 960px;
   width: 100%;
 }
 
@@ -145,7 +144,7 @@
   background-color: var(--color-primario-suave);
   color: var(--color-primario);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 /* Bloque del usuario local: avatar + nombre y detalle. */

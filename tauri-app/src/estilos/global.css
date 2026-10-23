@@ -53,7 +53,7 @@ button:disabled {
   border-radius: var(--radio);
   border: 1px solid transparent;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .boton--primario {
