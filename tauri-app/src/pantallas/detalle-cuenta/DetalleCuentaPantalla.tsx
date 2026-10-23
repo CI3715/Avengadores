@@ -1,9 +1,10 @@
-// DetalleCuentaPantalla.tsx — Pantalla de detalle de una cuenta (Entrega 3): botón para volver, nombre, "Tipo · Moneda" y saldo actual.
-// En los siguientes pasos se agregan la lista de movimientos y los formularios para registrar y corregir.
+// DetalleCuentaPantalla.tsx — Pantalla de detalle de una cuenta (Entrega 3): botón para volver, nombre, "Tipo · Moneda", saldo actual y lista de movimientos.
+// En los siguientes pasos se agregan los formularios para registrar y corregir.
 // Los datos vienen del núcleo con useDetalleCuenta; aquí no se calcula ningún monto.
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
+import ListaMovimientos from "./ListaMovimientos";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
 import { useDetalleCuenta } from "../../hooks/useDetalleCuenta";
 import "./detalleCuenta.css";
@@ -43,6 +44,14 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
           <section className="tarjeta saldo-cuenta">
             <p className="saldo-cuenta-etiqueta">Saldo actual</p>
             <p className="saldo-cuenta-monto monto">{detalle.saldo_actual_formateado}</p>
+          </section>
+        )}
+
+        {detalle && (
+          // Historial de movimientos de la cuenta
+          <section className="tarjeta panel-movimientos">
+            <h2 className="panel-movimientos-titulo">Movimientos</h2>
+            <ListaMovimientos movimientos={detalle.movimientos} />
           </section>
         )}
       </div>

@@ -41,3 +41,94 @@
   font-size: 28px;
   font-weight: 700;
 }
+
+/* ---------- Lista de movimientos ---------- */
+
+.panel-movimientos {
+  overflow: hidden;
+}
+
+.panel-movimientos-titulo {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-borde);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lista-movimientos {
+  list-style: none;
+}
+
+/* Una fila por movimiento: datos a la izquierda, monto a la derecha */
+.movimiento {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.movimiento:last-child {
+  border-bottom: none;
+}
+
+.movimiento-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.movimiento-categoria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.movimiento-detalle {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.movimiento-nota {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-texto-suave);
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.movimiento-monto {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.movimiento-monto--gasto {
+  color: var(--color-error);
+}
+
+.movimiento-monto--ingreso {
+  color: var(--color-exito);
+}
+
+/* Etiqueta pequeña junto a la categoría (ej. "Corregido") */
+.marca {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.marca--corregido {
+  background-color: var(--color-error-suave);
+  color: var(--color-error);
+}
+
+@media (max-width: 720px) {
+  .movimiento {
+    gap: 10px;
+    padding: 12px;
+  }
+}
