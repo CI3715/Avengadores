@@ -1,4 +1,4 @@
-// CampoFormulario.tsx — Campo de formulario reutilizable: etiqueta + control (input/select/lo que reciba como children) + texto de ayuda o mensaje de error en rojo. Solo muestra el error que le pasan; no valida.
+// CampoFormulario.tsx — Campo de formulario reutilizable: etiqueta + control + texto de ayuda o mensaje de error en rojo. Solo muestra el error que le pasan; no valida.
 import type { ReactNode } from "react";
 import Icono from "./Icono";
 import "./comunes.css";
@@ -14,13 +14,14 @@ interface CampoFormularioProps {
 
 function CampoFormulario({ etiqueta, htmlFor, error, ayuda, children }: CampoFormularioProps) {
   return (
+    //Con error se agrega la clase "campo--error" para pintar el borde en rojo.
     <div className={error ? "campo campo--error" : "campo"}>
       <label className="campo-etiqueta" htmlFor={htmlFor}>
         {etiqueta}
       </label>
 
       {children}
-
+      {/*Si hay un error, se muestra el mensaje de error con un ícono de alerta; si no hay error se muestra el mensaje de ayuda*/}
       {error ? (
         <p className="campo-mensaje campo-mensaje--error" role="alert">
           <Icono nombre="alerta" tamano={14} />

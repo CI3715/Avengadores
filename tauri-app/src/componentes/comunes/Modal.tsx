@@ -13,6 +13,7 @@ interface ModalProps {
 }
 
 function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }: ModalProps) {
+  //precionas la tecla Escape para cerrar; se quita el listener al desmontar el modal
   useEffect(() => {
     function alPresionarTecla(evento: KeyboardEvent) {
       if (evento.key === "Escape" && !bloqueado) onCerrar();
@@ -22,6 +23,7 @@ function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }
   }, [onCerrar, bloqueado]);
 
   return (
+    //fondo oscuro
     <div
       className="modal-fondo"
       onMouseDown={(evento) => {
@@ -29,7 +31,10 @@ function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }
         if (evento.target === evento.currentTarget && !bloqueado) onCerrar();
       }}
     >
+      {/*ventana modal*/}
+      {/*se agregan los atributos role="dialog" y aria-modal="true" para accesibilidad, indicando que es un diálogo modal y que el contenido detrás de él no es accesible mientras está abierto*/}
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      {/*cabecera con título, subtítulo y botón cerrar*/}
         <header className="modal-cabecera">
           <div>
             <h2 id="modal-titulo">{titulo}</h2>
@@ -45,9 +50,9 @@ function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }
             <Icono nombre="cerrar" />
           </button>
         </header>
-
+        {/*cuerpo del modal con contenido dinámico*/}
         <div className="modal-cuerpo">{children}</div>
-
+        {/*pie del modal con acciones opcionales*/}
         {pie && <footer className="modal-pie">{pie}</footer>}
       </div>
     </div>

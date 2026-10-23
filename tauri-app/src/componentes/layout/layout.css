@@ -1,5 +1,6 @@
 /* layout.css — Estilos del esqueleto de la app: contenedor principal, SideBar, sus botones, el área MainPage y la CabeceraPagina. En pantallas angostas la barra lateral pasa a ser una barra superior (RNF-19). */
 
+/* Contenedor raíz: SideBar a la izquierda y MainPage a la derecha. */
 .contenedores {
   display: flex;
   min-height: 100%;
@@ -7,6 +8,7 @@
 
 /* ---------- Barra lateral ---------- */
 
+/* Columna de ancho fijo (--ancho-sidebar) con el color de la marca. */
 .sidebar {
   flex: 0 0 var(--ancho-sidebar);
   display: flex;
@@ -17,6 +19,7 @@
   color: var(--color-texto-sobre-marca);
 }
 
+/* Logo + nombre de la app. */
 .sidebar-marca {
   display: flex;
   align-items: center;
@@ -24,6 +27,7 @@
   padding: 0 4px;
 }
 
+/* Cuadro de fondo claro donde va el logo. */
 .sidebar-logo {
   display: grid;
   place-items: center;
@@ -43,12 +47,14 @@
   font-size: 16px;
 }
 
+/* Lista de botones de navegación, uno debajo del otro. */
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+/* Botón de navegación: sin borde ni fondo */
 .sidebar-boton {
   display: flex;
   align-items: center;
@@ -69,6 +75,7 @@
   color: var(--color-texto-sobre-marca);
 }
 
+/* Botón de la pantalla actual: fondo claro translúcido y texto completo. */
 .sidebar-boton--activo {
   background-color: rgba(255, 255, 255, 0.12);
   color: var(--color-texto-sobre-marca);
@@ -76,6 +83,7 @@
 
 /* ---------- Área principal ---------- */
 
+/* Ocupa todo el ancho restante; min-width: 0 evita que el contenido largo lo desborde. */
 .page {
   flex: 1;
   min-width: 0;
@@ -84,6 +92,7 @@
   background-color: var(--color-fondo);
 }
 
+/* Contenido de cada pantalla, con ancho máximo para que no se estire demasiado. */
 .page-contenido {
   display: flex;
   flex-direction: column;
@@ -95,6 +104,7 @@
 
 /* ---------- Cabecera de página ---------- */
 
+/* Franja blanca: títulos a la izquierda y extras a la derecha; flex-wrap los apila si no caben. */
 .cabecera {
   display: flex;
   flex-wrap: wrap;
@@ -117,6 +127,7 @@
   color: var(--color-texto-suave);
 }
 
+/* Contenedor del distintivo y del usuario local. */
 .cabecera-extras {
   display: flex;
   flex-wrap: wrap;
@@ -124,6 +135,7 @@
   gap: 12px 16px;
 }
 
+/* distintivo de "Datos solo en este dispositivo". */
 .cabecera-distintivo {
   display: inline-flex;
   align-items: center;
@@ -136,12 +148,13 @@
   font-weight: 600;
 }
 
+/* Bloque del usuario local: avatar + nombre y detalle. */
 .cabecera-usuario {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
+/* Círculo con el ícono de usuario. */
 .cabecera-avatar {
   display: grid;
   place-items: center;
@@ -163,13 +176,14 @@
   color: var(--color-texto-suave);
 }
 
-/* ---------- Pantallas angostas (teléfono, desde 360 px) ---------- */
+/* ---------- Pantallas angosta ---------- */
 
 @media (max-width: 720px) {
+   /* SideBar arriba y contenido abajo, en vez de lado a lado. */
   .contenedores {
     flex-direction: column;
   }
-
+  /* La barra lateral se vuelve una fila horizontal con scroll si no caben los botones. */
   .sidebar {
     flex: none;
     flex-direction: row;
@@ -178,7 +192,7 @@
     padding: 10px 12px;
     overflow-x: auto;
   }
-
+   /* Se oculta el nombre de la app para ahorrar espacio (queda el logo). */
   .sidebar-titulo {
     display: none;
   }
@@ -186,12 +200,12 @@
   .sidebar-nav {
     flex-direction: row;
   }
-
+  /* Botones del ancho de su texto, sin partir líneas. */
   .sidebar-boton {
     width: auto;
     white-space: nowrap;
   }
-
+  /* Menos relleno en pantallas pequeñas. */
   .cabecera,
   .page-contenido {
     padding: 16px;

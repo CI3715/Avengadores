@@ -13,6 +13,7 @@
   background-color: rgba(10, 20, 16, 0.45);
 }
 
+/* La ventana: máximo 460px de ancho y nunca más alta que la pantalla (sirve desde 360px, RNF-19). */
 .modal {
   display: flex;
   flex-direction: column;
@@ -25,6 +26,7 @@
   overflow: hidden;
 }
 
+/* Cabecera: título a la izquierda, botón X a la derecha. */
 .modal-cabecera {
   display: flex;
   align-items: flex-start;
@@ -44,6 +46,7 @@
   color: var(--color-texto-suave);
 }
 
+/* Botón X cuadrado. */
 .modal-cerrar {
   flex: none;
   display: grid;
@@ -56,6 +59,7 @@
   color: var(--color-texto);
 }
 
+/* Cuerpo: los campos van en columna y hace scroll si el contenido es largo. */
 .modal-cuerpo {
   display: flex;
   flex-direction: column;
@@ -64,6 +68,7 @@
   overflow-y: auto;
 }
 
+/* Pie: botones alineados a la derecha, separados del cuerpo por una línea. */
 .modal-pie {
   display: flex;
   justify-content: flex-end;
@@ -75,6 +80,7 @@
 
 /* ---------- CampoFormulario ---------- */
 
+/* Etiqueta, control y mensaje apilados. */
 .campo {
   display: flex;
   flex-direction: column;
@@ -86,6 +92,7 @@
   font-weight: 600;
 }
 
+/* Inputs y selects ocupan todo el ancho. */
 .campo input,
 .campo select {
   width: 100%;
@@ -95,11 +102,13 @@
   background-color: var(--color-superficie);
 }
 
+/* Con error, el borde del control se pone rojo. */
 .campo--error input,
 .campo--error select {
   border-color: var(--color-error);
 }
 
+/* Texto pequeño debajo del campo (ayuda o error), con su ícono. */
 .campo-mensaje {
   display: flex;
   align-items: center;
@@ -118,6 +127,7 @@
 
 /* ---------- EstadoVacio ---------- */
 
+/* Bloque centrado con espacio alrededor. */
 .estado-vacio {
   display: flex;
   flex-direction: column;
@@ -141,6 +151,7 @@
 
 /* ---------- MensajeError ---------- */
 
+/* Caja roja; flex-wrap baja el botón "Reintentar" a otra línea en pantallas angostas. */
 .mensaje-error {
   display: flex;
   flex-wrap: wrap;

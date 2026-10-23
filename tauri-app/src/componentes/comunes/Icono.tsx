@@ -1,6 +1,7 @@
 // Icono.tsx — Íconos SVG propios de la app (sin librerías externas). Uso: <Icono nombre="banco" />. Toman el color del texto (currentColor); para agregar uno nuevo, añadir su nombre y su dibujo en "trazos".
 import type { ReactNode } from "react";
 
+// Lista de nombres válidos
 export type NombreIcono =
   | "billetera"
   | "servidor"
@@ -14,6 +15,7 @@ export type NombreIcono =
   | "alerta"
   | "info";
 
+// Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
   billetera: (
     <>
@@ -30,6 +32,7 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M8 7h.01M8 17h.01" />
     </>
   ),
+  // Tipos de cuenta: efectivo, banco y billetera digital.
   efectivo: (
     <>
       <rect x="2.5" y="6.5" width="19" height="11" rx="2" />
@@ -50,6 +53,7 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M11 18h2" />
     </>
   ),
+  // Indicadores generales (datos locales / usuario local)
   candado: (
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
@@ -62,6 +66,7 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
     </>
   ),
+  // Acciones y mensajes.
   mas: <path d="M12 5v14M5 12h14" />,
   cerrar: <path d="M6 6l12 12M18 6 6 18" />,
   alerta: (
@@ -84,6 +89,7 @@ interface IconoProps {
   className?: string;
 }
 
+// Componente  para mostrar un ícono SVG según el nombre proporcionado, con tamaño y clase opcionales
 function Icono({ nombre, tamano = 18, className }: IconoProps) {
   return (
     <svg
