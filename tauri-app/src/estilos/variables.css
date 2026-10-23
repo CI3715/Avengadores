@@ -2,11 +2,11 @@
 
 :root {
   /* Marca */
-  --color-marca: #133d32;          /* barra lateral */
-  --color-marca-hover: #1c4a3e;
-  --color-primario: #1f5c4a;       /* botones principales */
-  --color-primario-hover: #184b3c;
-  --color-primario-suave: #e2eee8; /* fondo de íconos, distintivos y selección */
+  --color-marca: #2D4760;          /* barra lateral */
+  --color-marca-hover: #233A4F;
+  --color-primario: #2D4760;       /* botones principales */
+  --color-primario-hover: #233A4F;
+  --color-primario-suave: #e7ebf0; /* fondo de íconos, distintivos y selección */
 
   /* Superficies */
   --color-fondo: #f3f1ea;          /* fondo del área principal */
