@@ -3,19 +3,42 @@ import { useState } from "react";
 import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
+import DetalleCuentaPantalla from "./pantallas/detalle-cuenta/DetalleCuentaPantalla";
 import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPantalla";
 
-export type Pantalla = "mis-cuentas" | "estado-servidor";
+// Pantallas que puede mostrar la app
+export type Pantalla = "mis-cuentas" | "detalle-cuenta" | "estado-servidor";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
+  // id de la cuenta que se está viendo en el detalle (null si no hay ninguna abierta)
+  const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);
+
+  // Cambia de pantalla desde la barra lateral y cierra la cuenta abierta
+  function navegar(destino: Pantalla) {
+    setCuentaAbiertaId(null);
+    setPantalla(destino);
+  }
+
+  // Abre el detalle de la cuenta elegida en "Mis cuentas"
+  function abrirCuenta(cuentaId: string) {
+    setCuentaAbiertaId(cuentaId);
+    setPantalla("detalle-cuenta");
+  }
 
   return (
     <div className="contenedores">
-      <SideBar pantallaActiva={pantalla} onNavegar={setPantalla} />
+      {/* El detalle de una cuenta es parte de "Mis cuentas", así que ese botón sigue marcado */}
+      <SideBar
+        pantallaActiva={pantalla === "detalle-cuenta" ? "mis-cuentas" : pantalla}
+        onNavegar={navegar}
+      />
 
       <MainPage>
-        {pantalla === "mis-cuentas" && <MisCuentasPantalla />}
+        {pantalla === "mis-cuentas" && <MisCuentasPantalla onAbrirCuenta={abrirCuenta} />}
+        {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
+          <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
+        )}
         {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
       </MainPage>
     </div>

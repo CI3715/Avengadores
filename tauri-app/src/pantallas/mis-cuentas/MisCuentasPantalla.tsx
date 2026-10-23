@@ -14,7 +14,11 @@ function plural(cantidad: number, singular: string, plural: string) {
   return `${cantidad} ${cantidad === 1 ? singular : plural}`;
 }
 
-function MisCuentasPantalla() {
+interface MisCuentasPantallaProps {
+  onAbrirCuenta: (cuentaId: string) => void; // avisa a App qué cuenta abrir en el detalle
+}
+
+function MisCuentasPantalla({ onAbrirCuenta }: MisCuentasPantallaProps) {
   const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
   const [formularioAbierto, setFormularioAbierto] = useState(false);
 
@@ -55,7 +59,7 @@ function MisCuentasPantalla() {
 
         {cuentas.length > 0 && (
           <section className="tarjeta panel-cuentas">
-            <ListaCuentas cuentas={cuentas} />
+            <ListaCuentas cuentas={cuentas} onAbrirCuenta={onAbrirCuenta} />
             <SubtotalesMoneda subtotales={subtotales} />
           </section>
         )}

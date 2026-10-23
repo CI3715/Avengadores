@@ -13,7 +13,9 @@ export type NombreIcono =
   | "mas"
   | "cerrar"
   | "alerta"
-  | "info";
+  | "info"
+  | "volver"
+  | "siguiente";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -81,6 +83,9 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M12 11v5.5M12 7.5h.01" />
     </>
   ),
+  // Flechas de navegación: volver atrás y abrir un elemento
+  volver: <path d="M15 5l-7 7 7 7" />,
+  siguiente: <path d="M9 5l7 7-7 7" />,
 };
 
 interface IconoProps {

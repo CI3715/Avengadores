@@ -20,12 +20,30 @@
   list-style: none;
 }
 
+/* Línea divisoria entre una cuenta y la siguiente */
+.lista-cuentas li {
+  border-bottom: 1px solid var(--color-borde);
+}
+
+/* Cada fila es un botón que abre el detalle de la cuenta */
 .cuenta {
   display: flex;
   align-items: center;
   gap: 14px;
+  width: 100%;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--color-borde);
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.cuenta:hover {
+  background-color: var(--color-superficie-alterna);
+}
+
+.cuenta-flecha {
+  flex: none;
+  color: var(--color-texto-suave);
 }
 
 .cuenta-icono {
@@ -45,6 +63,7 @@
 }
 
 .cuenta-nombre {
+  display: block;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -52,6 +71,7 @@
 }
 
 .cuenta-detalle {
+  display: block;
   font-size: 12px;
   color: var(--color-texto-suave);
 }

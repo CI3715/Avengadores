@@ -1,0 +1,43 @@
+/* detalleCuenta.css — Estilos de la pantalla de detalle de una cuenta: botón volver y tarjeta del saldo actual. */
+
+/* Botón "← Mis cuentas", con aspecto de enlace */
+.boton-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 2px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--color-primario);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.boton-volver:hover {
+  background-color: var(--color-primario-suave);
+}
+
+.detalle-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
+}
+
+/* Tarjeta con el saldo actual de la cuenta */
+.saldo-cuenta {
+  padding: 18px 20px;
+}
+
+.saldo-cuenta-etiqueta {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-suave);
+}
+
+.saldo-cuenta-monto {
+  margin-top: 4px;
+  font-size: 28px;
+  font-weight: 700;
+}

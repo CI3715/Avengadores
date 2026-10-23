@@ -4,13 +4,14 @@ import type { CuentaDto } from "../../tipos/cuenta";
 
 interface ListaCuentasProps {
   cuentas: CuentaDto[];
+  onAbrirCuenta: (cuentaId: string) => void; // se pasa a cada fila para abrir el detalle
 }
 
-function ListaCuentas({ cuentas }: ListaCuentasProps) {
+function ListaCuentas({ cuentas, onAbrirCuenta }: ListaCuentasProps) {
   return (
     <ul className="lista-cuentas">
       {cuentas.map((cuenta) => (
-        <TarjetaCuenta key={cuenta.id} cuenta={cuenta} />
+        <TarjetaCuenta key={cuenta.id} cuenta={cuenta} onAbrir={onAbrirCuenta} />
       ))}
     </ul>
   );
