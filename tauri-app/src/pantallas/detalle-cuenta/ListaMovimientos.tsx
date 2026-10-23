@@ -6,9 +6,10 @@ import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 
 interface ListaMovimientosProps {
   movimientos: MovimientoDetalleDto[];
+  onCorregir: (movimiento: MovimientoDetalleDto) => void; // se pasa a cada fila para su botón "Corregir"
 }
 
-function ListaMovimientos({ movimientos }: ListaMovimientosProps) {
+function ListaMovimientos({ movimientos, onCorregir }: ListaMovimientosProps) {
   // Cuenta recién creada: aún no tiene movimientos
   if (movimientos.length === 0) {
     return (
@@ -22,7 +23,7 @@ function ListaMovimientos({ movimientos }: ListaMovimientosProps) {
   return (
     <ul className="lista-movimientos">
       {movimientos.map((movimiento) => (
-        <FilaMovimiento key={movimiento.id} movimiento={movimiento} />
+        <FilaMovimiento key={movimiento.id} movimiento={movimiento} onCorregir={onCorregir} />
       ))}
     </ul>
   );

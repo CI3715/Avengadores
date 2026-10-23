@@ -109,9 +109,34 @@
   white-space: nowrap;
 }
 
+/* Lado derecho de la fila: monto arriba y botón "Corregir" debajo */
+.movimiento-lado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
 .movimiento-monto {
   font-size: 15px;
   font-weight: 600;
+}
+
+/* Botón "Corregir": pequeño y discreto, fondo gris claro */
+.boton-corregir {
+  padding: 1px 8px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background-color: var(--color-gris-suave);
+  color: var(--color-texto-suave);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* Al pasar el ratón se pone azul cielo */
+.boton-corregir:hover {
+  background-color: var(--color-celeste-suave);
+  color: var(--color-celeste-texto);
 }
 
 .movimiento-monto--gasto {
@@ -122,16 +147,13 @@
   color: var(--color-exito);
 }
 
-/* Etiqueta pequeña junto a la categoría (ej. "Corregido") */
+/* Texto pequeño junto a la categoría (ej. "- Corregido"): sin fondo ni negrilla */
 .marca {
-  padding: 1px 8px;
-  border-radius: 999px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .marca--corregido {
-  background-color: var(--color-error-suave);
   color: var(--color-error);
 }
 

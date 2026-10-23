@@ -1,5 +1,5 @@
 // DetalleCuentaPantalla.tsx — Pantalla de detalle de una cuenta (Entrega 3): botón para volver, nombre, "Tipo · Moneda", saldo actual,
-// botón "Registrar movimiento" y lista de movimientos. En el siguiente paso se agrega el formulario para corregir.
+// botón "Registrar movimiento" y lista de movimientos, cada uno con su botón "Corregir".
 // Los datos vienen del núcleo con useDetalleCuenta; aquí no se calcula ningún monto.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
@@ -7,8 +7,10 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
 import ListaMovimientos from "./ListaMovimientos";
 import FormularioMovimiento from "./FormularioMovimiento";
+import FormularioCorreccion from "./FormularioCorreccion";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
 import { useDetalleCuenta } from "../../hooks/useDetalleCuenta";
+import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 import "./detalleCuenta.css";
 
 interface DetalleCuentaPantallaProps {
@@ -17,9 +19,11 @@ interface DetalleCuentaPantallaProps {
 }
 
 function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProps) {
-  const { detalle, cargando, error, recargar, registrarMovimiento } = useDetalleCuenta(cuentaId);
+  const { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento } = useDetalleCuenta(cuentaId);
   // true mientras está abierta la ventana "Registrar movimiento"
   const [formularioAbierto, setFormularioAbierto] = useState(false);
+  // Movimiento que se está corrigiendo (null si la ventana de corrección está cerrada)
+  const [movimientoACorregir, setMovimientoACorregir] = useState<MovimientoDetalleDto | null>(null);
 
   // Mientras llega el detalle se muestra un título genérico
   const titulo = detalle?.nombre ?? "Cuenta";
@@ -62,7 +66,7 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
           // Historial de movimientos de la cuenta
           <section className="tarjeta panel-movimientos">
             <h2 className="panel-movimientos-titulo">Movimientos</h2>
-            <ListaMovimientos movimientos={detalle.movimientos} />
+            <ListaMovimientos movimientos={detalle.movimientos} onCorregir={setMovimientoACorregir} />
           </section>
         )}
       </div>
@@ -73,6 +77,16 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
           cuenta={detalle}
           onRegistrar={registrarMovimiento}
           onCerrar={() => setFormularioAbierto(false)}
+        />
+      )}
+
+      {/* Ventana para corregir el movimiento elegido; el núcleo registra el ajuste y el hook recarga el detalle */}
+      {movimientoACorregir && detalle && (
+        <FormularioCorreccion
+          cuenta={detalle}
+          movimiento={movimientoACorregir}
+          onCorregir={corregirMovimiento}
+          onCerrar={() => setMovimientoACorregir(null)}
         />
       )}
     </>

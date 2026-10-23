@@ -1,4 +1,4 @@
-/* formularioMovimiento.css — Estilos propios del formulario "Registrar movimiento". El selector de tipo y el campo de monto usan los estilos compartidos de componentes/comunes/comunes.css. */
+/* formularioMovimiento.css — Estilos propios de los formularios "Registrar movimiento" y "Corregir movimiento". El selector de tipo y el campo de monto usan los estilos compartidos de componentes/comunes/comunes.css. */
 
 .formulario-movimiento {
   display: flex;
@@ -22,4 +22,26 @@
 .advertencia svg {
   flex: none;
   margin-top: 1px;
+}
+
+/* Resumen del movimiento original en la ventana "Corregir movimiento" */
+.resumen-movimiento {
+  padding: 12px 14px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie-alterna);
+}
+
+.resumen-movimiento-titulo {
+  font-weight: 600;
+}
+
+.resumen-movimiento-detalle {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.resumen-movimiento-monto {
+  margin-top: 6px;
+  font-size: 14px;
 }
