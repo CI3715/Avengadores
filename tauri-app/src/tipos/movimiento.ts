@@ -1,0 +1,41 @@
+// movimiento.ts — Interfaces espejo de los DTOs de movimientos de la Entrega 3 (crates/aplicacion/src/dtos.rs): registrar, corregir y detalle.
+// Fechas en formato "AAAA-MM-DD"; montos como texto decimal exacto, nunca number (INV-03).
+
+// Tipos de movimiento que entiende el dominio (TipoMovimiento en crates/dominio/src/movimiento.rs)
+export type TipoMovimiento = "Ingreso" | "Gasto";
+
+// Datos que se envían a invoke('registrar_movimiento') para anotar un gasto o un ingreso
+export interface RegistrarMovimientoPayload {
+  cuenta_id: string;
+  tipo_movimiento: TipoMovimiento;
+  monto: string;        // texto con punto decimal, ej. "50.00"
+  moneda: string;       // siempre la moneda de la cuenta; el usuario no la elige
+  categoria_id: string;
+  descripcion: string;  // la nota opcional; vacía si no se escribió
+  fecha: string;        // "AAAA-MM-DD"
+}
+
+// Datos que se envían a invoke('corregir_movimiento'). Siempre se corrige el movimiento original, nunca un ajuste
+export interface CorregirMovimientoPayload {
+  cuenta_id: string;
+  movimiento_original_id: string;
+  nuevo_monto: string;  // el monto correcto; "0" si el movimiento no debió existir
+  nueva_categoria_id?: string | null;
+  nueva_descripcion?: string | null;
+  nueva_fecha?: string | null;
+}
+
+// Un movimiento tal como lo devuelve el núcleo en el detalle de la cuenta
+export interface MovimientoDetalleDto {
+  id: string;
+  cuenta_id: string;
+  tipo: TipoMovimiento;
+  monto_vigente: string;
+  monto_formateado: string; // monto ya formateado por el núcleo, ej. "$ 50,00"; es el que se muestra
+  categoria_id: string;
+  categoria_nombre: string;
+  descripcion: string;
+  fecha: string;            // fecha contable "AAAA-MM-DD"
+  corregido: boolean;       // true si el movimiento tiene al menos un ajuste
+  fecha_registro: string;   // momento en que se anotó (formato ISO)
+}

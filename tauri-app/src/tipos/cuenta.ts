@@ -1,4 +1,5 @@
 // cuenta.ts — Interfaces espejo de los DTOs de cuentas (crates/aplicacion/src/dtos.rs) y del payload de crear_cuenta (src-tauri/src/lib.rs). Los montos llegan como string decimal exacto: nunca convertirlos a number para operar (INV-03).
+import type { MovimientoDetalleDto } from "./movimiento";
 
 /** Valores que entiende el dominio (TipoCuenta::as_str en crates/dominio/src/cuenta.rs). */
 export type TipoCuenta = "efectivo" | "banco" | "billetera_digital";
@@ -35,4 +36,17 @@ export interface CrearCuentaPayload {
   tipo: TipoCuenta;
   moneda: string;
   saldo_inicial: string;
+}
+
+// Respuesta de invoke('obtener_detalle_cuenta'): saldo actual y movimientos de una cuenta (RF-LIB-09).
+// Pendiente de backend: aún no trae la composición (saldo inicial, total ingresos, gastos y ajustes).
+export interface DetalleCuentaDto {
+  cuenta_id: string;
+  nombre: string;
+  tipo: TipoCuenta;
+  moneda: string;
+  simbolo_moneda: string;
+  saldo_actual: string;
+  saldo_actual_formateado: string; // saldo ya formateado por el núcleo; es el que se muestra
+  movimientos: MovimientoDetalleDto[]; // del más reciente al más antiguo
 }
