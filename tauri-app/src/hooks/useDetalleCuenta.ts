@@ -1,0 +1,64 @@
+// useDetalleCuenta.ts — Hook de la pantalla de detalle de una cuenta (Entrega 3).
+// Carga el saldo y los movimientos de la cuenta y expone { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento }.
+// Después de registrar o corregir vuelve a pedir el detalle al núcleo: el saldo nunca se calcula en la interfaz (INV-05).
+import { useCallback, useEffect, useState } from "react";
+import { obtenerDetalleCuenta } from "../servicios/cuentasServicio";
+import {
+  corregirMovimiento as corregirMovimientoServicio,
+  registrarMovimiento as registrarMovimientoServicio,
+} from "../servicios/movimientosServicio";
+import type { DetalleCuentaDto } from "../tipos/cuenta";
+import type {
+  CorregirMovimientoPayload,
+  MovimientoDetalleDto,
+  RegistrarMovimientoPayload,
+} from "../tipos/movimiento";
+import type { ErrorApp } from "../tipos/errores";
+
+export function useDetalleCuenta(cuentaId: string) {
+  const [detalle, setDetalle] = useState<DetalleCuentaDto | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<ErrorApp | null>(null);
+
+  // Pide al núcleo el detalle actualizado de la cuenta
+  const recargar = useCallback(async () => {
+    setCargando(true);
+    setError(null);
+    try {
+      setDetalle(await obtenerDetalleCuenta(cuentaId));
+    } catch (e) {
+      setError(e as ErrorApp);
+    } finally {
+      setCargando(false);
+    }
+  }, [cuentaId]);
+
+  // Carga el detalle al abrir la pantalla y cada vez que cambia la cuenta elegida
+  useEffect(() => {
+    setDetalle(null);
+    recargar();
+  }, [recargar]);
+
+  // Anota un gasto o un ingreso y recarga el detalle.
+  // Si el núcleo rechaza los datos, lanza el ErrorApp para que el formulario marque el campo.
+  const registrarMovimiento = useCallback(
+    async (payload: RegistrarMovimientoPayload): Promise<MovimientoDetalleDto> => {
+      const movimiento = await registrarMovimientoServicio(payload);
+      await recargar();
+      return movimiento;
+    },
+    [recargar],
+  );
+
+  // Corrige un movimiento (el núcleo crea el ajuste) y recarga el detalle
+  const corregirMovimiento = useCallback(
+    async (payload: CorregirMovimientoPayload): Promise<MovimientoDetalleDto> => {
+      const movimiento = await corregirMovimientoServicio(payload);
+      await recargar();
+      return movimiento;
+    },
+    [recargar],
+  );
+
+  return { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento };
+}
