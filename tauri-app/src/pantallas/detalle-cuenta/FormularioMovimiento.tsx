@@ -2,12 +2,14 @@
 // La moneda es siempre la de la cuenta; el usuario no la elige.
 // Las validaciones (monto positivo, decimales, categoría, fecha) las hace el núcleo; aquí solo se muestra el error que devuelva.
 // Antes de un gasto que deja la cuenta en negativo se pide confirmación (RF-LIB-04).
+// Desde aquí también se puede crear una categoría nueva, que queda seleccionada al crearla.
 import { useState, type FormEvent } from "react";
 import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
 import SelectorTipoMovimiento from "./SelectorTipoMovimiento";
+import FormularioNuevaCategoria from "../categorias/FormularioNuevaCategoria";
 import { useCategorias } from "../../hooks/useCategorias";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
@@ -39,7 +41,9 @@ interface FormularioMovimientoProps {
 }
 
 function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovimientoProps) {
-  const { categorias, cargando: cargandoCategorias, error: errorCategorias } = useCategorias();
+  const { categorias, cargando: cargandoCategorias, error: errorCategorias, crearCategoria } = useCategorias();
+  // true mientras se muestra el mini formulario "Nueva categoría"
+  const [creandoCategoria, setCreandoCategoria] = useState(false);
 
   // Valores del formulario
   const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
@@ -190,25 +194,51 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
           />
         </CampoFormulario>
 
-        <CampoFormulario etiqueta="Categoría" htmlFor="movimiento-categoria" error={errores.categoria}>
-          <select
-            id="movimiento-categoria"
-            value={categoriaId}
-            onChange={(e) => {
-              setCategoriaId(e.target.value);
-              limpiarError("categoria");
-            }}
-            disabled={guardando || cargandoCategorias}
-          >
-            {/* Sin categoría elegida se envía vacía y el núcleo la rechaza indicando el campo */}
-            <option value="">{cargandoCategorias ? "Cargando categorías…" : "Elige una categoría"}</option>
-            {categorias.map((categoria) => (
-              <option key={categoria.id} value={categoria.id}>
-                {categoria.nombre}
-              </option>
-            ))}
-          </select>
-        </CampoFormulario>
+        {/* Categoría: selector y, debajo, la opción de crear una nueva */}
+        <div className="grupo-categoria">
+          <CampoFormulario etiqueta="Categoría" htmlFor="movimiento-categoria" error={errores.categoria}>
+            <select
+              id="movimiento-categoria"
+              value={categoriaId}
+              onChange={(e) => {
+                setCategoriaId(e.target.value);
+                limpiarError("categoria");
+              }}
+              disabled={guardando || cargandoCategorias}
+            >
+              {/* Sin categoría elegida se envía vacía y el núcleo la rechaza indicando el campo */}
+              <option value="">{cargandoCategorias ? "Cargando categorías…" : "Elige una categoría"}</option>
+              {categorias.map((categoria) => (
+                <option key={categoria.id} value={categoria.id}>
+                  {categoria.nombre}
+                </option>
+              ))}
+            </select>
+          </CampoFormulario>
+
+          {creandoCategoria ? (
+            // Mini formulario: al crear, la categoría nueva queda elegida en el selector
+            <FormularioNuevaCategoria
+              onCrear={crearCategoria}
+              onCreada={(categoria) => {
+                setCategoriaId(categoria.id);
+                limpiarError("categoria");
+                setCreandoCategoria(false);
+              }}
+              onCancelar={() => setCreandoCategoria(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="boton-nueva-categoria"
+              onClick={() => setCreandoCategoria(true)}
+              disabled={guardando}
+            >
+              <Icono nombre="mas" tamano={14} />
+              Nueva categoría
+            </button>
+          )}
+        </div>
 
         <CampoFormulario etiqueta="Nota (opcional)" htmlFor="movimiento-nota" error={errores.nota}>
           <input

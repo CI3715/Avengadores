@@ -1,0 +1,57 @@
+/* formularioNuevaCategoria.css — Estilos del mini formulario para crear una categoría dentro de la ventana de movimiento. */
+
+/* Recuadro gris que agrupa el mini formulario */
+.nueva-categoria {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie-alterna);
+}
+
+/* Campo de nombre y botones en una fila; en pantallas angostas los botones bajan */
+.nueva-categoria-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nueva-categoria-fila input {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie);
+}
+
+.nueva-categoria-fila .boton {
+  padding: 8px 14px;
+}
+
+/* Botón "+ Nueva categoría" debajo del selector, con aspecto de enlace */
+.boton-nueva-categoria {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--color-primario);
+  font-size: 13px;
+}
+
+.boton-nueva-categoria:hover {
+  background-color: var(--color-primario-suave);
+}
+
+/* Agrupa el selector de categoría con el botón o el mini formulario de debajo, más juntos que el resto de campos */
+.grupo-categoria {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
