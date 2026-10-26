@@ -59,6 +59,49 @@ pub struct CategoriaCreada {
     pub dispositivo_origen: String,
 }
 
+/// Stefano / Alejandro: Evento inmutable de registro de tasa de cambio (RF-CAM-03, INV-13)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasaRegistrada {
+    pub id: Uuid,
+    pub moneda_origen: String,
+    pub moneda_destino: String,
+    pub valor: Decimal,
+    pub fecha: NaiveDate,
+    pub fuente: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano / Alejandro: Evento inmutable de anulación de tasa por error (RF-CAM-03, INV-13)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasaEliminada {
+    pub id: Uuid,
+    pub tasa_id: Uuid,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano / Alejandro: Evento inmutable de creación de moneda personalizada (RF-CAM-01, INV-13)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonedaCreada {
+    pub id: Uuid,
+    pub codigo: String,
+    pub nombre: String,
+    pub simbolo: String,
+    pub decimales: u8,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano / Nazareth: Evento inmutable de cambio de moneda base del libro (RF-CAM-02, INV-13)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonedaBaseCambiada {
+    pub id: Uuid,
+    pub nueva_moneda_base: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "tipo_evento", content = "datos")]
 pub enum EventoLibro {
@@ -66,6 +109,10 @@ pub enum EventoLibro {
     MovimientoRegistrado(MovimientoRegistrado),
     MovimientoCorregido(MovimientoCorregido),
     CategoriaCreada(CategoriaCreada),
+    TasaRegistrada(TasaRegistrada),
+    TasaEliminada(TasaEliminada),
+    MonedaCreada(MonedaCreada),
+    MonedaBaseCambiada(MonedaBaseCambiada),
 }
 
 impl EventoLibro {
@@ -75,6 +122,10 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => e.id,
             EventoLibro::MovimientoCorregido(e) => e.id,
             EventoLibro::CategoriaCreada(e) => e.id,
+            EventoLibro::TasaRegistrada(e) => e.id,
+            EventoLibro::TasaEliminada(e) => e.id,
+            EventoLibro::MonedaCreada(e) => e.id,
+            EventoLibro::MonedaBaseCambiada(e) => e.id,
         }
     }
 
@@ -84,6 +135,10 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => e.timestamp,
             EventoLibro::MovimientoCorregido(e) => e.timestamp,
             EventoLibro::CategoriaCreada(e) => e.timestamp,
+            EventoLibro::TasaRegistrada(e) => e.timestamp,
+            EventoLibro::TasaEliminada(e) => e.timestamp,
+            EventoLibro::MonedaCreada(e) => e.timestamp,
+            EventoLibro::MonedaBaseCambiada(e) => e.timestamp,
         }
     }
 
@@ -93,6 +148,10 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => &e.dispositivo_origen,
             EventoLibro::MovimientoCorregido(e) => &e.dispositivo_origen,
             EventoLibro::CategoriaCreada(e) => &e.dispositivo_origen,
+            EventoLibro::TasaRegistrada(e) => &e.dispositivo_origen,
+            EventoLibro::TasaEliminada(e) => &e.dispositivo_origen,
+            EventoLibro::MonedaCreada(e) => &e.dispositivo_origen,
+            EventoLibro::MonedaBaseCambiada(e) => &e.dispositivo_origen,
         }
     }
 
@@ -102,6 +161,10 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(_) => "MovimientoRegistrado",
             EventoLibro::MovimientoCorregido(_) => "MovimientoCorregido",
             EventoLibro::CategoriaCreada(_) => "CategoriaCreada",
+            EventoLibro::TasaRegistrada(_) => "TasaRegistrada",
+            EventoLibro::TasaEliminada(_) => "TasaEliminada",
+            EventoLibro::MonedaCreada(_) => "MonedaCreada",
+            EventoLibro::MonedaBaseCambiada(_) => "MonedaBaseCambiada",
         }
     }
 }

@@ -75,6 +75,62 @@ impl RepositorioSqlite {
 
         Ok(())
     }
+
+    /// Recupera las tasas de cambio activas, descartando aquellas anuladas
+    /// mediante eventos TasaEliminada (INV-13, RF-CAM-03, RF-CAM-06).
+    pub fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
+        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
+        let mut eliminadas = std::collections::HashSet::new();
+
+        for evento in &eventos {
+            if let EventoLibro::TasaEliminada(e) = evento {
+                eliminadas.insert(e.tasa_id);
+            }
+        }
+
+        let mut tasas = Vec::new();
+        for evento in eventos {
+            if let EventoLibro::TasaRegistrada(e) = evento {
+                if !eliminadas.contains(&e.id) {
+                    tasas.push(e);
+                }
+            }
+        }
+
+        Ok(tasas)
+    }
+
+    /// Recupera las monedas personalizadas creadas por el usuario en el libro (RF-CAM-01, INV-13).
+    /// Descarta duplicados de código garantizando unicidad insensible a mayúsculas.
+    pub fn listar_monedas_personalizadas(&self) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
+        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
+        let mut monedas = Vec::new();
+        let mut codigos = std::collections::HashSet::new();
+
+        for evento in eventos {
+            if let EventoLibro::MonedaCreada(e) = evento {
+                let code_upper = e.codigo.trim().to_uppercase();
+                if !codigos.contains(&code_upper) {
+                    codigos.insert(code_upper);
+                    monedas.push(e);
+                }
+            }
+        }
+
+        Ok(monedas)
+    }
+
+    /// Determina la moneda base activa del libro recuperando el último evento MonedaBaseCambiada.
+    /// Si no se ha emitido ningún cambio de moneda base, retorna por defecto "USD" (INV-13, RF-CAM-02).
+    pub fn obtener_moneda_base(&self) -> Result<String, ErrorAplicacion> {
+        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
+        for evento in eventos.iter().rev() {
+            if let EventoLibro::MonedaBaseCambiada(e) = evento {
+                return Ok(e.nueva_moneda_base.clone());
+            }
+        }
+        Ok("USD".to_string())
+    }
 }
 
 impl RepositorioLibro for RepositorioSqlite {

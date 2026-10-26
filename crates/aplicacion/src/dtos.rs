@@ -8,6 +8,8 @@ pub struct MonedaDto {
     pub nombre: String,
     pub simbolo: String,
     pub decimales: u8,
+    #[serde(default)]
+    pub es_de_fabrica: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,4 +159,84 @@ pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {
         saldo_actual: cuenta.saldo_actual,
         saldo_formateado: formatear_monto(cuenta.saldo_actual, cuenta.moneda),
     }
+}
+
+
+// -------------------------------------------------------------
+// DTOs para Entrega 4: Tasas de Cambio (RF-CAM-03, RF-CAM-06)
+// -------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistrarTasaDto {
+    pub moneda_origen: String,
+    pub moneda_destino: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub valor: Decimal,
+    pub fecha: NaiveDate,
+    pub fuente: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EliminarTasaDto {
+    pub tasa_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TasaDto {
+    pub id: String,
+    pub moneda_origen: String,
+    pub moneda_destino: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub valor: Decimal,
+    pub fecha: NaiveDate,
+    pub fuente: String,
+    pub fecha_registro: String,
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CrearMonedaDto {
+    pub codigo: String,
+    pub nombre: String,
+    pub simbolo: String,
+    pub decimales: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CambiarMonedaBaseDto {
+    pub nueva_moneda_base: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CuentaPatrimonioDto {
+    pub cuenta_id: String,
+    pub nombre: String,
+    pub moneda: String,
+    pub simbolo_moneda: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub saldo: Decimal,
+    pub saldo_formateado: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TasaUtilizadaDto {
+    pub par: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub valor: Decimal,
+    pub fecha: NaiveDate,
+    pub fuente: String,
+    pub es_inversa: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PatrimonioDto {
+    pub fecha_consulta: NaiveDate,
+    pub moneda_base: String,
+    pub cuentas: Vec<CuentaPatrimonioDto>,
+    pub subtotales: Vec<SubtotalMonedaDto>,
+    pub tasas_utilizadas: Vec<TasaUtilizadaDto>,
+    #[serde(default)]
+    pub total_consolidado: Option<Decimal>,
+    pub total_consolidado_formateado: Option<String>,
+    pub tasa_faltante_aviso: Option<String>,
 }

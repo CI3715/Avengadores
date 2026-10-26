@@ -14,7 +14,8 @@ pub use cuenta::{
 };
 pub use errores::ErrorDominio;
 pub use evento::{
-    CategoriaCreada, CuentaCreada, EventoLibro, MovimientoCorregido, MovimientoRegistrado,
+    CategoriaCreada, CuentaCreada, EventoLibro, MonedaBaseCambiada, MonedaCreada,
+    MovimientoCorregido, MovimientoRegistrado, TasaEliminada, TasaRegistrada,
 };
 pub use moneda::{catalogo_base, CodigoMoneda, Moneda};
 pub use monto::Monto;

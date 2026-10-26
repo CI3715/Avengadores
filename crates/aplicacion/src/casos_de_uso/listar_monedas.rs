@@ -18,6 +18,7 @@ impl ListarMonedasUseCase {
                 nombre: m.nombre,
                 simbolo: m.simbolo,
                 decimales: m.decimales,
+                es_de_fabrica: true,
             })
             .collect()
     }
