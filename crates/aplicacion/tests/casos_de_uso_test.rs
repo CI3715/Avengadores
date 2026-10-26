@@ -412,8 +412,12 @@ fn test_registrar_ingreso_y_gasto_exitoso() {
     let detalle_uc = ObtenerDetalleCuentaUseCase::nuevo(&repo);
     let detalle = detalle_uc.ejecutar(&cuenta.id).expect("Detalle de cuenta exitoso");
 
-    // Saldo: 1000 + 250 - 75 = 1175.00
+    // Saldo: 1000 + 250 - 75 = 1175.00 con desglose de composición (INV-18)
     assert_eq!(detalle.saldo_actual, Decimal::new(117500, 2));
+    assert_eq!(detalle.saldo_inicial, Decimal::new(100000, 2));
+    assert_eq!(detalle.total_ingresos, Decimal::new(25000, 2));
+    assert_eq!(detalle.total_gastos, Decimal::new(7500, 2));
+    assert_eq!(detalle.total_ajustes, Decimal::ZERO);
     assert_eq!(detalle.movimientos.len(), 2);
 }
 

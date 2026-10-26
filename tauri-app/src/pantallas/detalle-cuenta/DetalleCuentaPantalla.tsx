@@ -66,7 +66,12 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
           // Historial de movimientos de la cuenta
           <section className="tarjeta panel-movimientos">
             <h2 className="panel-movimientos-titulo">Movimientos</h2>
-            <ListaMovimientos movimientos={detalle.movimientos} onCorregir={setMovimientoACorregir} />
+            <ListaMovimientos
+              movimientos={detalle.movimientos}
+              saldoInicialFormateado={detalle.saldo_inicial_formateado}
+              fechaCreacion={detalle.fecha_creacion}
+              onCorregir={setMovimientoACorregir}
+            />
           </section>
         )}
       </div>
@@ -93,4 +98,4 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
   );
 }
 
-export default DetalleCuentaPantalla
+export default DetalleCuentaPantalla;

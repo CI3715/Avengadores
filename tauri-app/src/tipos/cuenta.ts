@@ -40,14 +40,22 @@ export interface CrearCuentaPayload {
   saldo_inicial: string;
 }
 
-// Respuesta de invoke('obtener_detalle_cuenta'): saldo actual y movimientos de una cuenta 
-//Pendiente de backend: aún no trae la composición (saldo inicial, total ingresos, gastos y ajustes) !!!!
+// Respuesta de invoke('obtener_detalle_cuenta'): composición matemática exacta (INV-18) y movimientos de una cuenta 
 export interface DetalleCuentaDto {
   cuenta_id: string;
   nombre: string;
   tipo: TipoCuenta;
   moneda: string;
   simbolo_moneda: string;
+  saldo_inicial: string;
+  saldo_inicial_formateado: string;
+  fecha_creacion: string;
+  total_ingresos: string;
+  total_ingresos_formateado: string;
+  total_gastos: string;
+  total_gastos_formateado: string;
+  total_ajustes: string;
+  total_ajustes_formateado: string;
   saldo_actual: string;
   saldo_actual_formateado: string; // saldo ya formateado por el núcleo; es el que se muestra
   movimientos: MovimientoDetalleDto[]; // del más reciente al más antiguo

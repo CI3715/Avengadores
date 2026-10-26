@@ -1,17 +1,24 @@
-// ListaMovimientos.tsx — Lista de movimientos de una cuenta, del más reciente al más antiguo (el orden lo entrega el núcleo).
-// Si todavía no hay movimientos, muestra un EstadoVacio.
+// ListaMovimientos.tsx — Lista de movimientos de una cuenta, del más reciente al más antiguo (el orden lo entrega el núcleo), concluyendo con el saldo inicial de apertura.
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import FilaMovimiento from "./FilaMovimiento";
+import { formatearFecha } from "../../utilidades/fechas";
 import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 
 interface ListaMovimientosProps {
   movimientos: MovimientoDetalleDto[];
+  saldoInicialFormateado?: string;
+  fechaCreacion?: string;
   onCorregir: (movimiento: MovimientoDetalleDto) => void; // se pasa a cada fila para su botón "Corregir"
 }
 
-function ListaMovimientos({ movimientos, onCorregir }: ListaMovimientosProps) {
-  // Cuenta recién creada: aún no tiene movimientos
-  if (movimientos.length === 0) {
+function ListaMovimientos({
+  movimientos,
+  saldoInicialFormateado,
+  fechaCreacion,
+  onCorregir,
+}: ListaMovimientosProps) {
+  // Si no hay movimientos ni saldo inicial
+  if (movimientos.length === 0 && !saldoInicialFormateado) {
     return (
       <EstadoVacio
         titulo="Aún no hay movimientos"
@@ -25,8 +32,24 @@ function ListaMovimientos({ movimientos, onCorregir }: ListaMovimientosProps) {
       {movimientos.map((movimiento) => (
         <FilaMovimiento key={movimiento.id} movimiento={movimiento} onCorregir={onCorregir} />
       ))}
+
+      {saldoInicialFormateado && (
+        <li className="movimiento movimiento--saldo-inicial">
+          <div className="movimiento-datos">
+            <p className="movimiento-categoria">Saldo inicial</p>
+            <p className="movimiento-detalle">
+              {fechaCreacion ? formatearFecha(fechaCreacion) : ""} · Apertura de cuenta
+            </p>
+          </div>
+          <div className="movimiento-lado">
+            <span className="movimiento-monto monto movimiento-monto--neutro">
+              — {saldoInicialFormateado}
+            </span>
+          </div>
+        </li>
+      )}
     </ul>
   );
 }
 
-export default ListaMovimientos
+export default ListaMovimientos;

@@ -147,6 +147,10 @@
   color: var(--color-exito);
 }
 
+.movimiento-monto--neutro {
+  color: var(--color-texto-suave);
+}
+
 /* Texto pequeño junto a la categoría (ej. "- Corregido"): sin fondo ni negrilla */
 .marca {
   font-size: 11px;

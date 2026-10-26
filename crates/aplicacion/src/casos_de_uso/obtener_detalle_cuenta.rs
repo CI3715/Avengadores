@@ -1,13 +1,15 @@
 use std::collections::{HashMap, HashSet};
-use dominio::{catalogo_categorias_base, EventoLibro, TipoMovimiento};
+use dominio::cuenta::calcular_composicion_cuenta;
+use dominio::{catalogo_categorias_base, EventoLibro};
 use uuid::Uuid;
 
 use crate::dtos::{formatear_monto, DetalleCuentaDto, MovimientoDetalleDto};
 use crate::errores::ErrorAplicacion;
 use crate::puertos::RepositorioLibro;
 
-/// Caso de uso ObtenerDetalleCuenta (RF-LIB-09, INV-05)
-/// Proyecta el estado de una cuenta: calcula su saldo exacto y reconstruye el desglose de movimientos vigentes.
+/// Caso de uso ObtenerDetalleCuenta (RF-LIB-09, INV-05, INV-18)
+/// Proyecta el estado de una cuenta: calcula su composición contable exacta (saldo inicial,
+/// ingresos, gastos, ajustes y saldo actual) y reconstruye el desglose de movimientos vigentes.
 pub struct ObtenerDetalleCuentaUseCase<'a, R: RepositorioLibro> {
     pub repo: &'a R,
 }
@@ -55,10 +57,16 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             }
         }
 
-        // 3. Proyectar saldo y movimientos respetando idempotencia (INV-13)
-        let mut saldo_acumulado = cuenta.saldo_inicial;
+        // 3. Proyectar composición matemática oficial del saldo (INV-05, INV-18, INV-13)
+        let composicion = calcular_composicion_cuenta(
+            cuenta.cuenta_id,
+            cuenta.saldo_inicial,
+            cuenta.moneda,
+            &eventos,
+        )?;
+
+        // 4. Proyectar movimientos respetando idempotencia (INV-13)
         let mut movimientos_map: HashMap<Uuid, MovimientoDetalleDto> = HashMap::new();
-        let mut orden_insercion: Vec<Uuid> = Vec::new();
         let mut eventos_procesados = HashSet::new();
 
         for evento in &eventos {
@@ -68,11 +76,6 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
 
             match evento {
                 EventoLibro::MovimientoRegistrado(m) if m.cuenta_id == cuenta_id => {
-                    match m.tipo {
-                        TipoMovimiento::Ingreso => saldo_acumulado += m.monto.cantidad,
-                        TipoMovimiento::Gasto => saldo_acumulado -= m.monto.cantidad,
-                    }
-
                     let cat_nombre = nombres_categorias
                         .get(&m.categoria_id)
                         .cloned()
@@ -93,12 +96,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                     };
 
                     movimientos_map.insert(m.id, dto);
-                    orden_insercion.push(m.id);
                 }
                 EventoLibro::MovimientoCorregido(c) if c.cuenta_id == cuenta_id => {
-                    // INV-05: El saldo suma directamente el ajuste delta
-                    saldo_acumulado += c.monto_ajuste.cantidad;
-
                     if let Some(mov) = movimientos_map.get_mut(&c.movimiento_original_id) {
                         mov.corregido = true;
                         mov.monto_vigente = c.nuevo_monto_vigente.cantidad;
@@ -128,7 +127,7 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             }
         }
 
-        // 4. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
+        // 5. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
         let mut movimientos: Vec<MovimientoDetalleDto> = movimientos_map.into_values().collect();
         movimientos.sort_by(|a, b| b.fecha.cmp(&a.fecha).then(b.fecha_registro.cmp(&a.fecha_registro)));
 
@@ -138,8 +137,17 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             tipo: cuenta.tipo.as_str().into(),
             moneda: cuenta.moneda.as_str().into(),
             simbolo_moneda: cuenta.moneda.simbolo().into(),
-            saldo_actual: saldo_acumulado,
-            saldo_actual_formateado: formatear_monto(saldo_acumulado, cuenta.moneda),
+            saldo_inicial: composicion.saldo_inicial,
+            saldo_inicial_formateado: formatear_monto(composicion.saldo_inicial, cuenta.moneda),
+            fecha_creacion: cuenta.timestamp.date_naive(),
+            total_ingresos: composicion.total_ingresos,
+            total_ingresos_formateado: formatear_monto(composicion.total_ingresos, cuenta.moneda),
+            total_gastos: composicion.total_gastos,
+            total_gastos_formateado: formatear_monto(composicion.total_gastos, cuenta.moneda),
+            total_ajustes: composicion.total_ajustes,
+            total_ajustes_formateado: formatear_monto(composicion.total_ajustes, cuenta.moneda),
+            saldo_actual: composicion.saldo_actual,
+            saldo_actual_formateado: formatear_monto(composicion.saldo_actual, cuenta.moneda),
             movimientos,
         })
     }

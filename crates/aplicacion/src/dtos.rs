@@ -108,6 +108,19 @@ pub struct DetalleCuentaDto {
     pub moneda: String,
     pub simbolo_moneda: String,
     #[serde(with = "rust_decimal::serde::str")]
+    pub saldo_inicial: Decimal,
+    pub saldo_inicial_formateado: String,
+    pub fecha_creacion: NaiveDate,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub total_ingresos: Decimal,
+    pub total_ingresos_formateado: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub total_gastos: Decimal,
+    pub total_gastos_formateado: String,
+    #[serde(with = "rust_decimal::serde::str")]
+    pub total_ajustes: Decimal,
+    pub total_ajustes_formateado: String,
+    #[serde(with = "rust_decimal::serde::str")]
     pub saldo_actual: Decimal,
     pub saldo_actual_formateado: String,
     pub movimientos: Vec<MovimientoDetalleDto>,
