@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashSet};
-use dominio::{Cuenta, EventoLibro, Monto};
+use dominio::{calcular_saldo_cuenta, Cuenta, EventoLibro, Monto};
 use crate::dtos::{cuenta_a_dto, formatear_monto, SubtotalMonedaDto};
 use crate::dtos::ResumenCuentasDto;
 use crate::errores::ErrorAplicacion;
 use crate::puertos::RepositorioLibro;
 
-/// Caso de uso ListarCuentas (RF-LIB-01, INV-02)
-/// Proyecta los eventos del libro y calcula los subtotales separados por moneda.
+/// Caso de uso ListarCuentas (RF-LIB-01, INV-02, INV-05)
+/// Proyecta los eventos del libro, calcula el saldo actual de cada cuenta a partir
+/// de sus movimientos/ajustes y calcula los subtotales separados por moneda.
 pub struct ListarCuentasUseCase<'a, R: RepositorioLibro> {
     pub repo: &'a R,
 }
@@ -19,13 +20,14 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
     pub fn ejecutar(&self) -> Result<ResumenCuentasDto, ErrorAplicacion> {
         let mut vistos = HashSet::new();
         let mut cuentas = BTreeMap::new();
-        for evento in self.repo.listar_eventos()? {
+        let eventos = self.repo.listar_eventos()?;
+        for evento in &eventos {
             // Aplicar dos veces el mismo evento no duplica cuentas ni saldos (INV-13).
             if !vistos.insert(evento.id()) { continue; }
             match evento {
                 EventoLibro::CuentaCreada(e) => {
                     Monto::nuevo(e.saldo_inicial, e.moneda)?;
-                    let cuenta = Cuenta::nueva(e.cuenta_id, e.nombre, e.tipo, e.moneda, e.saldo_inicial)?;
+                    let cuenta = Cuenta::nueva(e.cuenta_id, e.nombre.clone(), e.tipo, e.moneda, e.saldo_inicial)?;
                     if let Some(anterior) = cuentas.get(&cuenta.id) {
                         if anterior != &cuenta {
                             return Err(ErrorAplicacion::Repositorio(
@@ -36,6 +38,17 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                 _ => {}
             }
         }
+
+        // Proyectar el saldo actual exacto de cada cuenta a partir de sus movimientos y ajustes (INV-05, RF-LIB-09)
+        for cuenta in cuentas.values_mut() {
+            cuenta.saldo_actual = calcular_saldo_cuenta(
+                cuenta.id,
+                cuenta.saldo_inicial,
+                cuenta.moneda,
+                &eventos,
+            )?;
+        }
+
         let mut cuentas: Vec<_> = cuentas.into_values().collect();
         cuentas.sort_by(|a, b| a.nombre.to_lowercase().cmp(&b.nombre.to_lowercase())
             .then(a.id.cmp(&b.id)));

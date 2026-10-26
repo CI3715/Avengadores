@@ -643,3 +643,45 @@ fn test_catalogo_categorias_base_y_personalizadas() {
         assert!(err_duplicado_pers.is_err());
     }
 }
+
+
+#[test]
+fn test_listar_cuentas_refleja_saldo_actual_con_movimientos_y_ajustes() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // 1. Crear cuenta con 500 Bs
+    let cuenta_dto = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta Banesco".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "VES".to_string(),
+            saldo_inicial: Decimal::new(50000, 2), // 500.00 Bs
+        }).unwrap()
+    };
+
+    // 2. Registrar gasto de 200 Bs
+    {
+        let mut reg = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+        reg.ejecutar(RegistrarMovimientoCmd {
+            cuenta_id: cuenta_dto.id.clone(),
+            tipo_movimiento: "Gasto".to_string(),
+            monto: Decimal::new(20000, 2), // 200.00 Bs
+            moneda: "VES".to_string(),
+            categoria_id: "cat-alim".to_string(),
+            descripcion: "Almuerzo".to_string(),
+            fecha: chrono::NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+        }).unwrap();
+    }
+
+    // 3. Listar cuentas: saldo actual debe ser 300 Bs (no 500 Bs) y subtotal debe ser 300 Bs
+    let listar = ListarCuentasUseCase::nuevo(&repo);
+    let resumen = listar.ejecutar().unwrap();
+
+    assert_eq!(resumen.cuentas.len(), 1);
+    assert_eq!(resumen.cuentas[0].saldo_inicial, Decimal::new(50000, 2));
+    assert_eq!(resumen.cuentas[0].saldo_actual, Decimal::new(30000, 2), "El saldo actual en listar cuentas debe reflejar los gastos");
+
+    let sub_ves = resumen.subtotales.iter().find(|s| s.moneda == "VES").unwrap();
+    assert_eq!(sub_ves.total, Decimal::new(30000, 2), "El subtotal por moneda debe reflejar el saldo actual");
+}
