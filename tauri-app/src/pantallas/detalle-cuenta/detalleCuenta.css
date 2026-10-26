@@ -81,6 +81,10 @@
   border-bottom: none;
 }
 
+.movimiento--ajuste {
+  background-color: var(--color-fondo-suave, rgba(0, 0, 0, 0.015));
+}
+
 .movimiento-datos {
   flex: 1;
   min-width: 0;

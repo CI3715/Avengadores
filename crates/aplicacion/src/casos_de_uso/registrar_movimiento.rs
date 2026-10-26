@@ -171,12 +171,14 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             tipo: tipo.as_str().into(),
             monto_vigente: monto.cantidad,
             monto_formateado: formatear_monto(monto.cantidad, monto.moneda),
+            monto_vigente_formateado: None,
             categoria_id: cmd.categoria_id.trim().to_string(),
             categoria_nombre,
             descripcion,
             fecha: cmd.fecha,
             corregido: false,
             fecha_registro: timestamp.to_rfc3339(),
+            movimiento_original_id: None,
         })
     }
 }

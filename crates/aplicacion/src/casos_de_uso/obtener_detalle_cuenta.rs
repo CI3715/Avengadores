@@ -9,7 +9,7 @@ use crate::puertos::RepositorioLibro;
 
 /// Caso de uso ObtenerDetalleCuenta (RF-LIB-09, INV-05, INV-18)
 /// Proyecta el estado de una cuenta: calcula su composición contable exacta (saldo inicial,
-/// ingresos, gastos, ajustes y saldo actual) y reconstruye el desglose de movimientos vigentes.
+/// ingresos, gastos, ajustes y saldo actual) y reconstruye el desglose completo de movimientos y ajustes vigentes.
 pub struct ObtenerDetalleCuentaUseCase<'a, R: RepositorioLibro> {
     pub repo: &'a R,
 }
@@ -65,8 +65,9 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             &eventos,
         )?;
 
-        // 4. Proyectar movimientos respetando idempotencia (INV-13)
+        // 4. Proyectar movimientos y ajustes respetando idempotencia (INV-13)
         let mut movimientos_map: HashMap<Uuid, MovimientoDetalleDto> = HashMap::new();
+        let mut ajustes_vec: Vec<MovimientoDetalleDto> = Vec::new();
         let mut eventos_procesados = HashSet::new();
 
         for evento in &eventos {
@@ -87,24 +88,29 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         tipo: m.tipo.as_str().into(),
                         monto_vigente: m.monto.cantidad,
                         monto_formateado: formatear_monto(m.monto.cantidad, m.monto.moneda),
+                        monto_vigente_formateado: None,
                         categoria_id: m.categoria_id.clone(),
                         categoria_nombre: cat_nombre,
                         descripcion: m.descripcion.clone(),
                         fecha: m.fecha,
                         corregido: false,
                         fecha_registro: m.timestamp.to_rfc3339(),
+                        movimiento_original_id: None,
                     };
 
                     movimientos_map.insert(m.id, dto);
                 }
                 EventoLibro::MovimientoCorregido(c) if c.cuenta_id == cuenta_id => {
+                    let mut cat_nombre_ajuste = "Movimiento".to_string();
+                    let mut fecha_ajuste = c.timestamp.date_naive();
+
                     if let Some(mov) = movimientos_map.get_mut(&c.movimiento_original_id) {
                         mov.corregido = true;
                         mov.monto_vigente = c.nuevo_monto_vigente.cantidad;
-                        mov.monto_formateado = formatear_monto(
+                        mov.monto_vigente_formateado = Some(formatear_monto(
                             c.nuevo_monto_vigente.cantidad,
                             c.nuevo_monto_vigente.moneda,
-                        );
+                        ));
 
                         if let Some(nueva_cat) = &c.nueva_categoria_id {
                             mov.categoria_id = nueva_cat.clone();
@@ -121,14 +127,45 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         if let Some(nueva_fec) = c.nueva_fecha {
                             mov.fecha = nueva_fec;
                         }
+
+                        cat_nombre_ajuste = mov.categoria_nombre.clone();
+                        fecha_ajuste = mov.fecha;
                     }
+
+                    // Fila de ajuste correspondiente en el historial
+                    let ajuste_dto = MovimientoDetalleDto {
+                        id: c.id.to_string(),
+                        cuenta_id: c.cuenta_id.to_string(),
+                        tipo: "Ajuste".to_string(),
+                        monto_vigente: c.monto_ajuste.cantidad,
+                        monto_formateado: formatear_monto(
+                            c.monto_ajuste.cantidad.abs(),
+                            c.monto_ajuste.moneda,
+                        ),
+                        monto_vigente_formateado: None,
+                        categoria_id: "ajuste".to_string(),
+                        categoria_nombre: format!("Ajuste a {}", cat_nombre_ajuste),
+                        descripcion: format!(
+                            "Monto correcto: {}",
+                            formatear_monto(c.nuevo_monto_vigente.cantidad, c.nuevo_monto_vigente.moneda)
+                        ),
+                        fecha: c.nueva_fecha.unwrap_or(fecha_ajuste),
+                        corregido: false,
+                        fecha_registro: c.timestamp.to_rfc3339(),
+                        movimiento_original_id: Some(c.movimiento_original_id.to_string()),
+                    };
+
+                    ajustes_vec.push(ajuste_dto);
                 }
                 _ => {}
             }
         }
 
-        // 5. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
+        // Combinar movimientos originales y ajustes
         let mut movimientos: Vec<MovimientoDetalleDto> = movimientos_map.into_values().collect();
+        movimientos.extend(ajustes_vec);
+
+        // 5. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
         movimientos.sort_by(|a, b| b.fecha.cmp(&a.fecha).then(b.fecha_registro.cmp(&a.fecha_registro)));
 
         Ok(DetalleCuentaDto {

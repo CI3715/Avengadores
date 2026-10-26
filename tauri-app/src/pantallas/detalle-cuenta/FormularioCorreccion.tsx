@@ -104,7 +104,7 @@ function FormularioCorreccion({ cuenta, movimiento, onCorregir, onCerrar }: Form
             {movimiento.descripcion && ` · ${movimiento.descripcion}`}
           </p>
           <p className="resumen-movimiento-monto">
-            Monto actual: <strong className="monto">{movimiento.monto_formateado}</strong>
+            Monto actual: <strong className="monto">{movimiento.monto_vigente_formateado ?? movimiento.monto_formateado}</strong>
           </p>
         </div>
 
@@ -138,4 +138,4 @@ function FormularioCorreccion({ cuenta, movimiento, onCorregir, onCerrar }: Form
   );
 }
 
-export default FormularioCorreccion
+export default FormularioCorreccion;

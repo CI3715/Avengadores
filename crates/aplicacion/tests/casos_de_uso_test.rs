@@ -550,9 +550,9 @@ fn test_corregir_movimiento_delta_positivo_gasto() {
     let detalle = detalle_uc.ejecutar(&cuenta.id).unwrap();
 
     assert_eq!(detalle.saldo_actual, Decimal::new(95000, 2), "El saldo final corregido debe ser exactamente $950.00");
-    assert_eq!(detalle.movimientos.len(), 1, "Debe haber 1 solo movimiento vigente");
-    assert_eq!(detalle.movimientos[0].monto_vigente, Decimal::new(5000, 2));
-    assert!(detalle.movimientos[0].corregido);
+    assert_eq!(detalle.movimientos.len(), 2, "Debe haber 1 movimiento original y 1 ajuste");
+    assert!(detalle.movimientos.iter().any(|m| m.corregido && m.monto_vigente == Decimal::new(5000, 2)));
+    assert!(detalle.movimientos.iter().any(|m| m.tipo == "Ajuste" && m.monto_vigente == Decimal::new(45000, 2)));
 }
 
 #[test]
@@ -598,8 +598,9 @@ fn test_corregir_movimiento_delta_positivo_ingreso() {
     let detalle = detalle_uc.ejecutar(&cuenta.id).unwrap();
 
     assert_eq!(detalle.saldo_actual, Decimal::new(130000, 2), "Saldo debe ser $1,300.00");
-    assert_eq!(detalle.movimientos[0].monto_vigente, Decimal::new(30000, 2));
-    assert!(detalle.movimientos[0].corregido);
+    assert_eq!(detalle.movimientos.len(), 2, "Debe haber 1 ingreso original y 1 ajuste");
+    assert!(detalle.movimientos.iter().any(|m| m.tipo == "Ingreso" && m.corregido && m.monto_vigente == Decimal::new(30000, 2)));
+    assert!(detalle.movimientos.iter().any(|m| m.tipo == "Ajuste" && m.monto_vigente == Decimal::new(10000, 2)));
 }
 
 #[test]
@@ -688,4 +689,54 @@ fn test_listar_cuentas_refleja_saldo_actual_con_movimientos_y_ajustes() {
 
     let sub_ves = resumen.subtotales.iter().find(|s| s.moneda == "VES").unwrap();
     assert_eq!(sub_ves.total, Decimal::new(30000, 2), "El subtotal por moneda debe reflejar el saldo actual");
+}
+
+#[test]
+fn test_corregir_movimiento_a_cero_para_anular_compensando_totalmente() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    let cuenta = {
+        let mut crear = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+        crear.ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta Ahorro".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2), // $1,000.00
+        }).unwrap()
+    };
+
+    // Registrar gasto de $200.00 anotado por error
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    let gasto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(20000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "cat-alim".to_string(),
+        descripcion: "Duplicado".to_string(),
+        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+    }).unwrap();
+
+    // Corregir a 0 porque no debió existir (Sección 2.2)
+    let mut corregir_uc = CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
+    corregir_uc.ejecutar(CorregirMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        movimiento_original_id: gasto.id.clone(),
+        nuevo_monto: Decimal::ZERO,
+        nueva_categoria_id: None,
+        nueva_descripcion: None,
+        nueva_fecha: None,
+    }).unwrap();
+
+    // El saldo vuelve a $1,000.00
+    let detalle_uc = ObtenerDetalleCuentaUseCase::nuevo(&repo);
+    let detalle = detalle_uc.ejecutar(&cuenta.id).unwrap();
+
+    assert_eq!(detalle.saldo_actual, Decimal::new(100000, 2));
+    assert_eq!(detalle.movimientos.len(), 2);
+    let orig = detalle.movimientos.iter().find(|m| m.id == gasto.id).unwrap();
+    assert!(orig.corregido);
+    assert_eq!(orig.monto_vigente, Decimal::ZERO);
+    let ajuste = detalle.movimientos.iter().find(|m| m.tipo == "Ajuste").unwrap();
+    assert_eq!(ajuste.monto_vigente, Decimal::new(20000, 2)); // Delta diferencial +$200.00 que compensa el gasto
 }

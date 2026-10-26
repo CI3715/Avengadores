@@ -75,11 +75,11 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             }
         })?;
 
-        // 1. Validar que el nuevo monto sea estrictamente positivo
-        if cmd.nuevo_monto <= Decimal::ZERO {
+        // 1. Validar que el nuevo monto no sea negativo (permite 0 si se compensa por completo)
+        if cmd.nuevo_monto < Decimal::ZERO {
             return Err(ErrorAplicacion::Validacion {
                 campo: "nuevo_monto",
-                mensaje: "El nuevo monto del movimiento debe ser mayor que cero".into(),
+                mensaje: "El nuevo monto del movimiento no puede ser negativo".into(),
             });
         }
 
@@ -236,15 +236,20 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             tipo: original.tipo.as_str().into(),
             monto_vigente: nuevo_monto_vigente.cantidad,
             monto_formateado: formatear_monto(
+                original.monto.cantidad,
+                original.monto.moneda,
+            ),
+            monto_vigente_formateado: Some(formatear_monto(
                 nuevo_monto_vigente.cantidad,
                 nuevo_monto_vigente.moneda,
-            ),
+            )),
             categoria_id: categoria_id_vigente,
             categoria_nombre,
             descripcion: descripcion_vigente,
             fecha: fecha_vigente,
             corregido: true,
             fecha_registro: original.timestamp.to_rfc3339(),
+            movimiento_original_id: None,
         })
     }
 }

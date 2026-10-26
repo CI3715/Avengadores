@@ -25,17 +25,19 @@ export interface CorregirMovimientoPayload {
   nueva_fecha?: string | null;
 }
 
-// Un movimiento tal como lo devuelve el núcleo en el detalle de la cuenta
+// Un movimiento o ajuste tal como lo devuelve el núcleo en el detalle de la cuenta
 export interface MovimientoDetalleDto {
   id: string;
   cuenta_id: string;
-  tipo: TipoMovimiento;
+  tipo: TipoMovimiento | "Ajuste";
   monto_vigente: string;
-  monto_formateado: string; // monto ya formateado por el núcleo, ej. "$ 50,00"; es el que se muestra
+  monto_formateado: string; // monto original formateado por el núcleo
+  monto_vigente_formateado?: string | null; // valor vigente actualizado (si fue corregido)
   categoria_id: string;
   categoria_nombre: string;
   descripcion: string;
   fecha: string;            // fecha contable "AAAA-MM-DD"
   corregido: boolean;       // true si el movimiento tiene al menos un ajuste
   fecha_registro: string;   // momento en que se anotó (formato ISO)
+  movimiento_original_id?: string | null; // presente si es un ajuste contable
 }

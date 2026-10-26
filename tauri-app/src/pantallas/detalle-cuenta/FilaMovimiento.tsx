@@ -11,9 +11,13 @@ interface FilaMovimientoProps {
 
 function FilaMovimiento({ movimiento, onCorregir }: FilaMovimientoProps) {
   const esGasto = movimiento.tipo === "Gasto";
+  const esAjuste = movimiento.tipo === "Ajuste";
+  // Si es ajuste, un delta que empiece por "-" disminuye el saldo; si no, suma a favor del saldo
+  const esAjusteNegativo = esAjuste && movimiento.monto_vigente.startsWith("-");
+  const esNegativo = esGasto || esAjusteNegativo;
 
   return (
-    <li className="movimiento">
+    <li className={`movimiento ${esAjuste ? "movimiento--ajuste" : ""}`}>
       <div className="movimiento-datos">
         {/* Primera línea: categoría y, si aplica, la marca de corregido */}
         <p className="movimiento-categoria">
@@ -22,25 +26,35 @@ function FilaMovimiento({ movimiento, onCorregir }: FilaMovimientoProps) {
         </p>
         {/* Segunda línea: fecha y tipo */}
         <p className="movimiento-detalle">
-          {formatearFecha(movimiento.fecha)} · {movimiento.tipo}
+          {formatearFecha(movimiento.fecha)} · {esAjuste ? "Ajuste contable" : movimiento.tipo}
         </p>
-        {/* La nota es opcional: solo se muestra si se escribió */}
+        {/* La nota o detalle explicativo del ajuste */}
         {movimiento.descripcion && <p className="movimiento-nota">{movimiento.descripcion}</p>}
       </div>
 
       {/* Lado derecho: monto y botón para corregir */}
       <div className="movimiento-lado">
-        {/* Gasto en rojo con "−", ingreso en verde con "+" */}
-        <span className={esGasto ? "movimiento-monto monto movimiento-monto--gasto" : "movimiento-monto monto movimiento-monto--ingreso"}>
-          {esGasto ? "− " : "+ "}
+        {/* Negativo en rojo con "−", positivo en verde con "+" */}
+        <span
+          className={
+            esNegativo
+              ? "movimiento-monto monto movimiento-monto--gasto"
+              : "movimiento-monto monto movimiento-monto--ingreso"
+          }
+        >
+          {esNegativo ? "− " : "+ "}
           {movimiento.monto_formateado}
         </span>
-        <button type="button" className="boton-corregir" onClick={() => onCorregir(movimiento)}>
-          Corregir
-        </button>
+
+        {/* Los ajustes no se corrigen directamente; siempre se corrige el movimiento original */}
+        {!esAjuste && (
+          <button type="button" className="boton-corregir" onClick={() => onCorregir(movimiento)}>
+            Corregir
+          </button>
+        )}
       </div>
     </li>
   );
 }
 
-export default FilaMovimiento
+export default FilaMovimiento;

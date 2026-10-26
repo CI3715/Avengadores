@@ -88,16 +88,20 @@ pub struct CategoriaDto {
 pub struct MovimientoDetalleDto {
     pub id: String,
     pub cuenta_id: String,
-    pub tipo: String, // "Ingreso" o "Gasto"
+    pub tipo: String, // "Ingreso", "Gasto" o "Ajuste"
     #[serde(with = "rust_decimal::serde::str")]
     pub monto_vigente: Decimal,
     pub monto_formateado: String,
+    #[serde(default)]
+    pub monto_vigente_formateado: Option<String>,
     pub categoria_id: String,
     pub categoria_nombre: String,
     pub descripcion: String,
     pub fecha: NaiveDate,
     pub corregido: bool,
     pub fecha_registro: String,
+    #[serde(default)]
+    pub movimiento_original_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
