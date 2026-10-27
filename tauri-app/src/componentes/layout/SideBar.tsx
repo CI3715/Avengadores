@@ -29,6 +29,12 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
           activo={pantallaActiva === "mis-cuentas"}
           onClick={() => onNavegar("mis-cuentas")}
         />
+        <SideBarButton
+          texto="tasas de cambio"
+          icono="efectivo"
+          activo={pantallaActiva === "tasas"}
+          onClick={() => onNavegar("tasas")}
+        />
         {/* <SideBarButton
           texto="Estado del servidor"
           icono="servidor"
