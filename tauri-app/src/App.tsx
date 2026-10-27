@@ -5,9 +5,10 @@ import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
 import DetalleCuentaPantalla from "./pantallas/detalle-cuenta/DetalleCuentaPantalla";
 import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPantalla";
+import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 
 // Pantallas que puede mostrar la app
-export type Pantalla = "mis-cuentas" | "detalle-cuenta" | "estado-servidor";
+export type Pantalla = "mis-cuentas" | "detalle-cuenta" | "estado-servidor" | "tasas";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
@@ -40,6 +41,7 @@ function App() {
           <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
         )}
         {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
+        {pantalla === "tasas" && <TasasPantalla />}
       </MainPage>
     </div>
   );

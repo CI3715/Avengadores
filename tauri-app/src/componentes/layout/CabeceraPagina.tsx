@@ -17,10 +17,10 @@ function CabeceraPagina({ titulo, subtitulo }: CabeceraPaginaProps) {
       {/* Derecha: indicadores fijos de la app. */}
       <div className="cabecera-extras">
         {/* Recuerda al usuario que todo se guarda localmente */}
-        <span className="cabecera-distintivo">
+        {/* <span className="cabecera-distintivo">
           <Icono nombre="candado" tamano={14} />
           Datos solo en este dispositivo
-        </span>
+        </span> */}
 
         {/* Usuario local fijo, PARA ESTA ENTREGA 2 no hay registro ni inico de sesion*/}
         <div className="cabecera-usuario">

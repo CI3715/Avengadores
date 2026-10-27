@@ -1,0 +1,7 @@
+/* formularioNuevaCuenta.css — Estilos propios del formulario "Nueva cuenta". El selector de tipo y el campo de saldo usan los estilos compartidos de componentes/comunes/comunes.css. */
+
+.formulario-cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
