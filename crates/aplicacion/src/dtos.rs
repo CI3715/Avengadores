@@ -161,7 +161,6 @@ pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {
     }
 }
 
-
 // -------------------------------------------------------------
 // DTOs para Entrega 4: Tasas de Cambio (RF-CAM-03, RF-CAM-06)
 // -------------------------------------------------------------
@@ -192,7 +191,6 @@ pub struct TasaDto {
     pub fuente: String,
     pub fecha_registro: String,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrearMonedaDto {
@@ -239,4 +237,10 @@ pub struct PatrimonioDto {
     pub total_consolidado: Option<Decimal>,
     pub total_consolidado_formateado: Option<String>,
     pub tasa_faltante_aviso: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TasaHistorialDto {
+    #[serde(flatten)]
+    pub tasa: TasaDto,
+    pub eliminada: bool,
 }

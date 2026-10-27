@@ -1,6 +1,6 @@
-use rust_decimal::Decimal;
-use dominio::{catalogo_base, Cuenta, CuentaCreada, ErrorDominio, EventoLibro, Monto, TipoCuenta};
 use crate::dtos::cuenta_a_dto;
+use dominio::{catalogo_base, Cuenta, CuentaCreada, ErrorDominio, EventoLibro, Monto, TipoCuenta};
+use rust_decimal::Decimal;
 
 use crate::dtos::CuentaDto;
 use crate::errores::ErrorAplicacion;
@@ -44,12 +44,18 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
         }
         // El contrato del repositorio exige comparar nombres sin distinguir mayúsculas.
         if self.repo.existe_cuenta_con_nombre(&nombre)? {
-            return Err(ErrorDominio::NombreDuplicado { campo: "nombre", nombre }.into());
+            return Err(ErrorDominio::NombreDuplicado {
+                campo: "nombre",
+                nombre,
+            }
+            .into());
         }
-        let moneda = catalogo_base().into_iter()
+        let moneda = catalogo_base()
+            .into_iter()
             .find(|m| m.codigo.as_str() == cmd.moneda)
             .ok_or_else(|| ErrorDominio::MonedaDesconocida {
-                campo: "moneda", moneda: cmd.moneda.clone(),
+                campo: "moneda",
+                moneda: cmd.moneda.clone(),
             })?;
         // Monto valida la escala; Cuenta valida el nombre y el saldo no negativo.
         // Ambas reglas permanecen en el dominio.
@@ -58,12 +64,20 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
             "efectivo" => TipoCuenta::Efectivo,
             "banco" => TipoCuenta::Banco,
             "billetera_digital" => TipoCuenta::BilleteraDigital,
-            _ => return Err(ErrorAplicacion::Validacion {
-                campo: "tipo", mensaje: "Seleccione efectivo, banco o billetera digital".into(),
-            }),
+            _ => {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "tipo",
+                    mensaje: "Seleccione efectivo, banco o billetera digital".into(),
+                })
+            }
         };
-        let cuenta = Cuenta::nueva(self.generador_id.nuevo_id(), nombre, tipo,
-            moneda.codigo, cmd.saldo_inicial)?;
+        let cuenta = Cuenta::nueva(
+            self.generador_id.nuevo_id(),
+            nombre,
+            tipo,
+            moneda.codigo,
+            cmd.saldo_inicial,
+        )?;
         let evento = EventoLibro::CuentaCreada(CuentaCreada {
             id: self.generador_id.nuevo_id(),
             cuenta_id: cuenta.id,

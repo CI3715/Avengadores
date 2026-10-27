@@ -59,9 +59,7 @@ pub struct CrearCategoriaUseCase<'a, R: RepositorioLibro, C: Reloj, G: Generador
     pub dispositivo: String,
 }
 
-impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
-    CrearCategoriaUseCase<'a, R, C, G>
-{
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a, R, C, G> {
     pub fn nuevo(
         repo: &'a mut R,
         reloj: &'a C,

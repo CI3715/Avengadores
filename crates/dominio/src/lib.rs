@@ -20,3 +20,4 @@ pub use evento::{
 pub use moneda::{catalogo_base, CodigoMoneda, Moneda};
 pub use monto::Monto;
 pub use movimiento::{Movimiento, TipoMovimiento};
+

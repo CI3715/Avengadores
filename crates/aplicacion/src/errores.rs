@@ -4,7 +4,10 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum ErrorAplicacion {
     #[error("{mensaje}")]
-    Validacion { campo: &'static str, mensaje: String },
+    Validacion {
+        campo: &'static str,
+        mensaje: String,
+    },
 
     #[error("Error de dominio: {0}")]
     Dominio(#[from] ErrorDominio),
@@ -29,9 +32,19 @@ impl ErrorAplicacion {
         let mensaje = match self {
             Self::Dominio(e) => e.to_string(),
             Self::Validacion { mensaje, .. } => mensaje.clone(),
-            Self::Repositorio(_) => "No se pudo completar la operación local. Intente nuevamente.".into(),
+            Self::Repositorio(_) => {
+                "No se pudo completar la operación local. Intente nuevamente.".into()
+            }
         };
-        crate::dtos::ErrorValidacionDto { campo: self.campo().into(), mensaje }
+        crate::dtos::ErrorValidacionDto {
+            campo: self.campo().into(),
+            mensaje,
+        }
     }
 }
-
+pub(crate) fn validacion(campo: &'static str, mensaje: impl Into<String>) -> ErrorAplicacion {
+    ErrorAplicacion::Validacion {
+        campo,
+        mensaje: mensaje.into(),
+    }
+}

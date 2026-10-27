@@ -1,7 +1,5 @@
 use chrono::NaiveDate;
-use dominio::{
-    catalogo_categorias_base, EventoLibro, Monto, MovimientoCorregido, TipoMovimiento,
-};
+use dominio::{catalogo_categorias_base, EventoLibro, Monto, MovimientoCorregido, TipoMovimiento};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
@@ -40,9 +38,7 @@ pub struct CorregirMovimientoUseCase<'a, R: RepositorioLibro, C: Reloj, G: Gener
     pub dispositivo: String,
 }
 
-impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
-    CorregirMovimientoUseCase<'a, R, C, G>
-{
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCase<'a, R, C, G> {
     pub fn nuevo(
         repo: &'a mut R,
         reloj: &'a C,
@@ -61,12 +57,11 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
         &mut self,
         cmd: CorregirMovimientoCmd,
     ) -> Result<MovimientoDetalleDto, ErrorAplicacion> {
-        let cuenta_id = Uuid::parse_str(&cmd.cuenta_id).map_err(|_| {
-            ErrorAplicacion::Validacion {
+        let cuenta_id =
+            Uuid::parse_str(&cmd.cuenta_id).map_err(|_| ErrorAplicacion::Validacion {
                 campo: "cuenta_id",
                 mensaje: "El identificador de la cuenta es inválido".into(),
-            }
-        })?;
+            })?;
 
         let mov_orig_id = Uuid::parse_str(&cmd.movimiento_original_id).map_err(|_| {
             ErrorAplicacion::Validacion {
@@ -220,7 +215,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             for evento in &eventos {
                 if let EventoLibro::CategoriaCreada(cat) = evento {
                     if cat.id.to_string() == categoria_id_vigente
-                        || cat.nombre.trim().eq_ignore_ascii_case(&categoria_id_vigente)
+                        || cat
+                            .nombre
+                            .trim()
+                            .eq_ignore_ascii_case(&categoria_id_vigente)
                     {
                         nombre_categoria = Some(cat.nombre.clone());
                         break;
@@ -235,10 +233,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             cuenta_id: cuenta_id.to_string(),
             tipo: original.tipo.as_str().into(),
             monto_vigente: nuevo_monto_vigente.cantidad,
-            monto_formateado: formatear_monto(
-                original.monto.cantidad,
-                original.monto.moneda,
-            ),
+            monto_formateado: formatear_monto(original.monto.cantidad, original.monto.moneda),
             monto_vigente_formateado: Some(formatear_monto(
                 nuevo_monto_vigente.cantidad,
                 nuevo_monto_vigente.moneda,

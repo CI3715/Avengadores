@@ -2,59 +2,117 @@ use dominio::EventoLibro;
 
 use crate::errores::ErrorAplicacion;
 
-/// Nazareth: Puerto del Repositorio del Libro
-/// Define las operaciones que la aplicación necesita para persistir y consultar eventos.
 pub trait RepositorioLibro: Send + Sync {
     fn guardar_evento(&mut self, evento: &EventoLibro) -> Result<(), ErrorAplicacion>;
+
     fn listar_eventos(&self) -> Result<Vec<EventoLibro>, ErrorAplicacion>;
-    /// Comparar trim().to_lowercase() para ambos nombres. No requiere red.
+
     fn existe_cuenta_con_nombre(&self, nombre: &str) -> Result<bool, ErrorAplicacion>;
 
-    /// Proyecta las tasas de cambio activas descartando las anuladas por TasaEliminada (INV-13, RF-CAM-03).
-    fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
-        let eventos = self.listar_eventos()?;
-        let mut eliminadas = std::collections::HashSet::new();
-        for evento in &eventos {
-            if let EventoLibro::TasaEliminada(e) = evento {
-                eliminadas.insert(e.tasa_id);
-            }
-        }
-        let mut tasas = Vec::new();
-        for evento in eventos {
-            if let EventoLibro::TasaRegistrada(e) = evento {
-                if !eliminadas.contains(&e.id) {
-                    tasas.push(e);
+    fn listar_tasas_registradas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
+        Ok(eventos_unicos(self.listar_eventos()?)?
+            .into_iter()
+            .filter_map(|evento| {
+                if let EventoLibro::TasaRegistrada(tasa) = evento {
+                    Some(tasa)
+                } else {
+                    None
                 }
-            }
-        }
-        Ok(tasas)
+            })
+            .collect())
     }
 
-    /// Proyecta la moneda base activa del libro o retorna "USD" por defecto (INV-13, RF-CAM-02).
+    fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
+        let eliminadas: std::collections::HashSet<_> = self
+            .listar_eventos()?
+            .into_iter()
+            .filter_map(|evento| {
+                if let EventoLibro::TasaEliminada(tasa) = evento {
+                    Some(tasa.tasa_id)
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        Ok(self
+            .listar_tasas_registradas()?
+            .into_iter()
+            .filter(|tasa| !eliminadas.contains(&tasa.id))
+            .collect())
+    }
+
+    fn obtener_tasa_por_id(
+        &self,
+        id: &str,
+    ) -> Result<Option<dominio::TasaRegistrada>, ErrorAplicacion> {
+        Ok(self
+            .listar_tasas_activas()?
+            .into_iter()
+            .find(|tasa| tasa.id.to_string() == id))
+    }
+
+    // Se usa el evento existente porque el Moneda del dominio
+    // todavía no permite representar códigos personalizados.
+    fn listar_monedas_propias(&self) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
+        self.listar_monedas_personalizadas()
+    }
+
+    fn obtener_saldos_cuentas_a_fecha(
+        &self,
+        fecha: chrono::NaiveDate,
+    ) -> Result<Vec<(dominio::Cuenta, rust_decimal::Decimal)>, ErrorAplicacion> {
+        crate::soporte_entrega4::saldos_cuentas_a_fecha(&self.listar_eventos()?, fecha)
+    }
+
     fn obtener_moneda_base(&self) -> Result<String, ErrorAplicacion> {
         let eventos = self.listar_eventos()?;
+
         for evento in eventos.iter().rev() {
-            if let EventoLibro::MonedaBaseCambiada(e) = evento {
-                return Ok(e.nueva_moneda_base.clone());
+            if let EventoLibro::MonedaBaseCambiada(cambio) = evento {
+                return Ok(cambio.nueva_moneda_base.clone());
             }
         }
-        Ok("USD".to_string())
+
+        Ok("USD".into())
     }
 
-    /// Proyecta las monedas personalizadas creadas en el libro (RF-CAM-01).
     fn listar_monedas_personalizadas(&self) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
         let eventos = self.listar_eventos()?;
         let mut monedas = Vec::new();
         let mut codigos = std::collections::HashSet::new();
+
         for evento in eventos {
-            if let EventoLibro::MonedaCreada(e) = evento {
-                let code_upper = e.codigo.trim().to_uppercase();
-                if !codigos.contains(&code_upper) {
-                    codigos.insert(code_upper);
-                    monedas.push(e);
+            if let EventoLibro::MonedaCreada(moneda) = evento {
+                let codigo = moneda.codigo.trim().to_uppercase();
+
+                if codigos.insert(codigo) {
+                    monedas.push(moneda);
                 }
             }
         }
+
         Ok(monedas)
     }
+}
+
+fn eventos_unicos(eventos: Vec<EventoLibro>) -> Result<Vec<EventoLibro>, ErrorAplicacion> {
+    let mut vistos = std::collections::HashMap::new();
+    let mut salida = Vec::new();
+
+    for evento in eventos {
+        if let Some(anterior) = vistos.get(&evento.id()) {
+            if anterior != &evento {
+                return Err(crate::errores::validacion(
+                    "evento",
+                    "Un ID de evento tiene datos distintos",
+                ));
+            }
+        } else {
+            vistos.insert(evento.id(), evento.clone());
+            salida.push(evento);
+        }
+    }
+
+    Ok(salida)
 }

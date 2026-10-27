@@ -43,9 +43,7 @@ pub struct RegistrarMovimientoUseCase<'a, R: RepositorioLibro, C: Reloj, G: Gene
     pub dispositivo: String,
 }
 
-impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
-    RegistrarMovimientoUseCase<'a, R, C, G>
-{
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCase<'a, R, C, G> {
     pub fn nuevo(
         repo: &'a mut R,
         reloj: &'a C,
@@ -64,12 +62,11 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
         &mut self,
         cmd: RegistrarMovimientoCmd,
     ) -> Result<MovimientoDetalleDto, ErrorAplicacion> {
-        let cuenta_id = Uuid::parse_str(&cmd.cuenta_id).map_err(|_| {
-            ErrorAplicacion::Validacion {
+        let cuenta_id =
+            Uuid::parse_str(&cmd.cuenta_id).map_err(|_| ErrorAplicacion::Validacion {
                 campo: "cuenta_id",
                 mensaje: "El identificador de la cuenta es inválido".into(),
-            }
-        })?;
+            })?;
 
         // 1. Validar tipo de movimiento
         let tipo = match cmd.tipo_movimiento.trim().to_lowercase().as_str() {
@@ -131,7 +128,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
             for evento in &eventos {
                 if let EventoLibro::CategoriaCreada(cat) = evento {
                     if cat.id.to_string() == cmd.categoria_id.trim()
-                        || cat.nombre.trim().eq_ignore_ascii_case(cmd.categoria_id.trim())
+                        || cat
+                            .nombre
+                            .trim()
+                            .eq_ignore_ascii_case(cmd.categoria_id.trim())
                     {
                         nombre_categoria = Some(cat.nombre.clone());
                         break;
@@ -142,7 +142,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId>
 
         let categoria_nombre = nombre_categoria.ok_or_else(|| ErrorAplicacion::Validacion {
             campo: "categoria_id",
-            mensaje: format!("La categoría '{}' no existe en el catálogo", cmd.categoria_id),
+            mensaje: format!(
+                "La categoría '{}' no existe en el catálogo",
+                cmd.categoria_id
+            ),
         })?;
 
         // 5. Crear el evento inmutable de movimiento

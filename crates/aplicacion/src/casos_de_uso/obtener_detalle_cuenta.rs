@@ -1,6 +1,6 @@
-use std::collections::{HashMap, HashSet};
 use dominio::cuenta::calcular_composicion_cuenta;
 use dominio::{catalogo_categorias_base, EventoLibro};
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::dtos::{formatear_monto, DetalleCuentaDto, MovimientoDetalleDto};
@@ -20,12 +20,11 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
     }
 
     pub fn ejecutar(&self, cuenta_id_str: &str) -> Result<DetalleCuentaDto, ErrorAplicacion> {
-        let cuenta_id = Uuid::parse_str(cuenta_id_str.trim()).map_err(|_| {
-            ErrorAplicacion::Validacion {
+        let cuenta_id =
+            Uuid::parse_str(cuenta_id_str.trim()).map_err(|_| ErrorAplicacion::Validacion {
                 campo: "cuenta_id",
                 mensaje: "El identificador de la cuenta es inválido".into(),
-            }
-        })?;
+            })?;
 
         let eventos = self.repo.listar_eventos()?;
 
@@ -147,7 +146,10 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         categoria_nombre: format!("Ajuste a {}", cat_nombre_ajuste),
                         descripcion: format!(
                             "Monto correcto: {}",
-                            formatear_monto(c.nuevo_monto_vigente.cantidad, c.nuevo_monto_vigente.moneda)
+                            formatear_monto(
+                                c.nuevo_monto_vigente.cantidad,
+                                c.nuevo_monto_vigente.moneda
+                            )
                         ),
                         fecha: c.nueva_fecha.unwrap_or(fecha_ajuste),
                         corregido: false,
@@ -166,7 +168,11 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
         movimientos.extend(ajustes_vec);
 
         // 5. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
-        movimientos.sort_by(|a, b| b.fecha.cmp(&a.fecha).then(b.fecha_registro.cmp(&a.fecha_registro)));
+        movimientos.sort_by(|a, b| {
+            b.fecha
+                .cmp(&a.fecha)
+                .then(b.fecha_registro.cmp(&a.fecha_registro))
+        });
 
         Ok(DetalleCuentaDto {
             cuenta_id: cuenta.cuenta_id.to_string(),

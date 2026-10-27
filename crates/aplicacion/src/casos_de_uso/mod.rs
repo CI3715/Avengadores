@@ -15,3 +15,15 @@ pub use listar_cuentas::ListarCuentasUseCase;
 pub use listar_monedas::ListarMonedasUseCase;
 pub use obtener_detalle_cuenta::ObtenerDetalleCuentaUseCase;
 pub use registrar_movimiento::{RegistrarMovimientoCmd, RegistrarMovimientoUseCase};
+
+pub mod eliminar_tasa;
+pub mod gestionar_moneda_base;
+pub mod gestionar_monedas;
+pub mod listar_tasas;
+pub mod registrar_tasa;
+
+pub use eliminar_tasa::EliminarTasaUseCase;
+pub use gestionar_moneda_base::GestionarMonedaBaseUseCase;
+pub use gestionar_monedas::GestionarMonedasUseCase;
+pub use listar_tasas::ListarTasasUseCase;
+pub use registrar_tasa::RegistrarTasaUseCase;
