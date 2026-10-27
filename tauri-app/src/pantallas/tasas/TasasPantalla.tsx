@@ -65,7 +65,7 @@ function TasasPantalla(){
 
 
             
-            {/* Ventana "Nueva tasa"; al crear, el hook recarga la lista */}
+            {/* esto es solo un place holder*/}
             {formularioAbierto && (
                 <FormularioNuevaCuenta onCrear={crearCuenta} onCerrar={() => setFormularioAbierto(false)} />
             )}
