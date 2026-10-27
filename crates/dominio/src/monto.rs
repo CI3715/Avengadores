@@ -13,7 +13,7 @@ pub struct Monto {
 }
 
 impl Monto {
-    /// Alejandro: Implementa la validación de decimales de la moneda (INV-03)
+    /// Alejandro: Implementa la validación de decimales de la moneda fija (INV-03)
     pub fn nuevo(cantidad: Decimal, moneda: CodigoMoneda) -> Result<Self, ErrorDominio> {
         let max_decimales = u32::from(moneda.decimales());
         if cantidad.scale() > max_decimales {
@@ -29,7 +29,25 @@ impl Monto {
         Ok(Self { cantidad, moneda })
     }
 
-    /// Alejandro: Implementa la suma asegurando que no se sumen monedas distintas sin tasa (INV-02)
+    /// Alejandro: Valida la escala decimal para cualquier moneda (fábrica o propia de 0 a 8 decimales) (INV-01, INV-03)
+    pub fn validar_escala(
+        cantidad: Decimal,
+        max_decimales: u8,
+        codigo_moneda: &str,
+    ) -> Result<(), ErrorDominio> {
+        if cantidad.scale() > u32::from(max_decimales) {
+            return Err(ErrorDominio::MontoInvalido {
+                campo: "monto",
+                mensaje: format!(
+                    "El monto no puede tener más de {} decimales para la moneda {}.",
+                    max_decimales, codigo_moneda
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    /// Alejandro: Implementa la Regla de Oro (INV-02): Prohibido sumar monedas distintas sin tasa explícita
     pub fn sumar(&self, otro: &Monto) -> Result<Monto, ErrorDominio> {
         if self.moneda != otro.moneda {
             return Err(ErrorDominio::MonedasDistintas {
