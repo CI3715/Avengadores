@@ -1,6 +1,6 @@
 // TablaPatrimonio.tsx — Tabla "Detalle por cuenta" de la pantalla Patrimonio: cada cuenta con su saldo en su moneda.
 // Las columnas "Tasa usada" y "En <moneda base>" solo aparecen cuando el núcleo envía la conversión por cuenta
-// (campos propuestos saldo_convertido_formateado, tasa_usada_formateada y falta_tasa; ver PENDIENTES-BACKEND.md).
+// (campos saldo_convertido_formateado, tasa_usada_formateada, tasa_usada_detalle y falta_tasa).
 // La interfaz no convierte ni calcula nada: muestra los textos que entrega el núcleo.
 import Icono from "../../componentes/comunes/Icono";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
@@ -21,12 +21,20 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
 
   return (
     <div className="tabla-patrimonio-contenedor">
-      <table className="tabla-patrimonio">
+      {/* Con conversión son 4 columnas; sin ella, solo cuenta y saldo ("--simple") */}
+      <table className={hayConversionPorCuenta ? "tabla-patrimonio" : "tabla-patrimonio tabla-patrimonio--simple"}>
+        {/* Ancho fijo de cada columna (en patrimonio.css), para repartir el espacio de forma pareja */}
+        <colgroup>
+          <col className="col-cuenta" />
+          <col className="col-saldo" />
+          {hayConversionPorCuenta && <col className="col-tasa" />}
+          {hayConversionPorCuenta && <col className="col-convertido" />}
+        </colgroup>
         <thead>
           <tr>
             <th>Cuenta</th>
             <th className="columna-numero">Saldo</th>
-            {hayConversionPorCuenta && <th>Tasa usada</th>}
+            {hayConversionPorCuenta && <th className="columna-tasa">Tasa usada</th>}
             {hayConversionPorCuenta && <th className="columna-numero">En {monedaBase}</th>}
           </tr>
         </thead>
@@ -57,7 +65,7 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
 
                 {/* Tasa usada: sin conversión, falta tasa, o la tasa que aplicó el núcleo */}
                 {hayConversionPorCuenta && (
-                  <td>
+                  <td className="columna-tasa">
                     {yaEnBase ? (
                       <>
                         <p>Sin conversión</p>

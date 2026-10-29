@@ -47,7 +47,7 @@ export function useCuentas() {
   return {
     cuentas: resumen.cuentas,
     subtotales: resumen.subtotales,
-    distribucion: resumen.distribucion, // undefined mientras backend no lo envíe
+    distribucion: resumen.distribucion, // porcentajes para el gráfico; no viene si no hay saldos positivos
     cargando,
     error,
     recargar,

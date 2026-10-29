@@ -141,10 +141,49 @@
   overflow-x: auto;
 }
 
+/* table-layout: fixed hace que cada columna respete el ancho de su <col> en vez de ajustarse a su contenido;
+   min-width evita que se aplaste en pantallas angostas (ahí se desplaza de lado) */
 .tabla-patrimonio {
   width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 14px;
+}
+
+/* Reparto del ancho: Cuenta | Saldo | Tasa usada | En <base> */
+.tabla-patrimonio .col-cuenta {
+  width: 28%;
+}
+
+.tabla-patrimonio .col-saldo {
+  width: 22%;
+}
+
+.tabla-patrimonio .col-tasa {
+  width: 28%;
+}
+
+.tabla-patrimonio .col-convertido {
+  width: 22%;
+}
+
+/* Sin conversión por cuenta solo hay dos columnas: Cuenta | Saldo */
+.tabla-patrimonio--simple {
+  min-width: 0;
+}
+
+.tabla-patrimonio--simple .col-cuenta {
+  width: 60%;
+}
+
+.tabla-patrimonio--simple .col-saldo {
+  width: 40%;
+}
+
+/* Separación extra entre el saldo (alineado a la derecha) y la tasa usada (alineada a la izquierda) */
+.tabla-patrimonio .columna-tasa {
+  padding-left: 40px;
 }
 
 /* Encabezados en mayúsculas pequeñas sobre fondo gris */

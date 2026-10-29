@@ -31,19 +31,18 @@ export interface ResumenCuentasDto {
   cuentas: CuentaDto[];
   subtotales: SubtotalMonedaDto[];
 
-  // ---- PROPUESTA PARA BACKEND (todavía no llega) ----
   // Para el gráfico "Distribución por cuenta": qué parte del subtotal de cada moneda tiene cada cuenta.
-  // Si backend lo agrega con estos nombres, el gráfico se dibuja sin más cambios (ver PENDIENTES-BACKEND.md).
+  // El núcleo solo incluye las monedas que tienen cuentas con saldo positivo.
   distribucion?: DistribucionMonedaDto[];
 }
 
-// Reparto del subtotal de una moneda entre sus cuentas (PROPUESTA PARA BACKEND)
+// Reparto del subtotal de una moneda entre sus cuentas
 export interface DistribucionMonedaDto {
   moneda: string;                      // ej. "VES"
   cuentas: ParticipacionCuentaDto[];   // una por cuenta de esa moneda con saldo positivo
 }
 
-// Porcentaje de una cuenta dentro del subtotal de su moneda (PROPUESTA PARA BACKEND)
+// Porcentaje de una cuenta dentro del subtotal de su moneda
 export interface ParticipacionCuentaDto {
   cuenta_id: string;
   porcentaje: string;            // ej. "12.3"; lo calcula el núcleo (la interfaz solo lo usa para dibujar el arco)

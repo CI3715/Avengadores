@@ -19,8 +19,7 @@ export interface TasaDto {
 export interface TasaHistorialDto extends TasaDto {
   eliminada: boolean; // true si se eliminó; ya no se usa para convertir
 
-  // ---- PROPUESTA PARA BACKEND (todavía no llegan) ----
-  // Si backend los agrega con estos nombres, la interfaz los muestra sin más cambios (ver PENDIENTES-BACKEND.md).
+  // ---- Textos que prepara el núcleo para mostrar ----
   valor_formateado?: string;     // ej. "Bs. 887,00", sin redondear los decimales propios de la tasa
   variacion_formateada?: string; // diferencia con la tasa anterior del mismo par, ej. "+17,00 (1,95 %)"
   variacion_sube?: boolean;      // true si subió respecto a la anterior (▲), false si bajó (▼)

@@ -1,9 +1,16 @@
-// InsigniaVariacion.tsx — Insignia "▲ +17,00 (1,95 %)" con la variación de una tasa respecto a la anterior del mismo par.
-// El cálculo lo debe hacer el núcleo: mientras backend no envíe variacion_formateada, no se muestra nada.
+// InsigniaVariacion.tsx — Insignia "▲ +17,00" con la diferencia de una tasa respecto a la anterior del mismo par.
+// La variación la calcula el núcleo (variacion_formateada). La primera tasa de un par no tiene anterior: no se muestra nada.
+// Por decisión de diseño se muestra solo la diferencia, sin el porcentaje.
 import type { TasaHistorialDto } from "../../tipos/tasa";
 
 interface InsigniaVariacionProps {
   tasa: TasaHistorialDto;
+}
+
+// El núcleo envía la variación como "+17,00 (1,95 %)": se deja solo la diferencia ("+17,00"),
+// quitando el porcentaje entre paréntesis del final. No se calcula nada, solo se recorta el texto.
+function soloDiferencia(variacion: string): string {
+  return variacion.replace(/\s*\([^)]*%\)\s*$/, "");
 }
 
 function InsigniaVariacion({ tasa }: InsigniaVariacionProps) {
@@ -14,7 +21,7 @@ function InsigniaVariacion({ tasa }: InsigniaVariacionProps) {
   const sube = tasa.variacion_sube ?? true;
   return (
     <span className={sube ? "insignia insignia--sube" : "insignia insignia--baja"}>
-      {sube ? "▲" : "▼"} {tasa.variacion_formateada}
+      {sube ? "▲" : "▼"} {soloDiferencia(tasa.variacion_formateada)}
     </span>
   );
 }

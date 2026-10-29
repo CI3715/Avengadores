@@ -1,8 +1,6 @@
 // patrimonio.ts — Interfaces espejo de los DTOs del patrimonio consolidado (Entrega 4, crates/aplicacion/src/dtos.rs).
 // Responde a invoke('consultar_patrimonio'): saldos, subtotales por moneda y total en la moneda base (RF-INF-01, RF-CAM-04).
 // Todos los cálculos (conversión, tasa vigente, inversa y redondeo) los hace el núcleo; aquí solo se muestran.
-// Los campos marcados como PROPUESTA todavía no los envía backend: si los agrega con esos nombres,
-// la pantalla "Patrimonio" los muestra sin más cambios (ver PENDIENTES-BACKEND.md).
 import type { SubtotalMonedaDto, TipoCuenta } from "./cuenta";
 
 // Saldo de una cuenta en su propia moneda, a la fecha consultada
@@ -14,11 +12,11 @@ export interface CuentaPatrimonioDto {
   saldo: string;
   saldo_formateado: string; // ej. "$ 200,00"; es el que se muestra
 
-  // ---- PROPUESTA PARA BACKEND ----
-  tipo?: TipoCuenta;                     // para el ícono y "Efectivo · VES" (hoy se toma de listar_cuentas)
+  // ---- Conversión de esta cuenta a la moneda base (la calcula el núcleo) ----
+  tipo?: TipoCuenta;                     // para el ícono y "Efectivo · VES"
   saldo_convertido_formateado?: string;  // saldo en la moneda base, ej. "Bs. 177.400,00"; ausente si falta la tasa
   tasa_usada_formateada?: string;        // ej. "1 USD = 887,00 VES"; ausente si la cuenta ya está en la moneda base
-  tasa_usada_detalle?: string;           // ej. "26/10/2026 · BCV" (o "inversa")
+  tasa_usada_detalle?: string;           // fecha y fuente, ej. "2026-10-26 · BCV" (el núcleo aún envía la fecha en formato ISO)
   falta_tasa?: boolean;                  // true si no hay tasa para convertir esta cuenta
 }
 
@@ -30,12 +28,12 @@ export interface TasaUtilizadaDto {
   fuente: string;      // ej. "BCV"
   es_inversa: boolean; // true si se usó la tasa en sentido contrario (de la base a esa moneda)
 
-  // ---- PROPUESTA PARA BACKEND ----
+  // ---- Datos extra del núcleo ----
   tasa_id?: string;          // id de la tasa usada, para marcarla "Usada en tu patrimonio" en la pantalla de tasas
   par_formateado?: string;   // ej. "1 USD = 887,00 VES" con formato local (hoy `par` trae el decimal sin formato)
 }
 
-// Par que falta para poder consolidar (PROPUESTA PARA BACKEND)
+// Par que falta para poder consolidar
 export interface TasaFaltanteDto {
   moneda_origen: string;  // ej. "USDT"
   moneda_destino: string; // la moneda base, ej. "USD"
@@ -52,6 +50,6 @@ export interface PatrimonioDto {
   total_consolidado_formateado: string | null; // ej. "Bs. 316.100,00"; null si falta alguna tasa
   tasa_faltante_aviso: string | null;          // texto que nombra el par que falta; null si no falta ninguna
 
-  // ---- PROPUESTA PARA BACKEND ----
+  // ---- Pares que faltan, separados en origen y destino ----
   tasas_faltantes?: TasaFaltanteDto[]; // pares que faltan, para abrir "Nueva tasa" con el par ya elegido
 }

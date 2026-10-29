@@ -1,7 +1,7 @@
 // GraficoDistribucion.tsx — Tarjeta "Distribución por cuenta" de "Mis cuentas": gráfico circular (SVG propio, sin librerías)
 // con la parte del subtotal de una moneda que tiene cada cuenta. Se elige la moneda con botones (VES, USD, USDT…).
-// Los porcentajes los calcula el núcleo (campo propuesto `distribucion` en listar_cuentas, ver PENDIENTES-BACKEND.md):
-// la interfaz solo los usa para dibujar los arcos. Mientras no lleguen, se muestra el anillo gris y la leyenda sin porcentajes.
+// Los porcentajes los calcula el núcleo (campo `distribucion` de listar_cuentas): la interfaz solo los usa para dibujar los arcos.
+// El núcleo solo reparte saldos positivos: si una moneda no tiene ninguno, se ve el anillo gris y un aviso.
 import { useState } from "react";
 import FiltroOpciones from "../../componentes/comunes/FiltroOpciones";
 import type { CuentaDto, DistribucionMonedaDto, SubtotalMonedaDto } from "../../tipos/cuenta";
@@ -20,7 +20,7 @@ function colorPorcion(indice: number): string {
 interface GraficoDistribucionProps {
   cuentas: CuentaDto[];
   subtotales: SubtotalMonedaDto[];
-  distribucion?: DistribucionMonedaDto[]; // porcentajes del núcleo; undefined mientras backend no lo envíe
+  distribucion?: DistribucionMonedaDto[]; // porcentajes del núcleo; no trae las monedas sin saldos positivos
 }
 
 function GraficoDistribucion({ cuentas, subtotales, distribucion }: GraficoDistribucionProps) {
@@ -30,7 +30,7 @@ function GraficoDistribucion({ cuentas, subtotales, distribucion }: GraficoDistr
 
   const subtotal = subtotales.find((s) => s.moneda === monedaElegida);
   const cuentasDeMoneda = cuentas.filter((c) => c.moneda === monedaElegida);
-  // Porcentajes que envió el núcleo para esta moneda (si llegaron)
+  // Porcentajes que envió el núcleo para esta moneda (no hay si ninguna cuenta tiene saldo positivo)
   const participaciones = distribucion?.find((d) => d.moneda === monedaElegida)?.cuentas;
 
   // Arcos del anillo: cada porción empieza donde terminó la anterior.
@@ -59,7 +59,7 @@ function GraficoDistribucion({ cuentas, subtotales, distribucion }: GraficoDistr
       {/* Anillo con el subtotal en el centro */}
       <div className="grafico-anillo">
         <svg viewBox="0 0 100 100" role="img" aria-label={`Distribución del subtotal en ${monedaElegida}`}>
-          {/* Anillo gris de fondo (es lo único que se ve mientras no lleguen los porcentajes) */}
+          {/* Anillo gris de fondo (es lo único que se ve si la moneda no tiene saldos positivos) */}
           <circle cx="50" cy="50" r={RADIO} fill="none" stroke="var(--color-gris-suave)" strokeWidth={GROSOR} />
           {/* Una porción por cuenta; se gira -90° para que la primera empiece arriba */}
           <g transform="rotate(-90 50 50)">
@@ -85,7 +85,7 @@ function GraficoDistribucion({ cuentas, subtotales, distribucion }: GraficoDistr
         </div>
       </div>
 
-      {/* Leyenda: color, cuenta, saldo y porcentaje (el porcentaje solo si lo envió el núcleo) */}
+      {/* Leyenda: color, cuenta, saldo y porcentaje (las cuentas en cero o negativo van en gris y sin porcentaje) */}
       <ul className="grafico-leyenda">
         {cuentasDeMoneda.map((cuenta) => {
           const indice = participaciones?.findIndex((p) => p.cuenta_id === cuenta.id) ?? -1;
@@ -106,8 +106,9 @@ function GraficoDistribucion({ cuentas, subtotales, distribucion }: GraficoDistr
         })}
       </ul>
 
+      {/* Sin porcentajes: ninguna cuenta de esta moneda tiene saldo positivo que repartir */}
       {!participaciones && (
-        <p className="grafico-nota">Los porcentajes los calcula el núcleo; aparecerán aquí cuando estén disponibles.</p>
+        <p className="grafico-nota">No hay saldos positivos en {monedaElegida} para repartir.</p>
       )}
     </section>
   );

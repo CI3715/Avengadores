@@ -13,7 +13,6 @@ import InsigniaVariacion from "./InsigniaVariacion";
 import { valorTasaParaMostrar } from "./valorTasa";
 import { useTasas } from "../../hooks/useTasas";
 import { useMonedas } from "../../hooks/useMonedas";
-import { formatearDecimal } from "../../utilidades/formatoDecimal";
 import { formatearFecha } from "../../utilidades/fechas";
 import type { TasaHistorialDto } from "../../tipos/tasa";
 import type { ErrorApp } from "../../tipos/errores";
@@ -96,7 +95,7 @@ function HistorialTasaPantalla({ origen, destino, onVolver }: HistorialTasaPanta
             <p className="tasa-vigente-etiqueta">Tasa vigente</p>
             <p className="tasa-vigente-valor monto">{valorTasaParaMostrar(vigente, simboloDestino)}</p>
             <p className="tasa-vigente-equivalencia">
-              1 {origen} = {formatearDecimal(vigente.valor)} {destino}
+              1 {origen} = {valorTasaParaMostrar(vigente, simboloDestino)}
             </p>
             <p className="tasa-vigente-detalle">
               {vigente.fuente} · {formatearFecha(vigente.fecha)}

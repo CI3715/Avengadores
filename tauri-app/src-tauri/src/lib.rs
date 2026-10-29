@@ -14,7 +14,6 @@ use aplicacion::dtos::{
     MovimientoDetalleDto, PatrimonioDto, RegistrarMovimientoDto, RegistrarTasaDto,
     ResumenCuentasDto, TasaDto, TasaHistorialDto,
 };
-use aplicacion::puertos::RepositorioLibro;
 use aplicacion::ErrorAplicacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 

@@ -132,7 +132,7 @@
   font-weight: 600;
 }
 
-/* Nota mientras el núcleo no envíe los porcentajes */
+/* Aviso cuando la moneda no tiene saldos positivos que repartir */
 .grafico-nota {
   font-size: 11px;
   color: var(--color-texto-suave);

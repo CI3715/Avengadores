@@ -27,7 +27,6 @@ function PatrimonioPantalla() {
   // Fecha de consulta: hoy por defecto; se puede elegir una fecha pasada
   const [fecha, setFecha] = useState(fechaDeHoy());
   // Siempre se envía una fecha: si el usuario borra el calendario se consulta a hoy
-  // (el núcleo hoy no sabe la fecha actual por sí mismo: ver PENDIENTES-BACKEND.md)
   const { patrimonio, cargando, error, recargar } = usePatrimonio(fecha || fechaDeHoy());
   const { monedaBase, cambiarMonedaBase } = useMonedaBase();
   const { monedas } = useMonedas();

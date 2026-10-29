@@ -267,3 +267,12 @@
     justify-content: flex-start;
   }
 }
+
+/* Marca "Usada en tu patrimonio" debajo de la fuente y la fecha, con su ícono */
+.tarjeta-tasa-usada {
+  display: flex;        /* en su propia línea */
+  width: fit-content;   /* solo tan ancha como su texto */
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}

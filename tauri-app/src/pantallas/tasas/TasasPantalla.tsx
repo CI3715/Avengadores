@@ -1,6 +1,7 @@
 // TasasPantalla.tsx — Pantalla "Tasas de cambio" (Entrega 4, RF-CAM-03, RF-CAM-06).
 // Se elige una moneda de destino ("Ver tasas hacia") y se muestra una tarjeta por cada moneda con su tasa vigente hacia ella,
 // más una tarjeta para registrar otra. El orden y la tasa vigente los decide el núcleo; aquí solo se agrupan para mostrarlas.
+// Las tarjetas cuya tasa usó el núcleo en el patrimonio de hoy llevan la marca "Usada en tu patrimonio".
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
@@ -10,7 +11,9 @@ import TarjetaTasa from "./TarjetaTasa";
 import FormularioTasa from "./FormularioTasa";
 import { useTasas } from "../../hooks/useTasas";
 import { useMonedas } from "../../hooks/useMonedas";
-import type { TasaHistorialDto } from "../../tipos/tasa";
+import { usePatrimonio } from "../../hooks/usePatrimonio";
+import { fechaDeHoy } from "../../utilidades/fechas";
+import type { RegistrarTasaPayload, TasaHistorialDto } from "../../tipos/tasa";
 import "./tasas.css";
 
 interface TasasPantallaProps {
@@ -20,6 +23,16 @@ interface TasasPantallaProps {
 function TasasPantalla({ onAbrirPar }: TasasPantallaProps) {
   const { tasas, cargando, error, recargar, registrarTasa } = useTasas();
   const { monedas } = useMonedas();
+  // Patrimonio de hoy: solo para saber qué tasas usó el núcleo y marcarlas "Usada en tu patrimonio"
+  const { patrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
+  const idsUsadas = new Set((patrimonio?.tasas_utilizadas ?? []).map((t) => t.tasa_id));
+
+  // Registra la tasa y vuelve a pedir el patrimonio, porque la nueva tasa puede pasar a ser la usada
+  async function registrarYActualizar(payload: RegistrarTasaPayload) {
+    const tasa = await registrarTasa(payload);
+    await recargarPatrimonio();
+    return tasa;
+  }
   // Moneda de destino elegida en "Ver tasas hacia" ("" = todavía no elegida)
   const [hacia, setHacia] = useState("");
   // true mientras está abierta la ventana "Nueva tasa"
@@ -79,6 +92,7 @@ function TasasPantalla({ onAbrirPar }: TasasPantallaProps) {
                 tasa={tasa}
                 origen={monedas.find((m) => m.codigo === tasa.moneda_origen)}
                 simboloDestino={monedaDestino?.simbolo ?? destino}
+                usadaEnPatrimonio={idsUsadas.has(tasa.id)}
                 onAbrir={() => onAbrirPar(tasa.moneda_origen, tasa.moneda_destino)}
               />
             ))}
@@ -95,7 +109,7 @@ function TasasPantalla({ onAbrirPar }: TasasPantallaProps) {
       {formularioAbierto && (
         <FormularioTasa
           destinoInicial={destino}
-          onRegistrar={registrarTasa}
+          onRegistrar={registrarYActualizar}
           onCerrar={() => setFormularioAbierto(false)}
         />
       )}
