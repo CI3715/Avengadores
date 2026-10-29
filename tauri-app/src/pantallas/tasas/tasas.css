@@ -1,0 +1,9 @@
+/* tasas.css — Estilos de la pantalla "Tasas de cambio". */
+
+/* Fila superior con el botón "Nueva tasa" alineado a la derecha */
+.tasas-barra {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 12px;
+}
