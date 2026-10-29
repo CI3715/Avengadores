@@ -1,0 +1,224 @@
+/* patrimonio.css — Estilos de la pantalla "Patrimonio": filtros (moneda base y fecha), tarjeta oscura del total consolidado,
+   aviso amarillo de tasa faltante, tabla "Detalle por cuenta" y ventana "Tasas usadas". */
+
+/* Moneda base y fecha lado a lado; bajan una debajo de la otra si no caben */
+.patrimonio-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.patrimonio-filtros .campo {
+  min-width: 200px;
+}
+
+.patrimonio-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Tarjeta del total consolidado ---------- */
+
+/* Fondo del color de la marca, texto blanco; el botón "Ver tasas usadas" a la derecha */
+.patrimonio-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: var(--radio-grande);
+  background-color: var(--color-marca);
+  color: var(--color-texto-sobre-marca);
+}
+
+.patrimonio-total-etiqueta {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+.patrimonio-total-monto {
+  margin: 4px 0;
+  font-size: 34px;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.patrimonio-total-detalle {
+  font-size: 13px;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+/* Botón con borde blanco sobre el fondo oscuro */
+.patrimonio-total-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: var(--radio);
+  background: transparent;
+  color: var(--color-texto-sobre-marca);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.patrimonio-total-boton:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- Aviso de tasa faltante ---------- */
+
+/* Caja amarilla: ícono, texto y botón "Registrar tasa" */
+.patrimonio-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-advertencia);
+  border-radius: var(--radio-grande);
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+}
+
+/* Cuadro del ícono de alerta */
+.patrimonio-aviso-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radio);
+  background-color: rgba(217, 162, 27, 0.18);
+}
+
+.patrimonio-aviso-texto {
+  flex: 1;
+  min-width: 220px;
+  font-size: 14px;
+}
+
+.patrimonio-aviso-titulo {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-texto);
+}
+
+.patrimonio-aviso-nota {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+/* Botón marrón del mismo tono que el texto del aviso */
+.patrimonio-aviso-boton {
+  background-color: var(--color-advertencia-texto);
+  color: var(--color-texto-sobre-marca);
+}
+
+.patrimonio-aviso-boton:hover {
+  filter: brightness(0.9);
+}
+
+/* ---------- Detalle por cuenta ---------- */
+
+.patrimonio-detalle {
+  overflow: hidden;
+}
+
+.patrimonio-seccion-titulo {
+  padding: 14px 16px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* La tabla se puede desplazar de lado en pantallas angostas en vez de romperse */
+.tabla-patrimonio-contenedor {
+  overflow-x: auto;
+}
+
+.tabla-patrimonio {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+/* Encabezados en mayúsculas pequeñas sobre fondo gris */
+.tabla-patrimonio th {
+  padding: 8px 16px;
+  background-color: var(--color-superficie-alterna);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--color-texto-suave);
+  white-space: nowrap;
+}
+
+.tabla-patrimonio td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-borde);
+  vertical-align: middle;
+}
+
+/* Columnas de montos alineadas a la derecha */
+.tabla-patrimonio .columna-numero {
+  text-align: right;
+}
+
+/* Ícono + nombre + "Efectivo · VES" */
+.tabla-patrimonio-cuenta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tabla-patrimonio-nombre {
+  font-weight: 600;
+}
+
+.tabla-patrimonio-detalle {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* Saldo convertido a la moneda base, en negrita */
+.tabla-patrimonio-convertido {
+  font-weight: 700;
+}
+
+/* ---------- Ventana "Tasas usadas" ---------- */
+
+.tasas-usadas {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tasa-usada {
+  padding: 10px 12px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+}
+
+.tasa-usada-par {
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tasa-usada-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}

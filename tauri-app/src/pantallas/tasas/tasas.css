@@ -30,10 +30,26 @@
 
 /* ---------- Tarjeta de una tasa ---------- */
 
+/* La tarjeta es un botón (abre el historial): se quitan los estilos de botón y se resalta al pasar el ratón */
 .tarjeta-tasa {
   display: flex;
   flex-direction: column;
   padding: 16px;
+  text-align: left;
+}
+
+.tarjeta-tasa:hover {
+  border-color: var(--color-primario);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+/* Los textos de la tarjeta son <span> (un botón no admite <p>): se muestran uno debajo del otro */
+.tarjeta-tasa-nombre,
+.tarjeta-tasa-par,
+.tarjeta-tasa-valor,
+.tarjeta-tasa-unidad,
+.tarjeta-tasa-pie {
+  display: block;
 }
 
 /* Código de la moneda, nombre y par en una fila */
@@ -120,4 +136,134 @@
   border-color: var(--color-primario);
   background-color: var(--color-primario-suave);
   color: var(--color-primario);
+}
+
+/* En la tarjeta, la insignia de variación va pegada a la derecha */
+.tarjeta-tasa-cabecera .insignia {
+  margin-left: auto;
+}
+
+/* ---------- Historial de un par: tasa vigente ---------- */
+
+.tasa-vigente {
+  padding: 18px 20px;
+}
+
+.tasa-vigente-etiqueta {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-suave);
+}
+
+.tasa-vigente-valor {
+  margin-top: 4px;
+  font-size: 32px;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tasa-vigente-equivalencia {
+  font-size: 13px;
+}
+
+.tasa-vigente-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Historial de un par: lista ---------- */
+
+.historial-tasas {
+  overflow: hidden;
+}
+
+/* "Historial" a la izquierda y "N tasas registradas" a la derecha */
+.historial-tasas-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.historial-tasas-cabecera h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.historial-tasas-cabecera span {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.historial-tasas-lista {
+  list-style: none;
+}
+
+/* Fila: fuente y fecha | marcas | valor | papelera */
+.historial-tasa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.historial-tasa-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.historial-tasa-fuente {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historial-tasa-fecha {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.historial-tasa-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.historial-tasa-valor {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Nota gris al pie de la lista */
+.historial-tasas-nota {
+  padding: 10px 16px;
+  background-color: var(--color-superficie-alterna);
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* Pantallas angostas: las marcas bajan debajo de la fuente */
+@media (max-width: 560px) {
+  .historial-tasa {
+    flex-wrap: wrap;
+  }
+
+  .historial-tasa-marcas {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+  }
 }

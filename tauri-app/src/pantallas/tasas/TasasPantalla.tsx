@@ -13,7 +13,11 @@ import { useMonedas } from "../../hooks/useMonedas";
 import type { TasaHistorialDto } from "../../tipos/tasa";
 import "./tasas.css";
 
-function TasasPantalla() {
+interface TasasPantallaProps {
+  onAbrirPar: (origen: string, destino: string) => void; // abre el historial del par elegido
+}
+
+function TasasPantalla({ onAbrirPar }: TasasPantallaProps) {
   const { tasas, cargando, error, recargar, registrarTasa } = useTasas();
   const { monedas } = useMonedas();
   // Moneda de destino elegida en "Ver tasas hacia" ("" = todavía no elegida)
@@ -75,6 +79,7 @@ function TasasPantalla() {
                 tasa={tasa}
                 origen={monedas.find((m) => m.codigo === tasa.moneda_origen)}
                 simboloDestino={monedaDestino?.simbolo ?? destino}
+                onAbrir={() => onAbrirPar(tasa.moneda_origen, tasa.moneda_destino)}
               />
             ))}
 

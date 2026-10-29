@@ -19,7 +19,8 @@ export type NombreIcono =
   | "gasto"
   | "ingreso"
   | "patrimonio"
-  | "intercambiar";
+  | "intercambiar"
+  | "papelera";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -93,6 +94,13 @@ const trazos: Record<NombreIcono, ReactNode> = {
   // Tipos de movimiento: el dinero sale (gasto) o entra (ingreso)
   gasto: <path d="M12 19V5M6 11l6-6 6 6" />,
   ingreso: <path d="M12 5v14M6 13l6 6 6-6" />,
+  // Papelera: eliminar (por ejemplo, una tasa registrada por error)
+  papelera: (
+    <>
+      <path d="M4 7h16M10 11v6M14 11v6" />
+      <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </>
+  ),
   // Dos flechas opuestas: intercambiar la moneda de origen y la de destino
   intercambiar: <path d="M4 8h14l-3-3M20 16H6l3 3" />,
   // Gráfico circular con una porción separada: pantalla "Patrimonio"

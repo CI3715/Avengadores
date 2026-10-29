@@ -89,6 +89,97 @@ button:disabled {
   opacity: 0.6;
 }
 
+/* Botón para acciones que borran algo (ej. "Eliminar tasa"): fondo rojo */
+.boton--peligro {
+  background-color: var(--color-error);
+  color: var(--color-texto-sobre-marca);
+}
+
+.boton--peligro:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+/* Botón cuadrado solo con ícono (ej. la papelera); se pone rojo al pasar el ratón */
+.boton-icono {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--color-texto-suave);
+}
+
+.boton-icono:hover:not(:disabled) {
+  background-color: var(--color-error-suave);
+  color: var(--color-error);
+}
+
+/* Barra superior de una pantalla de detalle: "← Volver" a la izquierda y la acción principal a la derecha */
+.detalle-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Botón "← Volver", con aspecto de enlace */
+.boton-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 2px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: var(--color-primario);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.boton-volver:hover {
+  background-color: var(--color-primario-suave);
+}
+
+/* Párrafo de explicación dentro de una ventana (ej. confirmar eliminar) */
+.texto-explicativo {
+  font-size: 14px;
+  color: var(--color-texto-suave);
+}
+
+/* Insignias: etiquetas pequeñas redondeadas (Vigente, variación, Primera tasa, Falta tasa, Inversa) */
+
+.insignia {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.insignia--vigente {
+  background-color: var(--color-primario);
+  color: var(--color-texto-sobre-marca);
+}
+
+.insignia--sube {
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+}
+
+.insignia--baja {
+  background-color: var(--color-celeste-suave);
+  color: var(--color-celeste-texto);
+}
+
+.insignia--neutra {
+  background-color: var(--color-gris-suave);
+  color: var(--color-texto-suave);
+}
+
 /* Tarjeta blanca genérica */
 .tarjeta {
   background-color: var(--color-superficie);

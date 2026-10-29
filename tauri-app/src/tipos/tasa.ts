@@ -18,7 +18,12 @@ export interface TasaDto {
 // si comparten fecha, la registrada más recientemente (regla del dominio, RF-CAM-03).
 export interface TasaHistorialDto extends TasaDto {
   eliminada: boolean; // true si se eliminó; ya no se usa para convertir
-  // Pendiente de backend: valor_formateado (ej. "Bs. 887,00") y la variación respecto a la tasa anterior
+
+  // ---- PROPUESTA PARA BACKEND (todavía no llegan) ----
+  // Si backend los agrega con estos nombres, la interfaz los muestra sin más cambios (ver PENDIENTES-BACKEND.md).
+  valor_formateado?: string;     // ej. "Bs. 887,00", sin redondear los decimales propios de la tasa
+  variacion_formateada?: string; // diferencia con la tasa anterior del mismo par, ej. "+17,00 (1,95 %)"
+  variacion_sube?: boolean;      // true si subió respecto a la anterior (▲), false si bajó (▼)
 }
 
 // Datos que se envían a invoke('registrar_tasa'). Las validaciones (fecha, fuente, valor, monedas distintas) las hace el núcleo

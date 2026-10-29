@@ -1,31 +1,5 @@
-/* detalleCuenta.css — Estilos de la pantalla de detalle de una cuenta: botón volver y tarjeta del saldo actual. */
-
-/* Barra con "← Mis cuentas" a la izquierda y "Registrar movimiento" a la derecha */
-.detalle-barra {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-/* Botón "← Mis cuentas", con aspecto de enlace */
-.boton-volver {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px 4px 2px;
-  border: none;
-  border-radius: var(--radio-chico);
-  background: transparent;
-  color: var(--color-primario);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.boton-volver:hover {
-  background-color: var(--color-primario-suave);
-}
+/* detalleCuenta.css — Estilos de la pantalla de detalle de una cuenta: tarjeta del saldo actual y lista de movimientos.
+   La barra superior (.detalle-barra) y el botón volver (.boton-volver) están en estilos/global.css porque los comparten varias pantallas. */
 
 .detalle-cargando {
   padding: 24px 0;
