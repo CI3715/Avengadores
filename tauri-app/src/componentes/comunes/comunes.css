@@ -247,3 +247,66 @@
   color: var(--color-texto-suave);
   font-weight: 600;
 }
+
+/* ---------- FiltroOpciones ---------- */
+
+/* Botones redondeados en fila; bajan a otra línea si no caben */
+.filtro-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filtro-opcion {
+  padding: 7px 16px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: 999px;
+  background-color: var(--color-superficie);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.filtro-opcion:hover {
+  background-color: var(--color-superficie-alterna);
+}
+
+/* Opción elegida: rellena con el color de la marca */
+.filtro-opcion--elegida,
+.filtro-opcion--elegida:hover {
+  border-color: var(--color-primario);
+  background-color: var(--color-primario);
+  color: var(--color-texto-sobre-marca);
+}
+
+/* ---------- FiltroDesplegable ---------- */
+
+/* Mismo aspecto que un botón de FiltroOpciones: redondeado, blanco y sin negrilla */
+.filtro-desplegable {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.filtro-desplegable select {
+  appearance: none;           /* oculta la flecha del sistema; se dibuja la propia */
+  -webkit-appearance: none;
+  padding: 7px 36px 7px 16px; /* espacio a la derecha para la flecha */
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: 999px;
+  background-color: var(--color-superficie);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.filtro-desplegable select:hover {
+  background-color: var(--color-superficie-alterna);
+}
+
+/* La flecha no recibe clics: el clic llega al select que está debajo */
+.filtro-desplegable-flecha {
+  position: absolute;
+  right: 12px;
+  color: var(--color-texto-suave);
+  pointer-events: none;
+}

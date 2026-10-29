@@ -1,9 +1,141 @@
 /* misCuentas.css — Estilos de la pantalla "Mis cuentas": panel con la lista de cuentas, cada fila de cuenta y el pie con los subtotales por moneda. */
 
-/* Fila con el botón "Nueva cuenta" alineado a la derecha */
+/* Fila con el filtro por moneda a la izquierda y el botón "Nueva cuenta" a la derecha */
 .mis-cuentas-barra {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Dos columnas: lista (ancha) y gráfico (angosta); en pantallas medianas el gráfico baja debajo de la lista */
+.mis-cuentas-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 16px;
+}
+
+.mis-cuentas-principal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (max-width: 1000px) {
+  .mis-cuentas-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Gráfico "Distribución por cuenta" ---------- */
+
+.grafico-distribucion {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.grafico-titulo {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.grafico-subtitulo {
+  margin-top: -8px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* El anillo y, encima y centrado, el subtotal */
+.grafico-anillo {
+  position: relative;
+  width: 100%;
+  max-width: 220px;
+  align-self: center;
+}
+
+.grafico-anillo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.grafico-centro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.grafico-centro-etiqueta {
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+.grafico-centro-monto {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Leyenda: cuadro de color, nombre y saldo, y porcentaje a la derecha */
+.grafico-leyenda {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.grafico-leyenda-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.grafico-leyenda-color {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border-radius: 3px;
+}
+
+.grafico-leyenda-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.grafico-leyenda-nombre {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grafico-leyenda-saldo {
+  display: block;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.grafico-leyenda-porcentaje {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Nota mientras el núcleo no envíe los porcentajes */
+.grafico-nota {
+  font-size: 11px;
+  color: var(--color-texto-suave);
 }
 
 /* Texto "Cargando cuentas…" de la primera carga */

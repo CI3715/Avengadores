@@ -47,6 +47,7 @@ export function useCuentas() {
   return {
     cuentas: resumen.cuentas,
     subtotales: resumen.subtotales,
+    distribucion: resumen.distribucion, // undefined mientras backend no lo envíe
     cargando,
     error,
     recargar,

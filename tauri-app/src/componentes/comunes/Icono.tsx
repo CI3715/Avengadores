@@ -20,7 +20,8 @@ export type NombreIcono =
   | "ingreso"
   | "patrimonio"
   | "intercambiar"
-  | "papelera";
+  | "papelera"
+  | "abajo";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -91,6 +92,8 @@ const trazos: Record<NombreIcono, ReactNode> = {
   // Flechas de navegación: volver atrás y abrir un elemento
   volver: <path d="M15 5l-7 7 7 7" />,
   siguiente: <path d="M9 5l7 7-7 7" />,
+  // Flecha hacia abajo: indica que un botón despliega opciones
+  abajo: <path d="M6 9l6 6 6-6" />,
   // Tipos de movimiento: el dinero sale (gasto) o entra (ingreso)
   gasto: <path d="M12 19V5M6 11l6-6 6 6" />,
   ingreso: <path d="M12 5v14M6 13l6 6 6-6" />,

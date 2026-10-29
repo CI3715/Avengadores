@@ -1,4 +1,6 @@
-// MisCuentasPantalla.tsx — Pantalla inicial "Mis cuentas" (Entrega 2): usa useCuentas y muestra ListaCuentas con SubtotalesMoneda, EstadoVacio si no hay cuentas o MensajeError si la carga falla. El botón "Nueva cuenta" abre FormularioNuevaCuenta. Los datos vienen del núcleo en Rust.
+// MisCuentasPantalla.tsx — Pantalla inicial "Mis cuentas" (Entregas 2 y 4): usa useCuentas y muestra un filtro por moneda, ListaCuentas con
+// SubtotalesMoneda y, a la derecha, el gráfico "Distribución por cuenta"; EstadoVacio si no hay cuentas o MensajeError si la carga falla.
+// El botón "Nueva cuenta" abre FormularioNuevaCuenta. Los datos vienen del núcleo en Rust.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
@@ -7,6 +9,8 @@ import Icono from "../../componentes/comunes/Icono";
 import ListaCuentas from "./ListaCuentas";
 import SubtotalesMoneda from "./SubtotalesMoneda";
 import FormularioNuevaCuenta from "./FormularioNuevaCuenta";
+import GraficoDistribucion from "./GraficoDistribucion";
+import FiltroDesplegable from "../../componentes/comunes/FiltroDesplegable";
 import { useCuentas } from "../../hooks/useCuentas";
 import "./misCuentas.css";
 
@@ -20,7 +24,21 @@ interface MisCuentasPantallaProps {
 }
 
 function MisCuentasPantalla({ onAbrirCuenta }: MisCuentasPantallaProps) {
-  const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
+  const { cuentas, subtotales, distribucion, cargando, error, recargar, crearCuenta } = useCuentas();
+  // Moneda elegida en el filtro de la lista ("todas" muestra todas las cuentas)
+  const [filtro, setFiltro] = useState("todas");
+
+  // Opciones del filtro: "Todas las monedas" más una por cada moneda que tenga cuentas (en el orden de los subtotales)
+  const opcionesFiltro = [
+    { valor: "todas", etiqueta: "Todas las monedas" },
+    ...subtotales.map((s) => ({ valor: s.moneda, etiqueta: s.moneda })),
+  ];
+  // Si la moneda filtrada ya no tiene cuentas, se vuelve a "Todas"
+  const filtroElegido = opcionesFiltro.some((o) => o.valor === filtro) ? filtro : "todas";
+  // Cuentas y subtotales que se muestran según el filtro (solo se eligen, no se calcula nada)
+  const cuentasVisibles = filtroElegido === "todas" ? cuentas : cuentas.filter((c) => c.moneda === filtroElegido);
+  const subtotalesVisibles =
+    filtroElegido === "todas" ? subtotales : subtotales.filter((s) => s.moneda === filtroElegido);
   // true mientras está abierta la ventana "Nueva cuenta"
   const [formularioAbierto, setFormularioAbierto] = useState(false);
 
@@ -45,9 +63,6 @@ function MisCuentasPantalla({ onAbrirCuenta }: MisCuentasPantallaProps) {
       <CabeceraPagina titulo="Mis cuentas" subtitulo={subtitulo} />
 
       <div className="page-contenido">
-        {/* Botón "Nueva cuenta" arriba a la derecha, solo cuando ya hay cuentas */}
-        {cuentas.length > 0 && <div className="mis-cuentas-barra">{botonNuevaCuenta("Nueva cuenta")}</div>}
-
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
 
         {cargaInicial && <p className="mis-cuentas-cargando">Cargando cuentas…</p>}
@@ -63,12 +78,29 @@ function MisCuentasPantalla({ onAbrirCuenta }: MisCuentasPantallaProps) {
           </section>
         )}
 
-        {/* Con cuentas: la lista y, al pie, los subtotales por moneda */}
+        {/* Con cuentas: a la izquierda filtros, lista y subtotales; a la derecha el gráfico de distribución */}
         {cuentas.length > 0 && (
-          <section className="tarjeta panel-cuentas">
-            <ListaCuentas cuentas={cuentas} onAbrirCuenta={onAbrirCuenta} />
-            <SubtotalesMoneda subtotales={subtotales} />
-          </section>
+          <div className="mis-cuentas-columnas">
+            <div className="mis-cuentas-principal">
+              {/* Filtro por moneda a la izquierda y "Nueva cuenta" a la derecha */}
+              <div className="mis-cuentas-barra">
+                <FiltroDesplegable
+                  opciones={opcionesFiltro}
+                  valor={filtroElegido}
+                  onCambiar={setFiltro}
+                  etiquetaAccesible="Filtrar cuentas por moneda"
+                />
+                {botonNuevaCuenta("Nueva cuenta")}
+              </div>
+
+              <section className="tarjeta panel-cuentas">
+                <ListaCuentas cuentas={cuentasVisibles} onAbrirCuenta={onAbrirCuenta} />
+                <SubtotalesMoneda subtotales={subtotalesVisibles} />
+              </section>
+            </div>
+
+            <GraficoDistribucion cuentas={cuentas} subtotales={subtotales} distribucion={distribucion} />
+          </div>
         )}
       </div>
 
