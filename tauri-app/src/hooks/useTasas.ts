@@ -7,11 +7,11 @@ import {
   listarTasas,
   registrarTasa as registrarTasaServicio,
 } from "../servicios/tasasServicio";
-import type { RegistrarTasaPayload, TasaDto } from "../tipos/tasa";
+import type { RegistrarTasaPayload, TasaDto, TasaHistorialDto } from "../tipos/tasa";
 import type { ErrorApp } from "../tipos/errores";
 
 export function useTasas(par?: string) {
-  const [tasas, setTasas] = useState<TasaDto[]>([]);         // tasas que entrega el núcleo
+  const [historial, setHistorial] = useState<TasaHistorialDto[]>([]); // todas las tasas, en el orden del núcleo
   const [cargando, setCargando] = useState(true);              // true mientras se espera la respuesta
   const [error, setError] = useState<ErrorApp | null>(null);   // error para mostrar si la carga falla
 
@@ -20,7 +20,7 @@ export function useTasas(par?: string) {
     setCargando(true);
     setError(null);
     try {
-      setTasas(await listarTasas(par));
+      setHistorial(await listarTasas(par));
     } catch (e) {
       setError(e as ErrorApp);
     } finally {
@@ -52,6 +52,9 @@ export function useTasas(par?: string) {
     },
     [recargar],
   );
+
+  // Las eliminadas no se muestran; se conserva el orden del núcleo (la primera de cada par es la vigente)
+  const tasas = historial.filter((tasa) => !tasa.eliminada);
 
   return { tasas, cargando, error, recargar, registrarTasa, eliminarTasa };
 }

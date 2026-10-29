@@ -1,32 +1,61 @@
-// TasasPantalla.tsx — Pantalla "Tasas de cambio" (Entrega 4): muestra las tasas registradas agrupadas por moneda,
-// con su valor, fecha y fuente, y permite registrar una nueva (RF-CAM-03, RF-CAM-06).
-// Por ahora tiene el botón "Nueva tasa" y el conteo; la lista de tasas se agrega en el siguiente paso.
+// TasasPantalla.tsx — Pantalla "Tasas de cambio" (Entrega 4, RF-CAM-03, RF-CAM-06).
+// Se elige una moneda de destino ("Ver tasas hacia") y se muestra una tarjeta por cada moneda con su tasa vigente hacia ella,
+// más una tarjeta para registrar otra. El orden y la tasa vigente los decide el núcleo; aquí solo se agrupan para mostrarlas.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
+import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
+import TarjetaTasa from "./TarjetaTasa";
 import FormularioTasa from "./FormularioTasa";
 import { useTasas } from "../../hooks/useTasas";
+import { useMonedas } from "../../hooks/useMonedas";
+import type { TasaHistorialDto } from "../../tipos/tasa";
 import "./tasas.css";
 
 function TasasPantalla() {
   const { tasas, cargando, error, recargar, registrarTasa } = useTasas();
+  const { monedas } = useMonedas();
+  // Moneda de destino elegida en "Ver tasas hacia" ("" = todavía no elegida)
+  const [hacia, setHacia] = useState("");
   // true mientras está abierta la ventana "Nueva tasa"
   const [formularioAbierto, setFormularioAbierto] = useState(false);
 
-  // Subtítulo con el número de tasas registradas (no se muestra mientras carga la primera vez)
-  const subtitulo =
-    cargando && tasas.length === 0
-      ? undefined
-      : `${tasas.length} ${tasas.length === 1 ? "tasa registrada" : "tasas registradas"}`;
+  // Mientras el usuario no elija, se muestran las tasas hacia VES (primera moneda del catálogo)
+  const destino = hacia || monedas[0]?.codigo || "";
+  const monedaDestino = monedas.find((m) => m.codigo === destino);
+
+  // Una tarjeta por moneda de origen, en el orden del catálogo. El núcleo entrega las tasas de la vigente
+  // a la más antigua, así que la primera que aparece para cada par es la vigente.
+  const vigentes = monedas
+    .filter((moneda) => moneda.codigo !== destino)
+    .map((moneda) =>
+      tasas.find((tasa) => tasa.moneda_origen === moneda.codigo && tasa.moneda_destino === destino),
+    )
+    .filter((tasa): tasa is TasaHistorialDto => tasa !== undefined);
 
   return (
     <>
-      <CabeceraPagina titulo="Tasas de cambio" subtitulo={subtitulo} />
+      <CabeceraPagina
+        titulo="Tasas de cambio"
+        subtitulo={monedaDestino ? `Cuánto vale 1 unidad de cada moneda en ${monedaDestino.nombre} (${destino})` : undefined}
+      />
 
       <div className="page-contenido">
-        {/* Botón "Nueva tasa" arriba a la derecha */}
+        {/* Barra: selector de moneda de destino a la izquierda y "Nueva tasa" a la derecha */}
         <div className="tasas-barra">
+          <div className="tasas-hacia">
+            <CampoFormulario etiqueta="Ver tasas hacia" htmlFor="tasas-hacia">
+              <select id="tasas-hacia" value={destino} onChange={(e) => setHacia(e.target.value)}>
+                {monedas.map((m) => (
+                  <option key={m.codigo} value={m.codigo}>
+                    {m.codigo} · {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </CampoFormulario>
+          </div>
+
           <button type="button" className="boton boton--primario" onClick={() => setFormularioAbierto(true)}>
             <Icono nombre="mas" />
             Nueva tasa
@@ -34,11 +63,36 @@ function TasasPantalla() {
         </div>
 
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
+
+        {cargando && tasas.length === 0 && <p className="tasas-cargando">Cargando tasas…</p>}
+
+        {/* Tarjetas de las tasas vigentes y, al final, la tarjeta punteada para registrar otra */}
+        {!(cargando && tasas.length === 0) && (
+          <div className="tasas-grilla">
+            {vigentes.map((tasa) => (
+              <TarjetaTasa
+                key={tasa.id}
+                tasa={tasa}
+                origen={monedas.find((m) => m.codigo === tasa.moneda_origen)}
+                simboloDestino={monedaDestino?.simbolo ?? destino}
+              />
+            ))}
+
+            <button type="button" className="tarjeta-tasa-nueva" onClick={() => setFormularioAbierto(true)}>
+              <Icono nombre="mas" tamano={22} />
+              {vigentes.length === 0 ? `Registrar la primera tasa hacia ${destino}` : "Registrar otra tasa"}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Ventana "Nueva tasa"; al guardar, el hook recarga la lista */}
+      {/* Ventana "Nueva tasa" con la moneda de destino ya elegida; al guardar, el hook recarga la lista */}
       {formularioAbierto && (
-        <FormularioTasa onRegistrar={registrarTasa} onCerrar={() => setFormularioAbierto(false)} />
+        <FormularioTasa
+          destinoInicial={destino}
+          onRegistrar={registrarTasa}
+          onCerrar={() => setFormularioAbierto(false)}
+        />
       )}
     </>
   );

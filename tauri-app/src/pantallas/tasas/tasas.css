@@ -1,9 +1,123 @@
-/* tasas.css — Estilos de la pantalla "Tasas de cambio". */
+/* tasas.css — Estilos de la pantalla "Tasas de cambio": barra con el selector "Ver tasas hacia" y el botón "Nueva tasa",
+   grilla de tarjetas (una por moneda) y la tarjeta punteada para registrar otra tasa. */
 
-/* Fila superior con el botón "Nueva tasa" alineado a la derecha */
+/* Barra superior: selector a la izquierda y botón a la derecha; en pantallas angostas el botón baja */
 .tasas-barra {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
+}
+
+/* Ancho del selector "Ver tasas hacia" */
+.tasas-hacia {
+  width: 100%;
+  max-width: 260px;
+}
+
+.tasas-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
+}
+
+/* Grilla de tarjetas: tantas columnas como quepan, de al menos 240 px */
+.tasas-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+/* ---------- Tarjeta de una tasa ---------- */
+
+.tarjeta-tasa {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+
+/* Código de la moneda, nombre y par en una fila */
+.tarjeta-tasa-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+/* Cuadro gris con el código de la moneda (USD, USDT…) */
+.tarjeta-tasa-codigo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 4px;
+  border-radius: var(--radio);
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* min-width: 0 permite que el nombre largo se corte con "…" */
+.tarjeta-tasa-titulos {
+  min-width: 0;
+}
+
+.tarjeta-tasa-nombre {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tarjeta-tasa-par {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* Valor grande de la tasa */
+.tarjeta-tasa-valor {
+  font-size: 26px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.tarjeta-tasa-unidad {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* Fuente y fecha, separadas del valor por una línea fina */
+.tarjeta-tasa-pie {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-borde);
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Tarjeta punteada "Registrar otra tasa" ---------- */
+
+.tarjeta-tasa-nueva {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 16px;
+  border: 2px dashed var(--color-borde-fuerte);
+  border-radius: var(--radio-grande);
+  background: transparent;
+  color: var(--color-texto);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tarjeta-tasa-nueva:hover {
+  border-color: var(--color-primario);
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
 }

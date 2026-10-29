@@ -4,14 +4,14 @@ use tauri::{Manager, State};
 
 use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
-    CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
+    CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase, ListarTasasUseCase,
     ObtenerDetalleCuentaUseCase, RegistrarMovimientoUseCase, RegistrarTasaUseCase,
 };
 use aplicacion::dtos::{
     CambiarMonedaBaseDto, CategoriaDto, CorregirMovimientoDto, CrearCategoriaDto, CrearMonedaDto,
     CuentaDto, DetalleCuentaDto, EliminarTasaDto, ErrorValidacionDto, MonedaDto,
     MovimientoDetalleDto, PatrimonioDto, RegistrarMovimientoDto, RegistrarTasaDto,
-    ResumenCuentasDto, TasaDto,
+    ResumenCuentasDto, TasaDto, TasaHistorialDto,
 };
 use aplicacion::puertos::RepositorioLibro;
 use aplicacion::ErrorAplicacion;
@@ -310,42 +310,19 @@ fn eliminar_tasa(
     repo.guardar_evento(&evento).map_err(a_dto)
 }
 
-/// Comando IPC para listar las tasas de cambio activas del libro (RF-CAM-03, RF-CAM-06).
+/// Comando IPC para listar el historial de tasas de cambio (RF-CAM-03, RF-CAM-06).
+/// Delega en ListarTasasUseCase: devuelve todas las tasas (las eliminadas con `eliminada: true`)
+/// ordenadas de la vigente a la más antigua: fecha más reciente primero y, si comparten fecha,
+/// la registrada más recientemente. Con `par` (ej. "USD/VES") filtra ese par en cualquier sentido.
 #[tauri::command]
 fn listar_historial_tasas(
     state: State<'_, AppState>,
     par: Option<String>,
-) -> Result<Vec<TasaDto>, ErrorValidacionDto> {
+) -> Result<Vec<TasaHistorialDto>, ErrorValidacionDto> {
     let repo = state.repo.lock().map_err(error_sistema)?;
 
-    let tasas_activas = repo.listar_tasas_activas().map_err(a_dto)?;
-
-    let mut dtos: Vec<TasaDto> = tasas_activas
-        .into_iter()
-        .map(|t| TasaDto {
-            id: t.id.to_string(),
-            moneda_origen: t.moneda_origen,
-            moneda_destino: t.moneda_destino,
-            valor: t.valor,
-            fecha: t.fecha,
-            fuente: t.fuente,
-            fecha_registro: t.timestamp.to_rfc3339(),
-        })
-        .collect();
-
-    if let Some(filtro_par) = par {
-        let partes: Vec<&str> = filtro_par.split(&['/', '-'][..]).collect();
-        if partes.len() == 2 {
-            let o = partes[0].trim().to_uppercase();
-            let d = partes[1].trim().to_uppercase();
-            dtos.retain(|t| {
-                (t.moneda_origen.to_uppercase() == o && t.moneda_destino.to_uppercase() == d)
-                    || (t.moneda_origen.to_uppercase() == d && t.moneda_destino.to_uppercase() == o)
-            });
-        }
-    }
-
-    Ok(dtos)
+    let use_case = ListarTasasUseCase::nuevo(&*repo);
+    use_case.ejecutar(par.as_deref()).map_err(a_dto)
 }
 
 /// Comando IPC para cambiar la moneda base del libro (RF-CAM-02, INV-13).

@@ -53,9 +53,10 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  // Mientras el usuario no elija, se propone USD → VES (el catálogo viene en orden VES, USD, EUR, USDT)
-  const origenElegido = origen || monedas[1]?.codigo || "";
+  // Mientras el usuario no elija, se propone USD → VES (el catálogo viene en orden VES, USD, EUR, USDT).
+  // El origen por defecto es la primera moneda distinta del destino, para no proponer un par como USD → USD.
   const destinoElegido = destino || monedas[0]?.codigo || "";
+  const origenElegido = origen || monedas.find((m) => m.codigo !== destinoElegido)?.codigo || "";
 
   // Quita el error de un campo cuando el usuario lo modifica
   function limpiarError(campo: Campo) {

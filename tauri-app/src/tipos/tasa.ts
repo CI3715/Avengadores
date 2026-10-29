@@ -13,6 +13,14 @@ export interface TasaDto {
   fecha_registro: string; // momento en que se anotó (formato ISO); desempata tasas del mismo día
 }
 
+// Una tasa del historial (respuesta de invoke('listar_historial_tasas')).
+// El núcleo las entrega ordenadas de la vigente a la más antigua: primero la fecha más reciente y,
+// si comparten fecha, la registrada más recientemente (regla del dominio, RF-CAM-03).
+export interface TasaHistorialDto extends TasaDto {
+  eliminada: boolean; // true si se eliminó; ya no se usa para convertir
+  // Pendiente de backend: valor_formateado (ej. "Bs. 887,00") y la variación respecto a la tasa anterior
+}
+
 // Datos que se envían a invoke('registrar_tasa'). Las validaciones (fecha, fuente, valor, monedas distintas) las hace el núcleo
 export interface RegistrarTasaPayload {
   moneda_origen: string;
