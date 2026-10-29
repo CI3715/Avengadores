@@ -4,8 +4,9 @@ use tauri::{Manager, State};
 
 use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
-    CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase, ListarTasasUseCase,
-    ObtenerDetalleCuentaUseCase, RegistrarMovimientoUseCase, RegistrarTasaUseCase,
+    CrearCuentaUseCase, EliminarTasaUseCase, GestionarMonedaBaseUseCase, GestionarMonedasUseCase,
+    ListarCategoriasUseCase, ListarCuentasUseCase, ListarTasasUseCase, ObtenerDetalleCuentaUseCase,
+    RegistrarMovimientoUseCase, RegistrarTasaUseCase,
 };
 use aplicacion::dtos::{
     CambiarMonedaBaseDto, CategoriaDto, CorregirMovimientoDto, CrearCategoriaDto, CrearMonedaDto,
@@ -67,32 +68,16 @@ fn error_sistema(detalle: impl std::fmt::Display) -> ErrorValidacionDto {
 /// Comando IPC para consultar el catálogo de monedas (base de fábrica + personalizadas) (RF-CAM-01).
 #[tauri::command]
 fn listar_monedas(state: State<'_, AppState>) -> Result<Vec<MonedaDto>, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
 
-    let mut resultado: Vec<MonedaDto> = dominio::catalogo_base()
-        .into_iter()
-        .map(|m| MonedaDto {
-            codigo: m.codigo.as_str().to_string(),
-            nombre: m.nombre,
-            simbolo: m.simbolo,
-            decimales: m.decimales,
-            es_de_fabrica: true,
-        })
-        .collect();
+    let use_case = GestionarMonedasUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
 
-    let personalizadas = repo.listar_monedas_personalizadas().map_err(a_dto)?;
-
-    for p in personalizadas {
-        resultado.push(MonedaDto {
-            codigo: p.codigo,
-            nombre: p.nombre,
-            simbolo: p.simbolo,
-            decimales: p.decimales,
-            es_de_fabrica: false,
-        });
-    }
-
-    Ok(resultado)
+    use_case.listar().map_err(a_dto)
 }
 
 /// Comando IPC para registrar una nueva moneda personalizada en el libro (RF-CAM-01, INV-13).
@@ -101,63 +86,16 @@ fn crear_moneda(
     state: State<'_, AppState>,
     payload: CrearMonedaDto,
 ) -> Result<MonedaDto, ErrorValidacionDto> {
-    let codigo = payload.codigo.trim().to_uppercase();
-    if codigo.is_empty() {
-        return Err(error_campo("codigo", "El código de la moneda no puede estar vacío."));
-    }
-    if codigo.len() > 10 {
-        return Err(error_campo("codigo", "El código de la moneda no puede exceder 10 caracteres."));
-    }
-    let nombre = payload.nombre.trim().to_string();
-    if nombre.is_empty() {
-        return Err(error_campo("nombre", "El nombre de la moneda no puede estar vacío."));
-    }
-    let simbolo = payload.simbolo.trim().to_string();
-    if simbolo.is_empty() {
-        return Err(error_campo("simbolo", "El símbolo de la moneda no puede estar vacío."));
-    }
-
     let mut repo = state.repo.lock().map_err(error_sistema)?;
 
-    let base_coins = ["VES", "USD", "EUR", "USDT"];
-    if base_coins.contains(&codigo.as_str()) {
-        return Err(error_campo(
-            "codigo",
-            format!("La moneda '{}' ya existe en el catálogo base de fábrica.", codigo),
-        ));
-    }
+    let mut use_case = GestionarMonedasUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
 
-    let personalizadas = repo.listar_monedas_personalizadas().map_err(a_dto)?;
-
-    if personalizadas.iter().any(|m| m.codigo.trim().to_uppercase() == codigo) {
-        return Err(error_campo(
-            "codigo",
-            format!("Ya existe una moneda personalizada registrada con el código '{}'.", codigo),
-        ));
-    }
-
-    let moneda_id = uuid::Uuid::new_v4();
-    let timestamp = chrono::Utc::now();
-
-    let evento = dominio::EventoLibro::MonedaCreada(dominio::MonedaCreada {
-        id: moneda_id,
-        codigo: codigo.clone(),
-        nombre: nombre.clone(),
-        simbolo: simbolo.clone(),
-        decimales: payload.decimales,
-        timestamp,
-        dispositivo_origen: state.dispositivo.clone(),
-    });
-
-    repo.guardar_evento(&evento).map_err(a_dto)?;
-
-    Ok(MonedaDto {
-        codigo,
-        nombre,
-        simbolo,
-        decimales: payload.decimales,
-        es_de_fabrica: false,
-    })
+    use_case.crear(payload).map_err(a_dto)
 }
 
 /// Comando IPC para consultar las cuentas existentes y los subtotales por moneda (RF-LIB-01, INV-02).
@@ -297,17 +235,14 @@ fn eliminar_tasa(
 ) -> Result<(), ErrorValidacionDto> {
     let mut repo = state.repo.lock().map_err(error_sistema)?;
 
-    let tasa_id = uuid::Uuid::parse_str(&payload.tasa_id)
-        .map_err(|_| error_campo("tasa_id", "El identificador de la tasa no es válido."))?;
+    let mut use_case = EliminarTasaUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
 
-    let evento = dominio::EventoLibro::TasaEliminada(dominio::TasaEliminada {
-        id: uuid::Uuid::new_v4(),
-        timestamp: chrono::Utc::now(),
-        dispositivo_origen: state.dispositivo.clone(),
-        tasa_id,
-    });
-
-    repo.guardar_evento(&evento).map_err(a_dto)
+    use_case.ejecutar(payload).map_err(a_dto)
 }
 
 /// Comando IPC para listar el historial de tasas de cambio (RF-CAM-03, RF-CAM-06).
@@ -331,47 +266,31 @@ fn cambiar_moneda_base(
     state: State<'_, AppState>,
     payload: CambiarMonedaBaseDto,
 ) -> Result<(), ErrorValidacionDto> {
-    let nueva_base = payload.nueva_moneda_base.trim().to_uppercase();
-    if nueva_base.is_empty() {
-        return Err(error_campo("moneda_base", "La moneda base no puede estar vacía."));
-    }
-
     let mut repo = state.repo.lock().map_err(error_sistema)?;
 
-    // Validar que la moneda exista en el catálogo de fábrica o personalizadas
-    let base_coins = ["VES", "USD", "EUR", "USDT"];
-    let mut valida = base_coins.contains(&nueva_base.as_str());
+    let mut use_case = GestionarMonedaBaseUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
 
-    if !valida {
-        let personalizadas = repo.listar_monedas_personalizadas().map_err(a_dto)?;
-        if personalizadas.iter().any(|m| m.codigo.trim().to_uppercase() == nueva_base) {
-            valida = true;
-        }
-    }
-
-    if !valida {
-        return Err(error_campo(
-            "moneda_base",
-            format!("La moneda '{}' no existe en el catálogo del sistema.", nueva_base),
-        ));
-    }
-
-    let evento = dominio::EventoLibro::MonedaBaseCambiada(dominio::MonedaBaseCambiada {
-        id: uuid::Uuid::new_v4(),
-        nueva_moneda_base: nueva_base,
-        timestamp: chrono::Utc::now(),
-        dispositivo_origen: state.dispositivo.clone(),
-    });
-
-    repo.guardar_evento(&evento).map_err(a_dto)
+    use_case.cambiar(payload).map_err(a_dto)
 }
 
 /// Comando IPC para consultar la moneda base activa del libro (RF-CAM-02).
 #[tauri::command]
 fn obtener_moneda_base(state: State<'_, AppState>) -> Result<String, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
 
-    repo.obtener_moneda_base().map_err(a_dto)
+    let use_case = GestionarMonedaBaseUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+
+    use_case.obtener().map_err(a_dto)
 }
 
 /// Comando IPC para consultar el patrimonio consolidado del usuario (RF-CAM-04, ESC-01).
@@ -382,7 +301,7 @@ fn consultar_patrimonio(
 ) -> Result<PatrimonioDto, ErrorValidacionDto> {
     let repo = state.repo.lock().map_err(error_sistema)?;
 
-    let use_case = ConsultarPatrimonioUseCase::nuevo(&*repo);
+    let use_case = ConsultarPatrimonioUseCase::nuevo(&*repo).con_reloj(&state.reloj);
     use_case.ejecutar(fecha).map_err(a_dto)
 }
 

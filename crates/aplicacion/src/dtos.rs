@@ -36,9 +36,24 @@ pub struct SubtotalMonedaDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParticipacionCuentaDto {
+    pub cuenta_id: String,
+    pub porcentaje: String,
+    pub porcentaje_formateado: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DistribucionMonedaDto {
+    pub moneda: String,
+    pub cuentas: Vec<ParticipacionCuentaDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResumenCuentasDto {
     pub cuentas: Vec<CuentaDto>,
     pub subtotales: Vec<SubtotalMonedaDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distribucion: Option<Vec<DistribucionMonedaDto>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,6 +221,12 @@ pub struct CambiarMonedaBaseDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TasaFaltanteDto {
+    pub moneda_origen: String,
+    pub moneda_destino: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CuentaPatrimonioDto {
     pub cuenta_id: String,
     pub nombre: String,
@@ -214,6 +235,16 @@ pub struct CuentaPatrimonioDto {
     #[serde(with = "rust_decimal::serde::str")]
     pub saldo: Decimal,
     pub saldo_formateado: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saldo_convertido_formateado: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasa_usada_formateada: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasa_usada_detalle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub falta_tasa: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -224,6 +255,10 @@ pub struct TasaUtilizadaDto {
     pub fecha: NaiveDate,
     pub fuente: String,
     pub es_inversa: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasa_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub par_formateado: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -237,10 +272,19 @@ pub struct PatrimonioDto {
     pub total_consolidado: Option<Decimal>,
     pub total_consolidado_formateado: Option<String>,
     pub tasa_faltante_aviso: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasas_faltantes: Option<Vec<TasaFaltanteDto>>,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TasaHistorialDto {
     #[serde(flatten)]
     pub tasa: TasaDto,
     pub eliminada: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valor_formateado: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variacion_formateada: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variacion_sube: Option<bool>,
 }

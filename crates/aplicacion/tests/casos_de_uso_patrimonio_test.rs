@@ -201,7 +201,6 @@ fn eliminar_anula_sin_borrar_y_vuelve_incompleto() {
 }
 
 #[test]
-#[ignore = "Pendiente: Alejandro debe permitir monedas propias en Cuenta/CodigoMoneda"]
 fn moneda_propia_cop_cuenta_y_conversion() {
     let mut repo = RepositorioEnMemoria::nuevo();
     let ids = Ids::default();
@@ -409,7 +408,14 @@ fn consulta_historica_excluye_movimientos_y_cuentas_posteriores() {
     let ids = Ids::default();
     let c = cuenta(&mut repo, &ids, "USD", "100");
 
-    RegistrarMovimientoUseCase::nuevo(&mut repo, &Hora, &ids, "test")
+    struct HoraManana;
+    impl Reloj for HoraManana {
+        fn ahora(&self) -> DateTime<Utc> {
+            "2026-10-27T12:00:00Z".parse().unwrap()
+        }
+    }
+
+    RegistrarMovimientoUseCase::nuevo(&mut repo, &HoraManana, &ids, "test")
         .ejecutar(RegistrarMovimientoCmd {
             cuenta_id: c.id,
             tipo_movimiento: "Ingreso".into(),

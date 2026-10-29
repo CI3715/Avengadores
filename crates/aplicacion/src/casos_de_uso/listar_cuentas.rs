@@ -1,8 +1,11 @@
-use crate::dtos::ResumenCuentasDto;
-use crate::dtos::{cuenta_a_dto, formatear_monto, SubtotalMonedaDto};
+use crate::dtos::{
+    cuenta_a_dto, formatear_monto, DistribucionMonedaDto, ParticipacionCuentaDto,
+    ResumenCuentasDto, SubtotalMonedaDto,
+};
 use crate::errores::ErrorAplicacion;
 use crate::puertos::RepositorioLibro;
 use dominio::{calcular_saldo_cuenta, Cuenta, EventoLibro, Monto};
+use rust_decimal::Decimal;
 use std::collections::{BTreeMap, HashSet};
 
 /// Caso de uso ListarCuentas (RF-LIB-01, INV-02, INV-05)
@@ -77,6 +80,54 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                 totales.insert(codigo, monto);
             }
         }
+        let mut distribucion = Vec::new();
+        for (codigo, _total_monto) in &totales {
+            let cuentas_positivas: Vec<(&Cuenta, Decimal)> = cuentas
+                .iter()
+                .filter(|c| c.moneda.as_str() == codigo && c.saldo_actual > Decimal::ZERO)
+                .map(|c| (c, c.saldo_actual))
+                .collect();
+
+            let suma_positiva: Decimal = cuentas_positivas.iter().map(|(_, s)| *s).sum();
+            if suma_positiva > Decimal::ZERO && !cuentas_positivas.is_empty() {
+                let mut participaciones = Vec::new();
+                let mut suma_porcentajes = Decimal::ZERO;
+                let mut max_idx = 0;
+                let mut max_saldo = Decimal::ZERO;
+
+                for (idx, (c, saldo)) in cuentas_positivas.iter().enumerate() {
+                    if *saldo > max_saldo {
+                        max_saldo = *saldo;
+                        max_idx = idx;
+                    }
+                    let pct = (*saldo / suma_positiva * Decimal::from(100)).round_dp(1);
+                    suma_porcentajes += pct;
+                    participaciones.push((c.id.to_string(), pct));
+                }
+
+                let residuo = Decimal::from(100) - suma_porcentajes;
+                if !residuo.is_zero() && !participaciones.is_empty() {
+                    participaciones[max_idx].1 += residuo;
+                }
+
+                let mut cuentas_dto = Vec::new();
+                for (id, pct) in participaciones {
+                    let pct_str = format!("{:.1}", pct);
+                    let pct_formateado = format!("{},{} %", pct.trunc(), (pct.fract().abs() * Decimal::from(10)).trunc());
+                    cuentas_dto.push(ParticipacionCuentaDto {
+                        cuenta_id: id,
+                        porcentaje: pct_str,
+                        porcentaje_formateado: pct_formateado,
+                    });
+                }
+
+                distribucion.push(DistribucionMonedaDto {
+                    moneda: codigo.clone(),
+                    cuentas: cuentas_dto,
+                });
+            }
+        }
+
         Ok(ResumenCuentasDto {
             cuentas: cuentas.iter().map(cuenta_a_dto).collect(),
             subtotales: totales
@@ -88,6 +139,7 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                     total_formateado: formatear_monto(monto.cantidad, monto.moneda),
                 })
                 .collect(),
+            distribucion: if distribucion.is_empty() { None } else { Some(distribucion) },
         })
     }
 }

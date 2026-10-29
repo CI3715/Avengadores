@@ -4,10 +4,10 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::{
-    dtos::{CuentaPatrimonioDto, PatrimonioDto, SubtotalMonedaDto, TasaUtilizadaDto},
+    dtos::{CuentaPatrimonioDto, PatrimonioDto, SubtotalMonedaDto, TasaFaltanteDto, TasaUtilizadaDto},
     errores::validacion,
     puertos::{Reloj, RepositorioLibro},
-    soporte_entrega4::{catalogo, formatear, tasa_vigente},
+    soporte_entrega4::{catalogo, formatear, formatear_decimal, tasa_vigente},
     ErrorAplicacion,
 };
 
@@ -49,6 +49,7 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
             .find(|moneda| moneda.codigo == base)
             .ok_or_else(|| validacion("moneda_base", "La moneda base no pertenece al catálogo"))?;
 
+        let tasas = self.repo.listar_tasas_activas()?;
         let mut cuentas = Vec::new();
         let mut totales = BTreeMap::new();
 
@@ -68,6 +69,33 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                 .checked_add(saldo)
                 .ok_or_else(|| validacion("saldo", "Subtotal fuera de rango"))?;
 
+            let tipo_str = Some(cuenta.tipo.as_str().to_string());
+
+            let (saldo_convertido_formateado, tasa_usada_formateada, tasa_usada_detalle, falta_tasa) =
+                if codigo == base {
+                    (
+                        Some(formatear(saldo, &moneda_base.simbolo, moneda_base.decimales)),
+                        Some("Sin conversión".to_string()),
+                        Some(format!("Ya está en {}", base)),
+                        Some(false),
+                    )
+                } else if let Some((t, inv)) = tasa_vigente(tasas.clone(), &codigo, &base, fecha) {
+                    let conv = if inv {
+                        saldo.checked_div(t.valor)
+                    } else {
+                        saldo.checked_mul(t.valor)
+                    };
+                    let conv_formateado = conv.map(|c| {
+                        let c_red = c.round_dp(u32::from(moneda_base.decimales));
+                        formatear(c_red, &moneda_base.simbolo, moneda_base.decimales)
+                    });
+                    let par_fmt = format!("1 {} = {} {}", t.moneda_origen, formatear_decimal(t.valor), t.moneda_destino);
+                    let detalle_fmt = format!("{} · {}", t.fecha, t.fuente);
+                    (conv_formateado, Some(par_fmt), Some(detalle_fmt), Some(false))
+                } else {
+                    (None, None, None, Some(true))
+                };
+
             cuentas.push(CuentaPatrimonioDto {
                 cuenta_id: cuenta.id.to_string(),
                 nombre: cuenta.nombre,
@@ -75,6 +103,11 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                 simbolo_moneda: moneda.simbolo.clone(),
                 saldo,
                 saldo_formateado: formatear(saldo, &moneda.simbolo, moneda.decimales),
+                tipo: tipo_str,
+                saldo_convertido_formateado,
+                tasa_usada_formateada,
+                tasa_usada_detalle,
+                falta_tasa,
             });
         }
 
@@ -104,10 +137,10 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
             )
             .collect::<Result<Vec<_>, _>>()?;
 
-        let tasas = self.repo.listar_tasas_activas()?;
         let mut acumulado = Decimal::ZERO;
         let mut utilizadas = Vec::new();
         let mut faltantes = Vec::new();
+        let mut tasas_faltantes = Vec::new();
 
         for subtotal in &subtotales {
             let convertido = if subtotal.moneda == base {
@@ -129,20 +162,30 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                 }
                 .ok_or_else(|| validacion("valor", "Factor fuera del rango decimal"))?;
 
+                let par_fmt = format!("1 {} = {} {}", tasa.moneda_origen, formatear_decimal(tasa.valor), tasa.moneda_destino);
+
                 utilizadas.push(TasaUtilizadaDto {
                     par: format!("1 {} = {} {}", subtotal.moneda, factor, base),
                     valor: factor,
                     fecha: tasa.fecha,
                     fuente: tasa.fuente,
                     es_inversa: inversa,
+                    tasa_id: Some(tasa.id.to_string()),
+                    par_formateado: Some(par_fmt),
                 });
 
                 convertido
             } else {
                 faltantes.push(format!(
                     "Falta una tasa de {} a {} con fecha igual o anterior al {}",
-                    subtotal.moneda, base, fecha
+                    subtotal.moneda,
+                    base,
+                    fecha
                 ));
+                tasas_faltantes.push(TasaFaltanteDto {
+                    moneda_origen: subtotal.moneda.clone(),
+                    moneda_destino: base.clone(),
+                });
 
                 continue;
             };
@@ -177,6 +220,7 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
             total_consolidado: total,
             total_consolidado_formateado: formateado,
             tasa_faltante_aviso: aviso,
+            tasas_faltantes: if tasas_faltantes.is_empty() { None } else { Some(tasas_faltantes) },
         })
     }
 }

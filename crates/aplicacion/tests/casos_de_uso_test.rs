@@ -71,7 +71,7 @@ impl GeneradorId for GeneradorIdSecuencial {
 
 fn crear_entorno_prueba() -> (RepositorioEnMemoriaFake, RelojFijo, GeneradorIdSecuencial) {
     let repo = RepositorioEnMemoriaFake::default();
-    let reloj = RelojFijo(Utc.with_ymd_and_hms(2026, 10, 15, 12, 0, 0).unwrap());
+    let reloj = RelojFijo(Utc.with_ymd_and_hms(2026, 10, 20, 12, 0, 0).unwrap());
     let generador = GeneradorIdSecuencial::nuevo();
     (repo, reloj, generador)
 }
@@ -955,4 +955,43 @@ fn test_corregir_movimiento_a_cero_para_anular_compensando_totalmente() {
         .find(|m| m.tipo == "Ajuste")
         .unwrap();
     assert_eq!(ajuste.monto_vigente, Decimal::new(20000, 2)); // Delta diferencial +$200.00 que compensa el gasto
+}
+
+#[test]
+fn test_rechazo_movimiento_fecha_futura() {
+    let mut repo = RepositorioEnMemoriaFake::default();
+    let reloj = RelojFijo(Utc::now());
+    let gen_id = GeneradorIdSecuencial::nuevo();
+
+    let mut crear_cuenta_uc = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &gen_id, "test_disp");
+    let cuenta = crear_cuenta_uc
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Efectivo".into(),
+            tipo: "efectivo".into(),
+            moneda: "USD".into(),
+            saldo_inicial: Decimal::new(10000, 2),
+        })
+        .unwrap();
+
+    let mut registrar_mov_uc =
+        RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &gen_id, "test_disp");
+
+    let fecha_futura = reloj.ahora().date_naive().succ_opt().unwrap();
+    let res = registrar_mov_uc.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id,
+        tipo_movimiento: "Gasto".into(),
+        monto: Decimal::new(5000, 2),
+        moneda: "USD".into(),
+        categoria_id: "alimentacion".into(),
+        descripcion: "Almuerzo futuro".into(),
+        fecha: fecha_futura,
+    });
+
+    match res {
+        Err(ErrorAplicacion::Validacion { campo, mensaje }) => {
+            assert_eq!(campo, "fecha");
+            assert!(mensaje.contains("futura"));
+        }
+        _ => panic!("Debe rechazar movimiento con fecha futura"),
+    }
 }

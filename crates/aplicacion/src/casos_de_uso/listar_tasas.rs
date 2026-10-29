@@ -1,5 +1,9 @@
 use crate::{
-    dtos::TasaHistorialDto, errores::validacion, puertos::RepositorioLibro, ErrorAplicacion,
+    dtos::TasaHistorialDto,
+    errores::validacion,
+    puertos::RepositorioLibro,
+    soporte_entrega4::{catalogo, formatear_decimal},
+    ErrorAplicacion,
 };
 
 use super::registrar_tasa::tasa_dto;
@@ -31,6 +35,9 @@ impl<'a, R: RepositorioLibro> ListarTasasUseCase<'a, R> {
                 TasaHistorialDto {
                     tasa: tasa_dto(tasa),
                     eliminada,
+                    valor_formateado: None,
+                    variacion_formateada: None,
+                    variacion_sube: None,
                 }
             })
             .collect();
@@ -61,6 +68,43 @@ impl<'a, R: RepositorioLibro> ListarTasasUseCase<'a, R> {
                 .then(b.tasa.fecha_registro.cmp(&a.tasa.fecha_registro))
                 .then(b.tasa.id.cmp(&a.tasa.id))
         });
+
+        let monedas = catalogo(self.repo).unwrap_or_default();
+
+        for i in 0..tasas.len() {
+            let (origen, destino, valor) = {
+                let t = &tasas[i].tasa;
+                (t.moneda_origen.clone(), t.moneda_destino.clone(), t.valor)
+            };
+
+            let simbolo = monedas
+                .iter()
+                .find(|m| m.codigo == destino)
+                .map(|m| m.simbolo.as_str())
+                .unwrap_or(&destino);
+
+            tasas[i].valor_formateado = Some(format!("{} {}", simbolo, formatear_decimal(valor)));
+
+            let anterior = tasas[i + 1..].iter().find(|t| {
+                !t.eliminada
+                    && t.tasa.moneda_origen == origen
+                    && t.tasa.moneda_destino == destino
+            });
+
+            if let Some(ant) = anterior {
+                let valor_ant = ant.tasa.valor;
+                if valor_ant > rust_decimal::Decimal::ZERO {
+                    let diff = valor - valor_ant;
+                    let pct = (diff / valor_ant * rust_decimal::Decimal::from(100)).round_dp(2);
+                    let sube = diff >= rust_decimal::Decimal::ZERO;
+                    let signo = if sube { "+" } else { "-" };
+                    let diff_fmt = formatear_decimal(diff.abs());
+                    let pct_fmt = format!("{:.2}", pct.abs()).replace('.', ",");
+                    tasas[i].variacion_formateada = Some(format!("{}{} ({} %)", signo, diff_fmt, pct_fmt));
+                    tasas[i].variacion_sube = Some(sube);
+                }
+            }
+        }
 
         Ok(tasas)
     }

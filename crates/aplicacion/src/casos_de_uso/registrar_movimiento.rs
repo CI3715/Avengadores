@@ -68,6 +68,15 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
                 mensaje: "El identificador de la cuenta es inválido".into(),
             })?;
 
+        // Validar que la fecha no sea futura (RF-LIB-03, Entrega 3)
+        let hoy = self.reloj.ahora().date_naive();
+        if cmd.fecha > hoy {
+            return Err(ErrorAplicacion::Validacion {
+                campo: "fecha",
+                mensaje: "La fecha del movimiento no puede ser futura".into(),
+            });
+        }
+
         // 1. Validar tipo de movimiento
         let tipo = match cmd.tipo_movimiento.trim().to_lowercase().as_str() {
             "ingreso" => TipoMovimiento::Ingreso,

@@ -1,6 +1,6 @@
 use aplicacion::casos_de_uso::ConsultarPatrimonioUseCase;
 use aplicacion::puertos::RepositorioLibro;
-use chrono::{NaiveDate, Utc};
+use chrono::NaiveDate;
 use dominio::{CodigoMoneda, CuentaCreada, EventoLibro, TipoCuenta};
 use infraestructura::RepositorioSqlite;
 use rust_decimal::Decimal;
@@ -10,6 +10,7 @@ use uuid::Uuid;
 fn test_the_exchange_flow_seccion_2_3() {
     let mut repo = RepositorioSqlite::abrir_en_memoria().expect("SQLite en memoria");
     let fecha = NaiveDate::from_ymd_opt(2026, 10, 26).unwrap();
+    let timestamp = fecha.and_hms_opt(12, 0, 0).unwrap().and_utc();
 
     // 1. Cuentas: 88.700 VES, 200 USD, 50 USDT
     repo.guardar_evento(&EventoLibro::CuentaCreada(CuentaCreada {
@@ -19,7 +20,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::VES,
         saldo_inicial: Decimal::new(8870000, 2),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -30,7 +31,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: Decimal::new(20000, 2),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -41,7 +42,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::BilleteraDigital,
         moneda: CodigoMoneda::USDT,
         saldo_inicial: Decimal::new(5000, 2),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -49,7 +50,7 @@ fn test_the_exchange_flow_seccion_2_3() {
     repo.guardar_evento(&EventoLibro::MonedaBaseCambiada(dominio::MonedaBaseCambiada {
         id: Uuid::new_v4(),
         nueva_moneda_base: "VES".into(),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -60,7 +61,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         valor: Decimal::new(88700, 2),
         fecha,
         fuente: "BCV".into(),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -71,7 +72,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         valor: Decimal::new(100000, 2),
         fecha,
         fuente: "Binance".into(),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -84,7 +85,7 @@ fn test_the_exchange_flow_seccion_2_3() {
     repo.guardar_evento(&EventoLibro::MonedaBaseCambiada(dominio::MonedaBaseCambiada {
         id: Uuid::new_v4(),
         nueva_moneda_base: "USD".into(),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -102,7 +103,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         valor: Decimal::new(100, 2), // 1.00
         fecha,
         fuente: "Paridad".into(),
-        timestamp: Utc::now(),
+        timestamp,
         dispositivo_origen: "test".into(),
     })).unwrap();
 

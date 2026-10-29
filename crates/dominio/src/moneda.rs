@@ -3,47 +3,91 @@ use serde::{Deserialize, Serialize};
 use crate::errores::ErrorDominio;
 
 /// Alejandro: Catálogo de monedas de fábrica inmutables (RF-CAM-01, INV-01, INV-02)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CodigoMoneda {
     VES,
     USD,
     EUR,
     USDT,
+    Personalizada([u8; 5], u8),
 }
 
 impl CodigoMoneda {
     pub const CODIGOS_BASE: [&'static str; 4] = ["VES", "USD", "EUR", "USDT"];
 
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             CodigoMoneda::VES => "VES",
             CodigoMoneda::USD => "USD",
             CodigoMoneda::EUR => "EUR",
             CodigoMoneda::USDT => "USDT",
+            CodigoMoneda::Personalizada(buf, len) => {
+                std::str::from_utf8(&buf[..*len as usize]).unwrap_or("")
+            }
         }
     }
 
     pub fn decimales(&self) -> u8 {
-        2
+        match self {
+            CodigoMoneda::VES | CodigoMoneda::USD | CodigoMoneda::EUR | CodigoMoneda::USDT => 2,
+            CodigoMoneda::Personalizada(_, _) => 8,
+        }
     }
 
-    pub fn simbolo(&self) -> &'static str {
+    pub fn simbolo(&self) -> &str {
         match self {
             CodigoMoneda::VES => "Bs.",
             CodigoMoneda::USD => "$",
             CodigoMoneda::EUR => "€",
             CodigoMoneda::USDT => "USDT",
+            CodigoMoneda::Personalizada(_, _) => self.as_str(),
         }
     }
 
     pub fn de_str(codigo: &str) -> Option<Self> {
-        match codigo.trim() {
+        let cod = codigo.trim();
+        match cod {
             "VES" => Some(CodigoMoneda::VES),
             "USD" => Some(CodigoMoneda::USD),
             "EUR" => Some(CodigoMoneda::EUR),
             "USDT" => Some(CodigoMoneda::USDT),
-            _ => None,
+            other => {
+                if (3..=5).contains(&other.len()) && other.chars().all(|c| c.is_ascii_uppercase()) {
+                    let mut buf = [0u8; 5];
+                    let bytes = other.as_bytes();
+                    buf[..bytes.len()].copy_from_slice(bytes);
+                    Some(CodigoMoneda::Personalizada(buf, bytes.len() as u8))
+                } else {
+                    None
+                }
+            }
         }
+    }
+}
+
+impl std::fmt::Display for CodigoMoneda {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
+impl Serialize for CodigoMoneda {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for CodigoMoneda {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        CodigoMoneda::de_str(&s)
+            .ok_or_else(|| serde::de::Error::custom(format!("Código de moneda inválido: {}", s)))
     }
 }
 

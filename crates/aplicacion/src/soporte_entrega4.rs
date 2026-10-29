@@ -229,3 +229,33 @@ pub(crate) fn tasa_vigente(
 
     None
 }
+
+pub(crate) fn formatear_decimal(cantidad: Decimal) -> String {
+    let texto = cantidad.to_string();
+    let (entero, fraccion) = texto.split_once('.').unwrap_or((&texto, ""));
+
+    let negativo = entero.starts_with('-');
+    let entero = entero.trim_start_matches('-');
+    let mut agrupado = String::new();
+
+    for (indice, caracter) in entero.chars().enumerate() {
+        if indice > 0 && (entero.len() - indice) % 3 == 0 {
+            agrupado.push('.');
+        }
+
+        agrupado.push(caracter);
+    }
+
+    let parte_decimal = if fraccion.is_empty() {
+        String::new()
+    } else {
+        format!(",{}", fraccion)
+    };
+
+    format!(
+        "{}{}{}",
+        if negativo { "-" } else { "" },
+        agrupado,
+        parte_decimal
+    )
+}

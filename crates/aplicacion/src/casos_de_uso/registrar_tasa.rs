@@ -81,6 +81,13 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarTasaUseCase<'a,
             return Err(validacion("valor", "La tasa debe ser mayor que cero"));
         }
 
+        if tasa.valor.scale() > 8 {
+            return Err(validacion(
+                "valor",
+                "El valor de la tasa no puede tener más de 8 decimales",
+            ));
+        }
+
         if tasa.fecha > ahora.date_naive() {
             return Err(validacion(
                 "fecha",

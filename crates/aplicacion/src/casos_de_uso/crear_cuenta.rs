@@ -50,16 +50,42 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
             }
             .into());
         }
-        let moneda = catalogo_base()
+        let moneda_codigo = cmd.moneda.trim().to_uppercase();
+        let moneda_opt = catalogo_base()
             .into_iter()
-            .find(|m| m.codigo.as_str() == cmd.moneda)
-            .ok_or_else(|| ErrorDominio::MonedaDesconocida {
-                campo: "moneda",
-                moneda: cmd.moneda.clone(),
-            })?;
-        // Monto valida la escala; Cuenta valida el nombre y el saldo no negativo.
-        // Ambas reglas permanecen en el dominio.
-        Monto::nuevo(cmd.saldo_inicial, moneda.codigo)?;
+            .find(|m| m.codigo.as_str() == moneda_codigo);
+
+        let (moneda, max_decimales) = if let Some(m) = moneda_opt {
+            (m.codigo, m.decimales)
+        } else {
+            let personalizadas = self.repo.listar_monedas_personalizadas()?;
+            let encontrada = personalizadas
+                .into_iter()
+                .find(|p| p.codigo.trim().to_uppercase() == moneda_codigo)
+                .ok_or_else(|| ErrorDominio::MonedaDesconocida {
+                    campo: "moneda",
+                    moneda: cmd.moneda.clone(),
+                })?;
+            let cod = dominio::CodigoMoneda::de_str(&encontrada.codigo)
+                .ok_or_else(|| ErrorDominio::MonedaDesconocida {
+                    campo: "moneda",
+                    moneda: cmd.moneda.clone(),
+                })?;
+            (cod, encontrada.decimales)
+        };
+
+        // Validar la escala permitida para la moneda del saldo inicial
+        if cmd.saldo_inicial.scale() > u32::from(max_decimales) {
+            return Err(ErrorDominio::SaldoInvalido {
+                campo: "saldo_inicial",
+                mensaje: format!(
+                    "El saldo inicial no puede tener más de {} decimales para {}.",
+                    max_decimales,
+                    moneda.as_str()
+                ),
+            }.into());
+        }
+        Monto::nuevo(cmd.saldo_inicial, moneda)?;
         let tipo = match cmd.tipo.as_str() {
             "efectivo" => TipoCuenta::Efectivo,
             "banco" => TipoCuenta::Banco,
@@ -75,7 +101,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
             self.generador_id.nuevo_id(),
             nombre,
             tipo,
-            moneda.codigo,
+            moneda,
             cmd.saldo_inicial,
         )?;
         let evento = EventoLibro::CuentaCreada(CuentaCreada {

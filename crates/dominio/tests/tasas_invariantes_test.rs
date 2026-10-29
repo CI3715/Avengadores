@@ -223,7 +223,7 @@ fn test_seleccion_tasa_vigente_por_fecha_y_desempate_timestamp() {
 
 #[test]
 fn test_calculo_de_inversa_exacta_88700_ves_a_usd() {
-    let fecha_tasa = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
+    let _fecha_tasa = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
     let timestamp = Utc::now();
 
     // Registrada: 1 USD = 887.00 VES
@@ -269,7 +269,7 @@ fn test_inv_02_error_tasa_faltante_sin_triangulacion() {
         .obtener_tasa_vigente("USDT", "USD", fecha)
         .unwrap_err();
 
-    match err {
+    match &err {
         ErrorDominio::TasaFaltante {
             origen,
             destino,
@@ -277,7 +277,7 @@ fn test_inv_02_error_tasa_faltante_sin_triangulacion() {
         } => {
             assert_eq!(origen, "USDT");
             assert_eq!(destino, "USD");
-            assert_eq!(f, fecha);
+            assert_eq!(*f, fecha);
             assert!(
                 err.to_string().contains("Falta una tasa de USDT a USD"),
                 "El mensaje de error debe nombrar con precisión el par faltante"
