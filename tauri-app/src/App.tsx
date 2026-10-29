@@ -6,9 +6,10 @@ import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
 import DetalleCuentaPantalla from "./pantallas/detalle-cuenta/DetalleCuentaPantalla";
 import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPantalla";
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
+import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
 
 // Pantallas que puede mostrar la app
-export type Pantalla = "mis-cuentas" | "detalle-cuenta" | "estado-servidor" | "tasas";
+export type Pantalla = "mis-cuentas" | "detalle-cuenta" | "estado-servidor" | "tasas" | "patrimonio";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
@@ -42,6 +43,7 @@ function App() {
         )}
         {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
         {pantalla === "tasas" && <TasasPantalla />}
+        {pantalla === "patrimonio" && <PatrimonioPantalla />}
       </MainPage>
     </div>
   );

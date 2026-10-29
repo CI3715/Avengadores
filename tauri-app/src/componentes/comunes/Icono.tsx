@@ -17,7 +17,8 @@ export type NombreIcono =
   | "volver"
   | "siguiente"
   | "gasto"
-  | "ingreso";
+  | "ingreso"
+  | "patrimonio";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -91,6 +92,13 @@ const trazos: Record<NombreIcono, ReactNode> = {
   // Tipos de movimiento: el dinero sale (gasto) o entra (ingreso)
   gasto: <path d="M12 19V5M6 11l6-6 6 6" />,
   ingreso: <path d="M12 5v14M6 13l6 6 6-6" />,
+  // Gráfico circular con una porción separada: pantalla "Patrimonio"
+  patrimonio: (
+    <>
+      <path d="M12 3a9 9 0 1 0 9 9h-9z" />
+      <path d="M15 3.5A9 9 0 0 1 20.5 9H15z" />
+    </>
+  ),
 };
 
 interface IconoProps {
