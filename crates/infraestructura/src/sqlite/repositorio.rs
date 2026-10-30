@@ -82,13 +82,15 @@ impl RepositorioSqlite {
         let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
         let mut eliminadas = std::collections::HashSet::new();
 
+        // Identifica las tasas eliminadas para filtrarlas posteriormente
         for evento in &eventos {
             if let EventoLibro::TasaEliminada(e) = evento {
                 eliminadas.insert(e.tasa_id);
             }
         }
-
+        
         let mut tasas = Vec::new();
+        // Agrega solo las tasas que no han sido eliminadas
         for evento in eventos {
             if let EventoLibro::TasaRegistrada(e) = evento {
                 if !eliminadas.contains(&e.id) {
@@ -107,6 +109,7 @@ impl RepositorioSqlite {
         let mut monedas = Vec::new();
         let mut codigos = std::collections::HashSet::new();
 
+        // Filtra eventos de creación de moneda y asegura unicidad por código
         for evento in eventos {
             if let EventoLibro::MonedaCreada(e) = evento {
                 let code_upper = e.codigo.trim().to_uppercase();
