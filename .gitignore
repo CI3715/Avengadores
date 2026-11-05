@@ -1,3 +1,13 @@
 /target/
 .DS_Store
 Thumbs.db
+
+# Entorno y Secretos (Seguridad Entrega 5)
+.env
+*.env
+!*.env.example
+
+# Bases de datos locales
+*.db
+*.db-wal
+*.db-shm
