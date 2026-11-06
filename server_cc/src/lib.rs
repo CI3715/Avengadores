@@ -1,8 +1,12 @@
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod dtos;
+pub mod errores;
+pub mod handlers;
+pub mod validaciones;
 
-use axum::{routing::get, Json, Router};
+use axum::{Json, Router, routing::get};
 use chrono::Utc;
 use config::Config;
 use db::DbPool;
@@ -24,6 +28,15 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // Ruta de salud de la Entrega 1 (preservada intacta)
         .route("/ping", get(ping))
+        .route(
+            "/sesiones",
+            axum::routing::post(handlers::sesiones::iniciar_sesion),
+        )
+        .route(
+            "/usuarios",
+            axum::routing::post(handlers::usuarios::registrar_usuario),
+        )
+        .route("/usuarios/yo", get(handlers::usuarios::obtener_perfil))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }

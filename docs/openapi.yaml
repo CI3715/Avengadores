@@ -1,0 +1,230 @@
+openapi: 3.0.3
+info:
+  title: Cuentas Claras - Servidor
+  version: 0.2.0
+  description: Registro, sesiones y consulta del perfil propio.
+servers:
+  - url: http://127.0.0.1:3000
+
+paths:
+  /ping:
+    get:
+      summary: Consultar estado del servidor
+      responses:
+        '200':
+          description: Servidor activo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estado, mensaje, version, timestamp]
+                properties:
+                  estado:
+                    type: string
+                  mensaje:
+                    type: string
+                  version:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /usuarios:
+    post:
+      summary: Registrar un usuario
+      operationId: registrarUsuario
+      description: >
+        El correo se compara sin distinguir mayúsculas y se recortan sus
+        espacios exteriores. El nombre de usuario distingue mayúsculas,
+        pero solo admite letras minúsculas, dígitos, punto y guion bajo.
+        La contraseña se almacena como hash Argon2id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistroRequest'
+      responses:
+        '201':
+          description: Usuario registrado sin exponer contraseña ni hash
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '400':
+          $ref: '#/components/responses/EntradaInvalida'
+        '409':
+          description: Correo o nombre de usuario duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                codigo: DUPLICADO
+                mensaje: Ya existe un usuario con ese valor.
+                campo: correo
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /sesiones:
+    post:
+      summary: Iniciar sesión
+      operationId: iniciarSesion
+      description: >
+        Normaliza el correo. Devuelve el mismo error para un correo inexistente
+        y una contraseña incorrecta. El token dura 60 minutos por defecto,
+        configurable mediante JWT_EXPIRACION_MINUTOS.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sesion'
+        '400':
+          $ref: '#/components/responses/EntradaInvalida'
+        '401':
+          description: Credenciales incorrectas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                codigo: CREDENCIALES_INVALIDAS
+                mensaje: Correo o contraseña incorrectos.
+                campo: null
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /usuarios/yo:
+    get:
+      summary: Consultar el perfil propio
+      operationId: obtenerPerfil
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Perfil del usuario autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          description: Token ausente, inválido, vencido o usuario inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                codigo: NO_AUTORIZADO
+                mensaje: Se requiere un token válido y vigente.
+                campo: null
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    EntradaInvalida:
+      description: JSON inválido, campos ausentes o validación fallida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ErrorInterno:
+      description: Error interno sin detalles sensibles
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    RegistroRequest:
+      type: object
+      required: [nombre_de_usuario, nombre_visible, correo, contrasena]
+      properties:
+        nombre_de_usuario:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: '^[a-z0-9._]{3,30}$'
+        nombre_visible:
+          type: string
+          description: Debe contener algún carácter distinto de espacios.
+        correo:
+          type: string
+          description: Correo ASCII válido; se recortan espacios exteriores.
+        contrasena:
+          type: string
+          minLength: 10
+          writeOnly: true
+
+    LoginRequest:
+      type: object
+      required: [correo, contrasena]
+      properties:
+        correo:
+          type: string
+        contrasena:
+          type: string
+          writeOnly: true
+
+    Usuario:
+      type: object
+      additionalProperties: false
+      required: [id, nombre_de_usuario, nombre_visible, correo, creado_en]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre_de_usuario:
+          type: string
+        nombre_visible:
+          type: string
+        correo:
+          type: string
+        creado_en:
+          type: string
+          format: date-time
+
+    Sesion:
+      type: object
+      required: [token, expira_en, usuario]
+      properties:
+        token:
+          type: string
+        expira_en:
+          type: string
+          format: date-time
+        usuario:
+          $ref: '#/components/schemas/Usuario'
+
+    Error:
+      type: object
+      required: [codigo, mensaje, campo]
+      properties:
+        codigo:
+          type: string
+          enum:
+            - VALIDACION
+            - DUPLICADO
+            - JSON_INVALIDO
+            - CREDENCIALES_INVALIDAS
+            - NO_AUTORIZADO
+            - ERROR_INTERNO
+        mensaje:
+          type: string
+        campo:
+          type: string
+          nullable: true
