@@ -349,7 +349,7 @@ fn consultar_patrimonio(
 
 /// Comando IPC para registrar un nuevo usuario en el servidor central (RF-SOC-01).
 #[tauri::command]
-pub async fn registrar_usuario(
+async fn registrar_usuario(
     state: State<'_, AppState>,
     payload: RegistroPayload,
 ) -> Result<UsuarioDto, ErrorValidacionDto> {
@@ -360,7 +360,7 @@ pub async fn registrar_usuario(
 /// Comando IPC para iniciar sesión con credenciales en el servidor central (RF-SOC-02, RES-07).
 /// Al ser exitoso, almacena de forma segura el token JWT en el llavero del SO y retorna la sesión activa.
 #[tauri::command]
-pub async fn iniciar_sesion(
+async fn iniciar_sesion(
     state: State<'_, AppState>,
     payload: LoginPayload,
 ) -> Result<SesionActivaDto, ErrorValidacionDto> {
@@ -382,7 +382,7 @@ pub async fn iniciar_sesion(
 /// Busca el token en el llavero del SO y consulta GET /usuarios/yo (RF-SOC-02, RNF-17).
 /// Si el token expiró (401), lo purga del llavero y notifica al usuario sin afectar la operativa local.
 #[tauri::command]
-pub async fn obtener_sesion_activa(
+async fn obtener_sesion_activa(
     state: State<'_, AppState>,
 ) -> Result<Option<SesionActivaDto>, ErrorValidacionDto> {
     let token = match recuperar_token_seguro() {
@@ -411,7 +411,7 @@ pub async fn obtener_sesion_activa(
 /// Comando IPC para cerrar la sesión activa (RF-SOC-02).
 /// Elimina el token de acceso del almacén de secretos del sistema operativo.
 #[tauri::command]
-pub async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
+async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
     borrar_token_seguro().map_err(|e| error_sistema(e))?;
     Ok(())
 }
