@@ -1,0 +1,196 @@
+use rust_decimal_macros::dec;
+use server_cc::{
+    db::{self, GuardarGastoParams, RolMiembro, UsuarioDb},
+    division::{CuotaParticipante, ReglaDivision},
+};
+
+fn crear_usuario(id: &str, username: &str, correo: &str) -> UsuarioDb {
+    UsuarioDb {
+        id: id.to_string(),
+        username: username.to_string(),
+        nombre_visible: format!("Nombre {}", username),
+        correo_normalizado: correo.to_lowercase(),
+        correo_original: correo.to_string(),
+        password_hash: "hash_demo".to_string(),
+        creado_en: "2026-11-09T00:00:00Z".to_string(),
+    }
+}
+
+#[test]
+fn test_ofuscacion_404_verificar_miembro_activo() {
+    let pool = db::inicializar_db(":memory:").expect("DB inicializada");
+
+    // Creamos 3 usuarios: ana (creadora/admin), beto (invitado pendiente), carla (ajena)
+    let ana = crear_usuario("u_ana", "ana", "ana@usb.ve");
+    let beto = crear_usuario("u_beto", "beto", "beto@usb.ve");
+    let carla = crear_usuario("u_carla", "carla", "carla@usb.ve");
+
+    db::insertar_usuario(&pool, &ana).unwrap();
+    db::insertar_usuario(&pool, &beto).unwrap();
+    db::insertar_usuario(&pool, &carla).unwrap();
+
+    // 1. Grupo inexistente -> debe responder 404 Not Found (ESC-08)
+    let err_inexistente = db::verificar_miembro_activo(&pool, "grupo_fantasma", &ana.id).unwrap_err();
+    assert_eq!(err_inexistente.estado, axum::http::StatusCode::NOT_FOUND);
+    assert_eq!(err_inexistente.cuerpo.mensaje, "Grupo no encontrado");
+
+    // 2. Crear grupo real con ana como admin
+    let grupo = db::crear_grupo_con_admin(
+        &pool,
+        "Viaje a Mérida",
+        Some("Vacaciones"),
+        "USD",
+        Some("Marzo"),
+        &ana.id,
+    )
+    .unwrap();
+
+    // 3. Usuario ajeno (carla) -> debe responder exactamente el MISMO 404 (ESC-08)
+    let err_ajeno = db::verificar_miembro_activo(&pool, &grupo.id, &carla.id).unwrap_err();
+    assert_eq!(err_ajeno.estado, axum::http::StatusCode::NOT_FOUND);
+    assert_eq!(err_ajeno.cuerpo.mensaje, "Grupo no encontrado");
+
+    // 4. Invitar a beto (estado PENDIENTE) -> no ve el grupo hasta aceptar, responde el MISMO 404 (RF-COM-02, ESC-08)
+    db::invitar_miembro_a_grupo(&pool, &grupo.id, &beto.id).unwrap();
+    let err_pendiente = db::verificar_miembro_activo(&pool, &grupo.id, &beto.id).unwrap_err();
+    assert_eq!(err_pendiente.estado, axum::http::StatusCode::NOT_FOUND);
+    assert_eq!(err_pendiente.cuerpo.mensaje, "Grupo no encontrado");
+
+    // 5. Creador (ana) -> miembro activo con rol ADMIN
+    let rol_ana = db::verificar_miembro_activo(&pool, &grupo.id, &ana.id).unwrap();
+    assert_eq!(rol_ana, RolMiembro::Admin);
+
+    // 6. Beto acepta la invitación -> ahora sí es miembro activo
+    db::responder_invitacion_grupo(&pool, &grupo.id, &beto.id, true).unwrap();
+    let rol_beto = db::verificar_miembro_activo(&pool, &grupo.id, &beto.id).unwrap();
+    assert_eq!(rol_beto, RolMiembro::Miembro);
+}
+
+#[test]
+fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
+    let pool = db::inicializar_db(":memory:").expect("DB inicializada");
+
+    let ana = crear_usuario("u_ana", "ana", "ana@usb.ve");
+    let beto = crear_usuario("u_beto", "beto", "beto@usb.ve");
+    let carla = crear_usuario("u_carla", "carla", "carla@usb.ve");
+
+    db::insertar_usuario(&pool, &ana).unwrap();
+    db::insertar_usuario(&pool, &beto).unwrap();
+    db::insertar_usuario(&pool, &carla).unwrap();
+
+    let grupo = db::crear_grupo_con_admin(&pool, "Viaje", None, "USD", None, &ana.id).unwrap();
+
+    // Invitar y aceptar a beto y carla
+    db::invitar_miembro_a_grupo(&pool, &grupo.id, &beto.id).unwrap();
+    db::responder_invitacion_grupo(&pool, &grupo.id, &beto.id, true).unwrap();
+
+    db::invitar_miembro_a_grupo(&pool, &grupo.id, &carla.id).unwrap();
+    db::responder_invitacion_grupo(&pool, &grupo.id, &carla.id, true).unwrap();
+
+    // Insertar gasto de 100.00 pagado por ana entre los tres
+    let cuotas = vec![
+        CuotaParticipante {
+            usuario_id: ana.id.clone(),
+            username: ana.username.clone(),
+            monto: dec!(33.34),
+            incluye_redondeo: true,
+        },
+        CuotaParticipante {
+            usuario_id: beto.id.clone(),
+            username: beto.username.clone(),
+            monto: dec!(33.33),
+            incluye_redondeo: false,
+        },
+        CuotaParticipante {
+            usuario_id: carla.id.clone(),
+            username: carla.username.clone(),
+            monto: dec!(33.33),
+            incluye_redondeo: false,
+        },
+    ];
+
+    let gasto_dto = db::insertar_gasto_con_divisiones(
+        &pool,
+        GuardarGastoParams {
+            grupo_id: &grupo.id,
+            concepto: "Almuerzo Mérida",
+            monto: dec!(100.00),
+            fecha: "2026-11-09",
+            pagado_por: &ana.id,
+            regla: ReglaDivision::PartesIguales,
+            cuotas: &cuotas,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(gasto_dto.monto, dec!(100.00));
+    assert_eq!(gasto_dto.divisiones.len(), 3);
+
+    // Consultar detalle y balance del grupo
+    let detalle = db::obtener_detalle_grupo_con_balances(&pool, &grupo.id).unwrap();
+    assert_eq!(detalle.miembros.len(), 3);
+    assert_eq!(detalle.gastos.len(), 1);
+
+    // Balances
+    let b_ana = detalle.balances.iter().find(|b| b.username == "ana").unwrap();
+    assert_eq!(b_ana.pagado, dec!(100.00));
+    assert_eq!(b_ana.le_corresponde, dec!(33.34));
+    assert_eq!(b_ana.balance, dec!(66.66));
+
+    let b_beto = detalle.balances.iter().find(|b| b.username == "beto").unwrap();
+    assert_eq!(b_beto.pagado, dec!(0.00));
+    assert_eq!(b_beto.le_corresponde, dec!(33.33));
+    assert_eq!(b_beto.balance, dec!(-33.33));
+
+    let b_carla = detalle.balances.iter().find(|b| b.username == "carla").unwrap();
+    assert_eq!(b_carla.pagado, dec!(0.00));
+    assert_eq!(b_carla.le_corresponde, dec!(33.33));
+    assert_eq!(b_carla.balance, dec!(-33.33));
+
+    // Suma de balances = exactamente 0.00 (INV-08)
+    let suma_balances: rust_decimal::Decimal = detalle.balances.iter().map(|b| b.balance).sum();
+    assert_eq!(suma_balances, dec!(0.00));
+}
+
+#[test]
+fn test_amistades_ciclo_completo_y_busqueda() {
+    let pool = db::inicializar_db(":memory:").expect("DB inicializada");
+
+    let ana = crear_usuario("u_ana", "ana", "ana@usb.ve");
+    let beto = crear_usuario("u_beto", "beto", "beto@usb.ve");
+
+    db::insertar_usuario(&pool, &ana).unwrap();
+    db::insertar_usuario(&pool, &beto).unwrap();
+
+    // Búsqueda exacta de usuario sin correo
+    let perfil = db::buscar_perfil_publico_por_username(&pool, "ana").unwrap().unwrap();
+    assert_eq!(perfil.username, "ana");
+    assert_eq!(perfil.nombre_visible, "Nombre ana");
+
+    // Búsqueda de inexistente
+    let no_existe = db::buscar_perfil_publico_por_username(&pool, "anita").unwrap();
+    assert!(no_existe.is_none());
+
+    // Crear invitación
+    let invitacion = db::crear_invitacion_amistad(&pool, &ana.id, &beto.id).unwrap();
+    assert_eq!(invitacion.estado, "PENDIENTE");
+
+    // Verificar estado bidireccional
+    let estado = db::consultar_estado_amistad(&pool, &beto.id, &ana.id).unwrap();
+    assert!(estado.is_some());
+    assert_eq!(estado.unwrap().1, "PENDIENTE");
+
+    // No son amigos confirmados todavía
+    assert!(!db::son_amigos_confirmados(&pool, &ana.id, &beto.id).unwrap());
+
+    // Responder (Aceptar)
+    let aceptada = db::responder_invitacion_amistad(&pool, &invitacion.id, true).unwrap();
+    assert_eq!(aceptada.estado, "ACEPTADA");
+
+    // Ahora son amigos confirmados
+    assert!(db::son_amigos_confirmados(&pool, &ana.id, &beto.id).unwrap());
+
+    // Eliminar amistad
+    db::eliminar_amistad_fisica(&pool, &invitacion.id).unwrap();
+    assert!(!db::son_amigos_confirmados(&pool, &ana.id, &beto.id).unwrap());
+}
