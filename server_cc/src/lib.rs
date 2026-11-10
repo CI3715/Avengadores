@@ -39,6 +39,8 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(handlers::usuarios::registrar_usuario),
         )
         .route("/usuarios/yo", get(handlers::usuarios::obtener_perfil))
+        .merge(handlers::grupos::rutas())
+        .merge(handlers::gastos::rutas())
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -63,4 +65,6 @@ pub struct Ping {
     pub version: String,
     pub timestamp: String,
 }
+
+
 

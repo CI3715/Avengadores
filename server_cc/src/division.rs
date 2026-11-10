@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParticipanteGastoInput {
     pub usuario_id: String,
+    #[serde(default)]
     pub username: String,
     pub valor: Option<Decimal>,
 }
@@ -510,3 +511,4 @@ mod tests {
         assert_eq!(suma, dec!(0.00));
     }
 }
+

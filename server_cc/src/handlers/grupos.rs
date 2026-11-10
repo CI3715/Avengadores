@@ -1,0 +1,111 @@
+use axum::{
+    Json, Router,
+    extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+    routing::{get, post},
+};
+
+use crate::{
+    AppState,
+    auth::AuthUser,
+    db::{self, RolMiembro},
+    dtos::{
+        CrearGrupoRequestDto, GrupoResponseDto, InvitarMiembroGrupoRequestDto,
+        ListadoMisGruposResponseDto, MiembroGrupoResponseDto,
+        RespuestaInvitacionGrupoRequestDto,
+    },
+    errores::ApiError,
+    validaciones_grupos::{validar_moneda_grupo, validar_nombre_grupo},
+};
+
+pub fn rutas() -> Router<AppState> {
+    Router::new()
+        .route("/grupos", get(listar_grupos).post(crear_grupo))
+        .route("/grupos/{id}/miembros", post(invitar_miembro_grupo))
+        .route(
+            "/grupos/{id}/miembros/yo/respuesta",
+            post(responder_invitacion_grupo),
+        )
+}
+
+async fn crear_grupo(
+    AuthUser(claims): AuthUser,
+    State(state): State<AppState>,
+    entrada: Result<Json<CrearGrupoRequestDto>, JsonRejection>,
+) -> Result<(StatusCode, Json<GrupoResponseDto>), ApiError> {
+    let Json(dto) = entrada.map_err(|_| {
+        ApiError::bad_request("Se requiere un JSON válido para crear el grupo")
+    })?;
+
+    let nombre = validar_nombre_grupo(&dto.nombre)
+        .map_err(|mensaje| ApiError::validacion(&mensaje, "nombre"))?;
+    let moneda = validar_moneda_grupo(&dto.moneda)
+        .map_err(|mensaje| ApiError::validacion(&mensaje, "moneda"))?;
+
+    let grupo = db::crear_grupo_con_admin(
+        &state.pool,
+        &nombre,
+        dto.descripcion.as_deref(),
+        &moneda,
+        dto.actividad.as_deref(),
+        &claims.sub,
+    )?;
+
+    Ok((StatusCode::CREATED, Json(grupo)))
+}
+
+async fn listar_grupos(
+    AuthUser(claims): AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<ListadoMisGruposResponseDto>, ApiError> {
+    let grupos = db::listar_grupos_usuario(&state.pool, &claims.sub)?;
+    Ok(Json(grupos))
+}
+
+async fn invitar_miembro_grupo(
+    AuthUser(claims): AuthUser,
+    Path(grupo_id): Path<String>,
+    State(state): State<AppState>,
+    entrada: Result<Json<InvitarMiembroGrupoRequestDto>, JsonRejection>,
+) -> Result<(StatusCode, Json<MiembroGrupoResponseDto>), ApiError> {
+    let rol = db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
+
+    if !matches!(rol, RolMiembro::Admin) {
+        return Err(ApiError::prohibido("Solo el administrador puede invitar miembros"));
+    }
+
+    let Json(dto) = entrada.map_err(|_| {
+        ApiError::bad_request("Se requiere un JSON con el usuario_id del invitado")
+    })?;
+
+    if dto.usuario_id.trim().is_empty() {
+        return Err(ApiError::validacion("El usuario invitado es obligatorio", "usuario_id"));
+    }
+
+    if !db::son_amigos_confirmados(&state.pool, &claims.sub, &dto.usuario_id)? {
+        return Err(ApiError::prohibido("Solo puedes invitar a amigos confirmados"));
+    }
+
+    let invitacion = db::invitar_miembro_a_grupo(&state.pool, &grupo_id, &dto.usuario_id)?;
+    Ok((StatusCode::CREATED, Json(invitacion)))
+}
+
+async fn responder_invitacion_grupo(
+    AuthUser(claims): AuthUser,
+    Path(grupo_id): Path<String>,
+    State(state): State<AppState>,
+    entrada: Result<Json<RespuestaInvitacionGrupoRequestDto>, JsonRejection>,
+) -> Result<Json<MiembroGrupoResponseDto>, ApiError> {
+    let Json(dto) = entrada.map_err(|_| {
+        ApiError::bad_request("Se requiere un JSON con el campo aceptar de tipo booleano")
+    })?;
+
+    let miembro = db::responder_invitacion_grupo(
+        &state.pool,
+        &grupo_id,
+        &claims.sub,
+        dto.aceptar,
+    )?;
+
+    Ok(Json(miembro))
+}
