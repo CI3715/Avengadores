@@ -1,3 +1,4 @@
+pub mod validaciones_grupos;
 pub mod auth;
 pub mod config;
 pub mod db;
@@ -61,3 +62,4 @@ pub struct Ping {
     pub version: String,
     pub timestamp: String,
 }
+
