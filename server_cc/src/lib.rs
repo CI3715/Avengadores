@@ -2,6 +2,7 @@ pub mod validaciones_grupos;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod division;
 pub mod dtos;
 pub mod errores;
 pub mod handlers;

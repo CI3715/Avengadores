@@ -1,0 +1,142 @@
+use keyring::Entry;
+use std::fs;
+use std::path::PathBuf;
+
+const SERVICE_NAME: &str = "cuentas_claras_desktop";
+const USER_KEY: &str = "token_sesion_activo";
+const ARCHIVO_FALLBACK: &str = ".token_sesion_fallback";
+
+/// Resuelve la ruta del archivo de fallback local cuando el entorno (ej. contenedor, headless o WSL sin dbus)
+/// no dispone de servicio de llavero del SO.
+fn ruta_archivo_fallback() -> Option<PathBuf> {
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let dir = PathBuf::from(appdata).join("com.nando.tauri-app");
+        let _ = fs::create_dir_all(&dir);
+        return Some(dir.join(ARCHIVO_FALLBACK));
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let dir = PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("com.nando.tauri-app");
+        let _ = fs::create_dir_all(&dir);
+        return Some(dir.join(ARCHIVO_FALLBACK));
+    }
+    None
+}
+
+/// Guarda el token JWT en el almacén de secretos del sistema operativo (Credential Manager en Windows,
+/// Secret Service en Linux, Keychain en macOS) mediante el crate keyring (RES-07).
+/// Si la plataforma no dispone de servicio de llavero activo, recurre al fallback local de resiliencia.
+pub fn guardar_token_seguro(token: &str) -> Result<(), String> {
+    match Entry::new(SERVICE_NAME, USER_KEY) {
+        Ok(entry) => match entry.set_password(token) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                eprintln!(
+                    "[Keyring] No se pudo guardar en el llavero del SO ({:?}). Usando fallback de resiliencia.",
+                    e
+                );
+                guardar_en_fallback(token)
+            }
+        },
+        Err(e) => {
+            eprintln!(
+                "[Keyring] Error accediendo al almacén de secretos: {:?}. Usando fallback de resiliencia.",
+                e
+            );
+            guardar_en_fallback(token)
+        }
+    }
+}
+
+/// Recupera el token de sesión activo desde el almacén de secretos del sistema operativo.
+/// Si no está disponible en el llavero, intenta recuperarlo del fallback local.
+pub fn recuperar_token_seguro() -> Option<String> {
+    if let Ok(entry) = Entry::new(SERVICE_NAME, USER_KEY) {
+        if let Ok(token) = entry.get_password() {
+            if !token.trim().is_empty() {
+                return Some(token);
+            }
+        }
+    }
+
+    recuperar_de_fallback()
+}
+
+/// Borra el token de sesión del almacén de secretos del sistema operativo y del archivo de fallback.
+pub fn borrar_token_seguro() -> Result<(), String> {
+    if let Ok(entry) = Entry::new(SERVICE_NAME, USER_KEY) {
+        let _ = entry.delete_password();
+    }
+    borrar_de_fallback();
+    Ok(())
+}
+
+fn guardar_en_fallback(token: &str) -> Result<(), String> {
+    if let Some(ruta) = ruta_archivo_fallback() {
+        fs::write(&ruta, token).map_err(|e| format!("Error guardando token en fallback: {}", e))
+    } else {
+        Err("No se pudo determinar el directorio para el fallback de sesión".into())
+    }
+}
+
+fn recuperar_de_fallback() -> Option<String> {
+    let ruta = ruta_archivo_fallback()?;
+    let contenido = fs::read_to_string(ruta).ok()?;
+    let trim = contenido.trim().to_string();
+    if trim.is_empty() {
+        None
+    } else {
+        Some(trim)
+    }
+}
+
+fn borrar_de_fallback() {
+    if let Some(ruta) = ruta_archivo_fallback() {
+        let _ = fs::remove_file(ruta);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ciclo_token_seguro_guardar_recuperar_borrar() {
+        let token_prueba = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.prueba_token";
+
+        let resultado = guardar_token_seguro(token_prueba);
+        assert!(
+            resultado.is_ok(),
+            "Debe guardar el token exitosamente (vía keyring o fallback de resiliencia)"
+        );
+
+        let token_recuperado = recuperar_token_seguro();
+        assert_eq!(
+            token_recuperado.as_deref(),
+            Some(token_prueba),
+            "El token recuperado debe coincidir exactamente"
+        );
+
+        let borrado = borrar_token_seguro();
+        assert!(borrado.is_ok(), "Debe borrar el token exitosamente");
+
+        let tras_borrado = recuperar_token_seguro();
+        assert_eq!(
+            tras_borrado, None,
+            "Tras borrar el token no debe existir ninguna sesión activa"
+        );
+    }
+
+    #[test]
+    fn test_fallback_directo() {
+        let token = "token_de_prueba_fallback_directo";
+        if ruta_archivo_fallback().is_some() {
+            assert!(guardar_en_fallback(token).is_ok());
+            assert_eq!(recuperar_de_fallback().as_deref(), Some(token));
+            borrar_de_fallback();
+            assert_eq!(recuperar_de_fallback(), None);
+        }
+    }
+}

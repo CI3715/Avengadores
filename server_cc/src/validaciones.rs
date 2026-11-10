@@ -75,3 +75,37 @@ pub fn validar_correo(correo: &str) -> bool {
                     .all(|c| c.is_ascii_alphanumeric() || c == b'-')
         })
 }
+
+/// Valida y normaliza el código de moneda de un grupo (código ISO de 3 letras).
+/// Generada mediante IA pi del laboratorio para Entrega 6 (RF-COM-01).
+pub fn validar_moneda_grupo(moneda: &str) -> Result<String, String> {
+    if moneda.trim().is_empty() {
+        return Err("La moneda no puede estar vacía".to_string());
+    }
+
+    if moneda.trim().len() != 3 {
+        return Err("La moneda debe ser código ISO de 3 letras".to_string());
+    }
+
+    if !moneda.trim().chars().all(|c| c.is_ascii_alphabetic()) {
+        return Err("Solo letras alfabéticas".to_string());
+    }
+
+    Ok(moneda.trim().to_ascii_uppercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_validar_moneda_grupo() {
+        assert_eq!(validar_moneda_grupo("USD").unwrap(), "USD");
+        assert_eq!(validar_moneda_grupo("ves").unwrap(), "VES");
+        assert_eq!(validar_moneda_grupo(" EUR ").unwrap(), "EUR");
+        assert!(validar_moneda_grupo("").is_err());
+        assert!(validar_moneda_grupo("USDT").is_err());
+        assert!(validar_moneda_grupo("U1D").is_err());
+        assert!(validar_moneda_grupo("U$D").is_err());
+    }
+}

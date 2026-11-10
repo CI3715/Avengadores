@@ -6,6 +6,7 @@ use axum::{
 
 use crate::dtos::ErrorRespuestaDto;
 
+#[derive(Debug)]
 pub struct ApiError {
     pub estado: StatusCode,
     pub cuerpo: ErrorRespuestaDto,
@@ -61,6 +62,22 @@ impl ApiError {
             "No se pudo completar la solicitud.",
             None,
         )
+    }
+
+    pub fn no_encontrado(mensaje: &str) -> Self {
+        Self::nuevo(StatusCode::NOT_FOUND, "NO_ENCONTRADO", mensaje, None)
+    }
+
+    pub fn prohibido(mensaje: &str) -> Self {
+        Self::nuevo(StatusCode::FORBIDDEN, "PROHIBIDO", mensaje, None)
+    }
+
+    pub fn conflicto(mensaje: &str) -> Self {
+        Self::nuevo(StatusCode::CONFLICT, "CONFLICTO", mensaje, None)
+    }
+
+    pub fn bad_request(mensaje: &str) -> Self {
+        Self::nuevo(StatusCode::BAD_REQUEST, "SOLICITUD_INVALIDA", mensaje, None)
     }
 }
 

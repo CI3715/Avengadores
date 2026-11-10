@@ -2,6 +2,9 @@ use std::fs;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+pub mod servicios_remotos;
+pub mod sesion;
+
 use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
     CrearCuentaUseCase, EliminarTasaUseCase, GestionarMonedaBaseUseCase, GestionarMonedasUseCase,
@@ -16,15 +19,18 @@ use aplicacion::dtos::{
 };
 use aplicacion::ErrorAplicacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
+use servicios_remotos::{ClienteServidor, LoginPayload, RegistroPayload, UsuarioRemoto};
+use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
 
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
-/// Gestiona la instancia del repositorio SQLite enlazada al sistema de archivos local
-/// y los adaptadores de reloj y generador de identificadores unicos.
+/// Gestiona la instancia del repositorio SQLite enlazada al sistema de archivos local,
+/// el cliente HTTP remoto para autenticacion y los adaptadores de reloj y generador de IDs.
 pub struct AppState {
     pub repo: Mutex<RepositorioSqlite>,
     pub reloj: RelojSistema,
     pub generador_id: GeneradorIdUuid,
     pub dispositivo: String,
+    pub cliente_servidor: ClienteServidor,
 }
 
 /// Estructura de transferencia de datos enviada desde el cliente frontend para registrar una cuenta.
@@ -34,6 +40,38 @@ pub struct CrearCuentaPayload {
     pub tipo: String,
     pub moneda: String,
     pub saldo_inicial: rust_decimal::Decimal,
+}
+
+/// DTO retornado al registrar un usuario en el servidor central (RF-SOC-01).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct UsuarioDto {
+    pub id: String,
+    pub nombre_de_usuario: String,
+    pub nombre_visible: String,
+    pub correo: String,
+    pub creado_en: String,
+}
+
+impl From<UsuarioRemoto> for UsuarioDto {
+    fn from(u: UsuarioRemoto) -> Self {
+        Self {
+            id: u.id,
+            nombre_de_usuario: u.nombre_de_usuario,
+            nombre_visible: u.nombre_visible,
+            correo: u.correo,
+            creado_en: u.creado_en,
+        }
+    }
+}
+
+/// DTO representativo de la sesión activa del usuario con su token y datos de perfil (RF-SOC-02).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SesionActivaDto {
+    pub token: String,
+    pub nombre_visible: String,
+    pub nombre_de_usuario: String,
+    pub correo: String,
+    pub expira_en: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -304,6 +342,80 @@ fn consultar_patrimonio(
     use_case.ejecutar(fecha).map_err(a_dto)
 }
 
+// ---------------------------------------------------------------------------
+// Comandos IPC de Autenticación y Gestión de Sesión (Entrega 5: RF-SOC-01, RF-SOC-02, RES-07)
+// Conectan Tauri con server_cc, protegen credenciales en Keyring y garantizan autonomía offline (RNF-17).
+// ---------------------------------------------------------------------------
+
+/// Comando IPC para registrar un nuevo usuario en el servidor central (RF-SOC-01).
+#[tauri::command]
+async fn registrar_usuario(
+    state: State<'_, AppState>,
+    payload: RegistroPayload,
+) -> Result<UsuarioDto, ErrorValidacionDto> {
+    let usuario_remoto = state.cliente_servidor.registrar(&payload).await?;
+    Ok(usuario_remoto.into())
+}
+
+/// Comando IPC para iniciar sesión con credenciales en el servidor central (RF-SOC-02, RES-07).
+/// Al ser exitoso, almacena de forma segura el token JWT en el llavero del SO y retorna la sesión activa.
+#[tauri::command]
+async fn iniciar_sesion(
+    state: State<'_, AppState>,
+    payload: LoginPayload,
+) -> Result<SesionActivaDto, ErrorValidacionDto> {
+    let respuesta = state.cliente_servidor.login(&payload).await?;
+    if let Err(e) = guardar_token_seguro(&respuesta.token) {
+        eprintln!("[Sesion] Advertencia al persistir token en llavero: {}", e);
+    }
+
+    Ok(SesionActivaDto {
+        token: respuesta.token,
+        nombre_visible: respuesta.usuario.nombre_visible,
+        nombre_de_usuario: respuesta.usuario.nombre_de_usuario,
+        correo: respuesta.usuario.correo,
+        expira_en: respuesta.expira_en,
+    })
+}
+
+/// Comando IPC para restaurar la sesión activa al arrancar la aplicación o verificar su vigencia.
+/// Busca el token en el llavero del SO y consulta GET /usuarios/yo (RF-SOC-02, RNF-17).
+/// Si el token expiró (401), lo purga del llavero y notifica al usuario sin afectar la operativa local.
+#[tauri::command]
+async fn obtener_sesion_activa(
+    state: State<'_, AppState>,
+) -> Result<Option<SesionActivaDto>, ErrorValidacionDto> {
+    let token = match recuperar_token_seguro() {
+        Some(t) => t,
+        None => return Ok(None),
+    };
+
+    match state.cliente_servidor.obtener_perfil(&token).await {
+        Ok(usuario) => Ok(Some(SesionActivaDto {
+            token,
+            nombre_visible: usuario.nombre_visible,
+            nombre_de_usuario: usuario.nombre_de_usuario,
+            correo: usuario.correo,
+            expira_en: "".to_string(),
+        })),
+        Err(e) => {
+            // Si el error es de sesión vencida (401), se purga el token del llavero
+            if e.campo == "sesion" {
+                let _ = borrar_token_seguro();
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Comando IPC para cerrar la sesión activa (RF-SOC-02).
+/// Elimina el token de acceso del almacén de secretos del sistema operativo.
+#[tauri::command]
+async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
+    borrar_token_seguro().map_err(|e| error_sistema(e))?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -326,6 +438,7 @@ pub fn run() {
                 reloj: RelojSistema,
                 generador_id: GeneradorIdUuid,
                 dispositivo: "desktop-app".to_string(),
+                cliente_servidor: ClienteServidor::default(),
             });
 
             Ok(())
@@ -345,7 +458,11 @@ pub fn run() {
             registrar_tasa,
             eliminar_tasa,
             listar_historial_tasas,
-            consultar_patrimonio
+            consultar_patrimonio,
+            registrar_usuario,
+            iniciar_sesion,
+            obtener_sesion_activa,
+            cerrar_sesion
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
