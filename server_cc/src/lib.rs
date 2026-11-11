@@ -27,17 +27,47 @@ pub struct AppState {
 /// Construye las rutas de la aplicación asociando el estado compartido.
 pub fn router(state: AppState) -> Router {
     Router::new()
-        // Ruta de salud de la Entrega 1 (preservada intacta)
+        // =====================================================================
+        // Salud y Monitoreo (Entrega 1)
+        // =====================================================================
         .route("/ping", get(ping))
+
+        // =====================================================================
+        // Autenticación y Cuentas (Entrega 5)
+        // =====================================================================
         .route(
             "/sesiones",
             axum::routing::post(handlers::sesiones::iniciar_sesion),
         )
+        // Directorio Seguro y Registro (RF-SOC-04)
         .route(
             "/usuarios",
-            axum::routing::post(handlers::usuarios::registrar_usuario),
+            axum::routing::post(handlers::usuarios::registrar_usuario)
+                .get(handlers::usuarios::buscar_usuario_exacto),
         )
         .route("/usuarios/yo", get(handlers::usuarios::obtener_perfil))
+
+        // =====================================================================
+        // Red Social y Amistades (Entrega 6 - RF-SOC-05, RF-SOC-06, INV-10)
+        // =====================================================================
+        // Invitaciones y listado general de amistades
+        .route(
+            "/amistades",
+            axum::routing::post(handlers::amistades::invitar_amigo)
+                .get(handlers::amistades::listar_amistades),
+        )
+        // Respuesta exclusiva del destinatario (aceptar o rechazar)
+        .route(
+            "/amistades/{id}/respuesta",
+            axum::routing::post(handlers::amistades::responder_invitacion),
+        )
+        // Revocación bilateral de amistad
+        .route(
+            "/amistades/{id}",
+            axum::routing::delete(handlers::amistades::eliminar_amistad),
+        )
+
+        // Capa de CORS permisiva y asociación de estado global compartido
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
