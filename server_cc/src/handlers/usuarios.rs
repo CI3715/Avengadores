@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Query, State, rejection::JsonRejection},
     http::StatusCode,
 };
 use chrono::Utc;
@@ -10,7 +10,7 @@ use crate::{
     AppState,
     auth::{AuthUser, hashear_password},
     db::{self, UsuarioDb},
-    dtos::{RegistroRequestDto, UsuarioRespuestaDto},
+    dtos::{BuscarUsuarioQueryDto, RegistroRequestDto, UsuarioPerfilPublicoDto, UsuarioRespuestaDto},
     errores::ApiError,
     validaciones::validar_registro,
 };
@@ -100,4 +100,44 @@ pub async fn obtener_perfil(
         .ok_or_else(ApiError::no_autorizado)?;
 
     Ok(Json(usuario.into()))
+}
+
+/// Búsqueda exacta de usuario por nombre de usuario (Directorio Seguro - RF-SOC-04).
+///
+/// Permite localizar usuarios para iniciar solicitudes de amistad respetando
+/// los siguientes principios de seguridad y privacidad:
+/// 1. Coincidencia exacta: no se permiten búsquedas por prefijo, subcadenas ni
+///    autocompletado para mitigar la recolección masiva o enumeración de cuentas.
+/// 2. Privacidad de datos: devuelve exclusivamente `UsuarioPerfilPublicoDto`
+///    (`id`, `username`, `nombre_visible`). El correo electrónico (`email`)
+///    y los hashes criptográficos nunca viajan en la respuesta.
+/// 3. Validación de entrada: rechaza con `400 Bad Request` si el parámetro
+///    `usuario` está vacío o compuesto únicamente por espacios en blanco.
+/// 4. Autorización estricta (`RNF-07`): exige un token de sesión JWT válido (`AuthUser`).
+pub async fn buscar_usuario_exacto(
+    _auth: AuthUser,
+    State(state): State<AppState>,
+    Query(params): Query<BuscarUsuarioQueryDto>,
+) -> Result<Json<UsuarioPerfilPublicoDto>, ApiError> {
+    // Normalizar y sanear la entrada eliminando espacios en blanco perimetrales
+    let query_username = params.usuario.trim();
+    if query_username.is_empty() {
+        return Err(ApiError::bad_request("Parámetro usuario no puede estar vacío"));
+    }
+
+    // Consultar el catálogo de usuarios por coincidencia exacta insensible/sensible a mayúsculas
+    match db::buscar_perfil_publico_por_username(&state.pool, query_username)? {
+        Some(usuario) => {
+            // Retornar únicamente los datos públicos permitidos por RF-SOC-04
+            Ok(Json(UsuarioPerfilPublicoDto {
+                id: usuario.id,
+                username: usuario.username,
+                nombre_visible: usuario.nombre_visible,
+            }))
+        }
+        None => {
+            // Respuesta uniforme 404 para proteger la existencia de usuarios ante barridos
+            Err(ApiError::no_encontrado("Usuario no encontrado"))
+        }
+    }
 }
