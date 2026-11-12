@@ -6,6 +6,7 @@ pub mod dtos;
 pub mod errores;
 pub mod handlers;
 pub mod validaciones;
+pub mod validaciones_grupos;
 
 use axum::{Json, Router, routing::get};
 use chrono::Utc;
@@ -67,6 +68,12 @@ pub fn router(state: AppState) -> Router {
             axum::routing::delete(handlers::amistades::eliminar_amistad),
         )
 
+        // =====================================================================
+        // Grupos Colaborativos y Gastos Compartidos (Entrega 6 - RF-COM-01..08)
+        // =====================================================================
+        .merge(handlers::grupos::rutas())
+        .merge(handlers::gastos::rutas())
+
         // Capa de CORS permisiva y asociación de estado global compartido
         .layer(CorsLayer::permissive())
         .with_state(state)
@@ -85,7 +92,7 @@ pub async fn ping() -> Json<Ping> {
     Json(ms)
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize)]
 pub struct Ping {
     pub estado: String,
     pub mensaje: String,
