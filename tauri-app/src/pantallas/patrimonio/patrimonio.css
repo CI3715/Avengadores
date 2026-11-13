@@ -307,15 +307,15 @@
   width: 40%;
 }
 
-/* Fila de títulos en mayúsculas pequeñas, sobre el azul clarito */
+/* Fila de títulos en mayúsculas pequeñas, sobre fondo crema */
 .tabla-patrimonio th {
   padding: 9px 16px;
-  background-color: var(--color-hover);
+  background-color: var(--color-superficie-alterna);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--color-primario);
+  color: var(--color-texto-suave);
   white-space: nowrap;
 }
 
