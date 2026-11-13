@@ -324,3 +324,34 @@
   color: var(--color-texto-suave);
   pointer-events: none;
 }
+
+/* ---------- Avatar ---------- */
+
+/* Círculo con las iniciales, con un borde blanco */
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 37px;
+  height: 37px;
+  border: 2px solid var(--color-superficie);
+  border-radius: 50%;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.avatar--chico {
+  width: 31px;
+  height: 31px;
+  font-size: 9px;
+}
+
+.avatar--grande {
+  width: 64px;
+  height: 64px;
+  font-size: 20px;
+}

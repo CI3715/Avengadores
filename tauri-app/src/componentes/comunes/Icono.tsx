@@ -24,7 +24,10 @@ export type NombreIcono =
   | "abajo"
   | "escudo"
   | "destello"
-  | "actividad";
+  | "actividad"
+  | "entrar"
+  | "salir"
+  | "recargar";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -93,6 +96,26 @@ const trazos: Record<NombreIcono, ReactNode> = {
   ),
   // Línea de pulso: tarjeta "Actividad reciente"
   actividad: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  // Sesión: entrar (flecha hacia la puerta) y salir (flecha hacia afuera)
+  entrar: (
+    <>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 16l4-4-4-4M14 12H4" />
+    </>
+  ),
+  salir: (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M15 16l4-4-4-4M19 12H9" />
+    </>
+  ),
+  // Flecha en círculo: volver a intentar
+  recargar: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.7" />
+      <path d="M20 4v4h-4" />
+    </>
+  ),
   // Acciones y mensajes.
   mas: <path d="M12 5v14M5 12h14" />,
   cerrar: <path d="M6 6l12 12M18 6 6 18" />,

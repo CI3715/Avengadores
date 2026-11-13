@@ -10,6 +10,7 @@ import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPa
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import HistorialTasaPantalla from "./pantallas/tasas/HistorialTasaPantalla";
 import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
+import VentanasSesion from "./pantallas/sesion/VentanasSesion";
 import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
 // Pantallas que puede mostrar la app ("tasas" es la pantalla "Monedas y tasas")
@@ -77,6 +78,9 @@ function App() {
           {pantalla === "patrimonio" && <PatrimonioPantalla />}
         </MainPage>
       </div>
+
+      {/* Ventanas "Iniciar sesión", "Crear cuenta" y "Mi perfil" (se abren desde el menú de usuario u otras pantallas) */}
+      <VentanasSesion />
     </SesionProvider>
   );
 }
