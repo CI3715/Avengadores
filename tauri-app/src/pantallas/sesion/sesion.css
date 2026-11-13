@@ -111,8 +111,9 @@
   font-weight: 730;
 }
 
-/* Fondo crema; al escribir se pone blanco con borde azul */
-.formulario-sesion .campo input {
+/* Fondo crema; al escribir se pone blanco con borde azul (las casillas de marcar no llevan este estilo) */
+.formulario-sesion .campo input:not([type="checkbox"]),
+.formulario-sesion .campo select {
   padding: 12px 13px;
   border: 1px solid var(--color-borde);
   border-radius: 9px;
@@ -121,14 +122,82 @@
   outline: none;
 }
 
-.formulario-sesion .campo input:focus {
+.formulario-sesion .campo input:not([type="checkbox"]):focus,
+.formulario-sesion .campo select:focus {
   border-color: var(--color-primario);
   background-color: var(--color-superficie);
   box-shadow: 0 0 0 3px var(--color-celeste-suave);
 }
 
-.formulario-sesion .campo--error input {
+.formulario-sesion .campo--error input,
+.formulario-sesion .campo--error select {
   border-color: var(--color-error);
+}
+
+/* Ventana más ancha (ej. "Crear un grupo", "Dividir un gasto") */
+.modal.modal--sesion.modal--ancho {
+  max-width: 670px;
+}
+
+/* Dos campos lado a lado; en pantallas angostas, uno debajo del otro */
+.formulario-dos-columnas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+@media (max-width: 590px) {
+  .formulario-dos-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Texto de ayuda pequeño debajo de un grupo de campos */
+.texto-ayuda-chico {
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+/* Casillas de marcar en dos columnas (ej. amigos a invitar) */
+.lista-casillas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--color-borde);
+  border-radius: 9px;
+  background-color: var(--color-superficie-alterna);
+  cursor: pointer;
+}
+
+.lista-casillas input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+  accent-color: var(--color-primario);
+}
+
+.casilla span {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.casilla small {
+  display: block;
+  font-size: 9px;
+  font-weight: 470;
+  color: var(--color-texto-suave);
+}
+
+@media (max-width: 590px) {
+  .lista-casillas {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Ayuda y error de cada campo, más pequeños */

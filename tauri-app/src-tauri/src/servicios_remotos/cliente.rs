@@ -102,8 +102,9 @@ struct ErrorServidorRemoto {
 /// Configura timeout estricto de 5 segundos para fail-fast ante servidor apagado o falla de red (RNF-17).
 #[derive(Debug, Clone)]
 pub struct ClienteServidor {
-    http: Client,
-    url_base: String,
+    // Visibles para los demás archivos de servicios_remotos (ej. grupos.rs), no para el resto de la app
+    pub(super) http: Client,
+    pub(super) url_base: String,
 }
 
 impl Default for ClienteServidor {
@@ -268,7 +269,7 @@ impl ClienteServidor {
     // -----------------------------------------------------------------------
 
     /// Envía una petición con el token (Authorization: Bearer) y traduce cualquier respuesta de error.
-    async fn enviar_protegido(&self, peticion: RequestBuilder, token: &str) -> Result<Response, ErrorValidacionDto> {
+    pub(super) async fn enviar_protegido(&self, peticion: RequestBuilder, token: &str) -> Result<Response, ErrorValidacionDto> {
         let resp = peticion
             .bearer_auth(token)
             .send()
@@ -284,7 +285,7 @@ impl ClienteServidor {
     }
 
     /// Lee la respuesta JSON del servidor; si no tiene la forma esperada, da un mensaje claro (el detalle queda en consola).
-    async fn leer_json<T: DeserializeOwned>(resp: Response) -> Result<T, ErrorValidacionDto> {
+    pub(super) async fn leer_json<T: DeserializeOwned>(resp: Response) -> Result<T, ErrorValidacionDto> {
         resp.json::<T>().await.map_err(|e| {
             eprintln!("[Servidor] Respuesta con formato inesperado: {}", e);
             ErrorValidacionDto {
@@ -295,7 +296,7 @@ impl ClienteServidor {
     }
 
     /// Los identificadores van dentro de la ruta: solo se aceptan letras, números y guiones (evita rutas manipuladas).
-    fn segmento_seguro(id: &str) -> Result<&str, ErrorValidacionDto> {
+    pub(super) fn segmento_seguro(id: &str) -> Result<&str, ErrorValidacionDto> {
         if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             Ok(id)
         } else {

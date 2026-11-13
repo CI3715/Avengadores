@@ -31,7 +31,10 @@ export type NombreIcono =
   | "amigos"
   | "buscar"
   | "check"
-  | "sin-conexion";
+  | "sin-conexion"
+  | "grupo"
+  | "recibo"
+  | "campana";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -137,6 +140,28 @@ const trazos: Record<NombreIcono, ReactNode> = {
   ),
   // Marca de visto: amistad confirmada
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  // Cuadro con personas: pantalla "Grupos"
+  grupo: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="M5.5 17c.5-1.8 1.8-2.8 3.5-2.8s3 1 3.5 2.8M15.5 9h3M15.5 12.5h3" />
+    </>
+  ),
+  // Recibo: un gasto compartido
+  recibo: (
+    <>
+      <path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5z" />
+      <path d="M8.5 10h7M8.5 14h5" />
+    </>
+  ),
+  // Campana: invitaciones por responder
+  campana: (
+    <>
+      <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-3 7.5-3 7.5h18s-3-1-3-7.5" />
+      <path d="M10.3 20a2 2 0 0 0 3.4 0" />
+    </>
+  ),
   // Señal tachada: sin conexión con el servidor
   "sin-conexion": (
     <>

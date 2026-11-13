@@ -4,6 +4,7 @@ use tauri::{Manager, State};
 
 pub mod servicios_remotos;
 pub mod sesion;
+pub mod vista_grupos;
 
 use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
@@ -20,9 +21,12 @@ use aplicacion::dtos::{
 use aplicacion::ErrorAplicacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use servicios_remotos::{
-    AmistadRemota, ClienteServidor, ListadoAmistadesRemoto, LoginPayload, RegistroPayload,
+    AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoRemoto,
+    ListadoAmistadesRemoto, ListadoGruposRemoto, LoginPayload, MiembroGrupoRemoto,
+    ParticipanteGastoRemoto, RegistrarGastoRemoto, RegistroPayload, ReglaDivision,
     UsuarioPublicoRemoto, UsuarioRemoto,
 };
+use vista_grupos::{GrupoDetalleDto, VistaPreviaDivisionDto, VistaPreviaPayload};
 use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
 
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
@@ -516,6 +520,164 @@ async fn eliminar_amistad(
     purgar_si_vencida(state.cliente_servidor.eliminar_amistad(&token, &payload.amistad_id).await)
 }
 
+// ---------------------------------------------------------------------------
+// Comandos IPC de Grupos y Gastos Compartidos (Entrega 6: RF-COM-01, 02, 04, 05, 08, INV-17, ESC-08)
+// Igual que amistades: requieren sesión y el token se queda en Rust. El servidor revisa en cada operación
+// que quien pide sea miembro (RNF-07); un no miembro recibe lo mismo que si el grupo no existiera.
+// ---------------------------------------------------------------------------
+
+/// Grupo elegido (para ver su detalle).
+#[derive(Debug, serde::Deserialize)]
+pub struct GrupoPayload {
+    pub grupo_id: String,
+}
+
+/// El administrador invita a un amigo al grupo.
+#[derive(Debug, serde::Deserialize)]
+pub struct InvitarMiembroGrupoPayload {
+    pub grupo_id: String,
+    pub usuario_id: String,
+}
+
+/// El invitado acepta o rechaza entrar al grupo.
+#[derive(Debug, serde::Deserialize)]
+pub struct ResponderInvitacionGrupoPayload {
+    pub grupo_id: String,
+    pub aceptar: bool,
+}
+
+/// Participante del gasto tal como lo envía el formulario: el porcentaje o monto fijo con punto decimal.
+#[derive(Debug, serde::Deserialize)]
+pub struct ParticipanteGastoPayload {
+    pub usuario_id: String,
+    pub valor: Option<String>,
+}
+
+/// Datos del formulario "Nuevo gasto".
+#[derive(Debug, serde::Deserialize)]
+pub struct RegistrarGastoPayload {
+    pub grupo_id: String,
+    pub concepto: String,
+    pub monto: String, // con punto decimal, ej. "100.00"
+    pub fecha: String, // "AAAA-MM-DD"
+    pub pagado_por: String,
+    pub regla: ReglaDivision,
+    pub participantes: Vec<ParticipanteGastoPayload>,
+}
+
+/// Convierte un texto con punto decimal en un decimal exacto; si no se puede, error en el campo indicado.
+fn decimal_de_texto(texto: &str, campo: &str, mensaje: &str) -> Result<rust_decimal::Decimal, ErrorValidacionDto> {
+    texto
+        .trim()
+        .parse::<rust_decimal::Decimal>()
+        .map_err(|_| error_campo(campo, mensaje))
+}
+
+/// Comando IPC para listar mis grupos y mis invitaciones pendientes a grupos.
+#[tauri::command]
+async fn listar_grupos(state: State<'_, AppState>) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.listar_grupos(&token).await)
+}
+
+/// Comando IPC para crear un grupo; quien lo crea queda como administrador (RF-COM-01).
+#[tauri::command]
+async fn crear_grupo(
+    state: State<'_, AppState>,
+    payload: CrearGrupoRemoto,
+) -> Result<GrupoRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.crear_grupo(&token, &payload).await)
+}
+
+/// Comando IPC para que el administrador invite a un amigo al grupo (RF-COM-02).
+#[tauri::command]
+async fn invitar_miembro_grupo(
+    state: State<'_, AppState>,
+    payload: InvitarMiembroGrupoPayload,
+) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .invitar_miembro_grupo(&token, &payload.grupo_id, &payload.usuario_id)
+            .await,
+    )
+}
+
+/// Comando IPC para aceptar o rechazar una invitación a un grupo (RF-COM-02).
+#[tauri::command]
+async fn responder_invitacion_grupo(
+    state: State<'_, AppState>,
+    payload: ResponderInvitacionGrupoPayload,
+) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .responder_invitacion_grupo(&token, &payload.grupo_id, payload.aceptar)
+            .await,
+    )
+}
+
+/// Comando IPC para ver un grupo con sus miembros, gastos y balances, ya listos para mostrar (INV-17, RF-COM-08).
+#[tauri::command]
+async fn obtener_grupo(
+    state: State<'_, AppState>,
+    payload: GrupoPayload,
+) -> Result<GrupoDetalleDto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    let detalle = purgar_si_vencida(state.cliente_servidor.obtener_grupo(&token, &payload.grupo_id).await)?;
+    Ok(detalle.into())
+}
+
+/// Comando IPC para registrar un gasto compartido (RF-COM-04, RF-COM-05).
+/// El servidor vuelve a validar y calcula la división; lo que se guarda es lo del servidor.
+#[tauri::command]
+async fn registrar_gasto(
+    state: State<'_, AppState>,
+    payload: RegistrarGastoPayload,
+) -> Result<GastoRemoto, ErrorValidacionDto> {
+    let monto = decimal_de_texto(&payload.monto, "monto", "Escribe un monto válido, por ejemplo 100,00.")?;
+    let participantes = payload
+        .participantes
+        .iter()
+        .map(|p| {
+            let valor = match p.valor.as_deref() {
+                Some(texto) if !texto.trim().is_empty() => Some(decimal_de_texto(
+                    texto,
+                    "participantes",
+                    "Revisa el porcentaje o monto de cada participante.",
+                )?),
+                _ => None,
+            };
+            Ok(ParticipanteGastoRemoto {
+                usuario_id: p.usuario_id.clone(),
+                valor,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorValidacionDto>>()?;
+
+    let gasto = RegistrarGastoRemoto {
+        concepto: payload.concepto,
+        monto,
+        fecha: payload.fecha,
+        pagado_por: payload.pagado_por,
+        regla: payload.regla,
+        participantes,
+    };
+
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.registrar_gasto(&token, &payload.grupo_id, &gasto).await)
+}
+
+/// Comando IPC de la vista previa en vivo de "Nuevo gasto": cuánto le toca a cada uno, qué parte lleva residuo
+/// y, si no cuadra, la diferencia exacta. Se calcula aquí en Rust (sin servidor) con decimales exactos (RNF-08).
+#[tauri::command]
+fn previsualizar_division(payload: VistaPreviaPayload) -> VistaPreviaDivisionDto {
+    vista_grupos::previsualizar_division(&payload)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -567,7 +729,14 @@ pub fn run() {
             listar_amistades,
             invitar_amigo,
             responder_invitacion_amistad,
-            eliminar_amistad
+            eliminar_amistad,
+            listar_grupos,
+            crear_grupo,
+            invitar_miembro_grupo,
+            responder_invitacion_grupo,
+            obtener_grupo,
+            registrar_gasto,
+            previsualizar_division
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");

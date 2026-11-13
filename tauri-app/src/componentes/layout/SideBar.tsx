@@ -77,6 +77,13 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
             bloqueado={sinSesion}
             onClick={() => onNavegar("amigos")}
           />
+          <SideBarButton
+            texto="Grupos"
+            icono="grupo"
+            activo={pantallaActiva === "grupos"}
+            bloqueado={sinSesion}
+            onClick={() => onNavegar("grupos")}
+          />
         </nav>
       </div>
 

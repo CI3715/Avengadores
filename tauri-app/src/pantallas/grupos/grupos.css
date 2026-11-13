@@ -1,0 +1,694 @@
+/* grupos.css — Estilos de "Grupos", del detalle de un grupo y de la ventana "Dividir un gasto" (Entrega 6).
+   Copian la distribución, tamaños de letra y grosores del prototipo, con los colores de la app (azul, crema y blanco),
+   en colores sólidos y sin adornos. También usan las clases de amigos.css (tarjeta-amigos, lista-personas, persona-datos…). */
+
+/* ---------- Pantalla Grupos ---------- */
+
+/* "Nuevo grupo" arriba a la derecha */
+.grupos-barra {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Dos tarjetas de resumen lado a lado */
+.grupos-resumen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.grupos-resumen-tarjeta {
+  position: relative;
+  min-height: 165px;
+  padding: 28px 30px;
+  border-radius: 17px;
+  background-color: var(--color-marca);
+  color: var(--color-texto-sobre-marca);
+}
+
+.grupos-resumen-tarjeta small {
+  font-size: 9px;
+  font-weight: 790;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--color-marca-acento);
+}
+
+.grupos-resumen-tarjeta strong {
+  display: block;
+  margin: 7px 0;
+  font-size: 44px;
+  letter-spacing: -1px;
+  line-height: 1.2;
+}
+
+.grupos-resumen-tarjeta p {
+  font-size: 11px;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+/* Cuadro con el ícono, a la derecha */
+.grupos-resumen-icono {
+  position: absolute;
+  top: 40px;
+  right: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 85px;
+  height: 85px;
+  border-radius: 25px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--color-marca-acento);
+}
+
+/* Variante clara: invitaciones por responder */
+.grupos-resumen-tarjeta--clara {
+  border: 1px solid var(--color-borde);
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.grupos-resumen-tarjeta--clara small,
+.grupos-resumen-tarjeta--clara p {
+  color: var(--color-texto-suave);
+}
+
+.grupos-resumen-tarjeta--clara .grupos-resumen-icono {
+  background-color: var(--color-superficie);
+  color: var(--color-primario);
+}
+
+/* Invitación a un grupo: ícono | nombre y moneda · actividad | Aceptar / Rechazar */
+.invitacion-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 0;
+}
+
+.invitacion-grupo-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.invitacion-grupo-acciones {
+  display: flex;
+  gap: 8px;
+}
+
+/* Título "Mis grupos 2" */
+.grupos-seccion h2 {
+  font-size: 18px;
+  letter-spacing: -0.45px;
+}
+
+.grupos-seccion p {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--color-texto-suave);
+}
+
+/* Tarjetas de grupos en dos columnas */
+.grupos-grilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Toda la tarjeta es un botón que abre el grupo */
+.tarjeta-grupo {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--color-borde);
+  border-radius: 17px;
+  background-color: var(--color-superficie);
+  text-align: left;
+}
+
+.tarjeta-grupo:hover {
+  border-color: var(--color-primario);
+  box-shadow: 0 12px 25px rgba(27, 45, 62, 0.08);
+}
+
+/* Portada azul con el ícono a la izquierda y la moneda a la derecha */
+.tarjeta-grupo-portada {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 114px;
+  padding: 20px;
+  background-color: var(--color-marca);
+}
+
+.tarjeta-grupo-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-borde-sobre-marca);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--color-marca-acento);
+}
+
+.tarjeta-grupo-moneda {
+  padding: 5px 8px;
+  border: 1px solid var(--color-borde-sobre-marca);
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--color-texto-sobre-marca);
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.tarjeta-grupo-cuerpo {
+  display: flex;
+  flex-direction: column;
+  padding: 21px 23px;
+}
+
+.tarjeta-grupo-cuerpo small {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--color-primario);
+}
+
+.tarjeta-grupo-cuerpo strong {
+  margin: 5px 0;
+  font-size: 17px;
+  letter-spacing: -0.4px;
+}
+
+.tarjeta-grupo-descripcion {
+  min-height: 17px;
+  margin-bottom: 18px;
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+.tarjeta-grupo-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 15px;
+  border-top: 1px solid var(--color-borde);
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Detalle del grupo ---------- */
+
+/* Tarjeta azul con el total gastado y los integrantes a la derecha */
+.grupo-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 29px 35px;
+  border-radius: 17px;
+  background-color: var(--color-marca);
+  color: var(--color-texto-sobre-marca);
+}
+
+.grupo-total small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--color-marca-acento);
+}
+
+.grupo-total strong {
+  display: block;
+  margin: 5px 0;
+  font-size: 39px;
+  letter-spacing: -1.5px;
+  white-space: normal;
+}
+
+.grupo-total p {
+  font-size: 11px;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+/* Avatares encimados */
+.avatares-apilados {
+  display: flex;
+  padding-left: 7px;
+}
+
+.avatares-apilados .avatar {
+  width: 44px;
+  height: 44px;
+  margin-left: -7px;
+  font-size: 12px;
+}
+
+/* Contenido (ancho) y lateral (angosto) */
+.grupo-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(250px, 0.75fr);
+  align-items: start;
+  gap: 18px;
+}
+
+@media (max-width: 820px) {
+  .grupo-columnas,
+  .grupos-resumen,
+  .grupos-grilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "✓ Suma 0,00" */
+.suma-cero {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 50px;
+  background-color: var(--color-exito-suave);
+  color: var(--color-exito);
+  font-size: 10px;
+  font-weight: 740;
+}
+
+/* Balance: avatar | nombre y "Le deben" | barra | monto */
+.balance-fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.balance-fila .avatar {
+  width: 34px;
+  height: 34px;
+}
+
+.balance-persona {
+  min-width: 105px;
+}
+
+.balance-persona strong,
+.balance-persona small {
+  display: block;
+}
+
+.balance-persona strong {
+  font-size: 11px;
+}
+
+.balance-persona small {
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+.balance-barra {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background-color: var(--color-primario-suave);
+}
+
+.balance-barra i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+}
+
+.balance-barra--positivo {
+  background-color: var(--color-exito);
+}
+
+.balance-barra--negativo {
+  background-color: var(--color-error);
+}
+
+.balance-valor {
+  min-width: 90px;
+  font-size: 11px;
+  text-align: right;
+}
+
+.balance-valor--positivo {
+  color: var(--color-exito);
+}
+
+.balance-valor--negativo {
+  color: var(--color-error);
+}
+
+.nota-balances {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 11px;
+  border-radius: 8px;
+  background-color: var(--color-superficie-alterna);
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+.nota-balances svg {
+  flex: none;
+}
+
+/* Gasto desplegable: ícono | concepto y detalle | total | flecha */
+.gasto-registro {
+  border-top: 1px solid var(--color-borde);
+}
+
+.gasto-registro:first-child {
+  border-top: none;
+}
+
+.gasto-registro summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.gasto-registro summary::-webkit-details-marker {
+  display: none;
+}
+
+.gasto-icono {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.gasto-titulo {
+  flex: 1;
+  min-width: 0;
+}
+
+.gasto-titulo strong,
+.gasto-titulo small {
+  display: block;
+}
+
+.gasto-titulo strong {
+  font-size: 11.5px;
+}
+
+.gasto-titulo small {
+  margin-top: 3px;
+  font-size: 9.8px;
+  color: var(--color-texto-suave);
+}
+
+.gasto-total {
+  font-size: 12px;
+}
+
+.gasto-flecha {
+  color: var(--color-texto-suave);
+  transition: transform 0.2s;
+}
+
+.gasto-registro[open] .gasto-flecha {
+  transform: rotate(180deg);
+}
+
+/* Detalle de la división, debajo del gasto */
+.gasto-division {
+  margin: 0 0 13px 48px;
+  padding: 13px 15px;
+  border: 1px solid var(--color-borde);
+  border-radius: 11px;
+  background-color: var(--color-superficie-alterna);
+}
+
+.gasto-division-titulo {
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--color-primario);
+}
+
+.gasto-division-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--color-borde);
+  font-size: 10px;
+}
+
+.gasto-division-fila small {
+  color: var(--color-texto-suave);
+}
+
+.gasto-division-monto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gasto-division-monto em {
+  font-size: 9px;
+  font-style: normal;
+  color: var(--color-primario);
+}
+
+/* Botón que ocupa todo el ancho (ej. "Invitar amigo") */
+.boton.boton-bloque {
+  display: flex;
+  width: 100%;
+  margin-top: 15px;
+}
+
+/* Nota "Privacidad compartida" del lateral */
+.nota-privacidad-grupo {
+  padding: 24px;
+  border-radius: 16px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.nota-privacidad-grupo h3 {
+  margin: 13px 0 5px;
+  font-size: 13px;
+}
+
+.nota-privacidad-grupo p {
+  font-size: 10.5px;
+  line-height: 1.7;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Ventana "Dividir un gasto" ---------- */
+
+.pestanas-division {
+  margin: 0;
+}
+
+.etiqueta-secundaria {
+  font-weight: 500;
+  color: var(--color-texto-suave);
+}
+
+/* Lista de participantes en un recuadro */
+.participantes-gasto {
+  overflow: hidden;
+  border: 1px solid var(--color-borde);
+  border-radius: 11px;
+}
+
+.participante-gasto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-borde);
+  background-color: var(--color-superficie);
+}
+
+.participante-gasto:last-child {
+  border-bottom: none;
+}
+
+.participante-gasto-persona {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.participante-gasto-persona input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--color-primario);
+}
+
+.participante-gasto-persona .persona-datos strong {
+  font-size: 10px;
+}
+
+.participante-gasto-persona .persona-datos small {
+  font-size: 9px;
+}
+
+.participante-gasto-valor {
+  flex: none;
+  width: 130px;
+}
+
+.participante-auto,
+.participante-excluido {
+  display: block;
+  font-size: 10px;
+  text-align: right;
+  color: var(--color-primario);
+}
+
+.participante-excluido {
+  color: var(--color-texto-suave);
+  opacity: 0.7;
+}
+
+/* Campo con "%" o la moneda a la derecha */
+.campo-con-sufijo {
+  position: relative;
+}
+
+.formulario-sesion .campo .campo-con-sufijo input:not([type="checkbox"]) {
+  height: 37px;
+  padding: 0 43px 0 10px;
+  font-size: 11px;
+}
+
+.campo-con-sufijo span {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+/* Vista previa de la división */
+.vista-previa {
+  padding: 15px 17px;
+  border: 1px solid var(--color-borde);
+  border-radius: 12px;
+  background-color: var(--color-primario-suave);
+}
+
+.vista-previa--alerta {
+  border-color: var(--color-advertencia);
+  background-color: var(--color-advertencia-suave);
+}
+
+.vista-previa-titulo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 11px;
+  font-size: 11px;
+  color: var(--color-exito);
+}
+
+.vista-previa-titulo span {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--color-texto-suave);
+}
+
+.vista-previa-parte {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--color-borde);
+  font-size: 10.5px;
+}
+
+.vista-previa-parte span {
+  flex: 1;
+}
+
+.vista-previa-parte strong {
+  font-size: 11px;
+}
+
+.vista-previa-parte small {
+  font-size: 9px;
+  color: var(--color-primario);
+}
+
+.vista-previa-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-borde-fuerte);
+  font-size: 11px;
+  font-weight: 780;
+}
+
+.vista-previa-aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-advertencia-texto);
+}
+
+.vista-previa-aviso svg {
+  flex: none;
+}
+
+/* ---------- Pantallas angostas ---------- */
+
+@media (max-width: 590px) {
+  .grupo-total {
+    padding: 26px 22px;
+  }
+
+  .grupo-total strong {
+    font-size: 30px;
+  }
+
+  .avatares-apilados {
+    display: none;
+  }
+
+  .participante-gasto-valor {
+    width: 104px;
+  }
+
+  .gasto-division {
+    margin-left: 0;
+  }
+}

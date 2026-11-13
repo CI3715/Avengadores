@@ -11,6 +11,8 @@ import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import HistorialTasaPantalla from "./pantallas/tasas/HistorialTasaPantalla";
 import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
 import AmigosPantalla from "./pantallas/amigos/AmigosPantalla";
+import GruposPantalla from "./pantallas/grupos/GruposPantalla";
+import DetalleGrupoPantalla from "./pantallas/grupos/DetalleGrupoPantalla";
 import VentanasSesion from "./pantallas/sesion/VentanasSesion";
 import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
@@ -22,7 +24,9 @@ export type Pantalla =
   | "tasas"
   | "historial-tasa"
   | "patrimonio"
-  | "amigos";
+  | "amigos"
+  | "grupos"
+  | "detalle-grupo";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
@@ -30,12 +34,21 @@ function App() {
   const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);
   // Fuente y par cuyo historial se está viendo (null si no hay ninguno abierto)
   const [grupoAbierto, setGrupoAbierto] = useState<GrupoTasas | null>(null);
+  // id del grupo compartido que se está viendo (null si no hay ninguno abierto)
+  const [grupoCompartidoId, setGrupoCompartidoId] = useState<string | null>(null);
 
-  // Cambia de pantalla desde la barra lateral y cierra la cuenta o el historial abiertos
+  // Cambia de pantalla desde la barra lateral y cierra la cuenta, el historial o el grupo abiertos
   function navegar(destino: Pantalla) {
     setCuentaAbiertaId(null);
     setGrupoAbierto(null);
+    setGrupoCompartidoId(null);
     setPantalla(destino);
+  }
+
+  // Abre el detalle de un grupo compartido (miembros, gastos y balances)
+  function abrirGrupoCompartido(grupoId: string) {
+    setGrupoCompartidoId(grupoId);
+    setPantalla("detalle-grupo");
   }
 
   // Abre el historial de la fuente y par elegidos en "Monedas y tasas"
@@ -44,10 +57,16 @@ function App() {
     setPantalla("historial-tasa");
   }
 
-  // El detalle de una cuenta es parte de "Mis cuentas" y el historial de una tasa es parte de "Monedas y tasas",
-  // así que en la barra lateral sigue marcado el botón de la pantalla principal
+  // El detalle de una cuenta es parte de "Mis cuentas", el historial de una tasa es parte de "Monedas y tasas"
+  // y el detalle de un grupo es parte de "Grupos": en la barra lateral sigue marcado el botón de la pantalla principal
   const pantallaEnBarra: Pantalla =
-    pantalla === "detalle-cuenta" ? "mis-cuentas" : pantalla === "historial-tasa" ? "tasas" : pantalla;
+    pantalla === "detalle-cuenta"
+      ? "mis-cuentas"
+      : pantalla === "historial-tasa"
+        ? "tasas"
+        : pantalla === "detalle-grupo"
+          ? "grupos"
+          : pantalla;
 
   // Abre el detalle de la cuenta elegida en "Mis cuentas"
   function abrirCuenta(cuentaId: string) {
@@ -83,6 +102,17 @@ function App() {
           )}
           {pantalla === "patrimonio" && <PatrimonioPantalla />}
           {pantalla === "amigos" && <AmigosPantalla onIrAMisCuentas={() => navegar("mis-cuentas")} />}
+          {pantalla === "grupos" && (
+            <GruposPantalla onAbrirGrupo={abrirGrupoCompartido} onIrAMisCuentas={() => navegar("mis-cuentas")} />
+          )}
+          {pantalla === "detalle-grupo" && grupoCompartidoId && (
+            <DetalleGrupoPantalla
+              key={grupoCompartidoId}
+              grupoId={grupoCompartidoId}
+              onVolver={() => navegar("grupos")}
+              onIrAMisCuentas={() => navegar("mis-cuentas")}
+            />
+          )}
         </MainPage>
       </div>
 
