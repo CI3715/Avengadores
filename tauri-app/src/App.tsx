@@ -55,7 +55,9 @@ function App() {
       <SideBar pantallaActiva={pantallaEnBarra} onNavegar={navegar} />
 
       <MainPage>
-        {pantalla === "mis-cuentas" && <MisCuentasPantalla onAbrirCuenta={abrirCuenta} />}
+        {pantalla === "mis-cuentas" && (
+          <MisCuentasPantalla onAbrirCuenta={abrirCuenta} onIrAPatrimonio={() => navegar("patrimonio")} />
+        )}
         {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
           <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
         )}

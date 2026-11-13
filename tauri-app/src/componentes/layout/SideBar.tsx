@@ -61,16 +61,19 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
 
       {/* Aviso fijo al pie de la barra: los datos personales no salen del dispositivo */}
       <div className="sidebar-pie">
+        {/* Dos columnas: el escudo a la izquierda y los textos a la derecha */}
         <section className="aviso-privacidad">
           <span className="aviso-privacidad-icono">
             <Icono nombre="escudo" tamano={21} />
           </span>
-          <strong className="aviso-privacidad-titulo">Primero, tu privacidad.</strong>
-          <p className="aviso-privacidad-texto">Tus cuentas y movimientos permanecen en este dispositivo.</p>
-          <span className="aviso-privacidad-etiqueta">
-            <Icono nombre="candado" tamano={12} />
-            Datos locales
-          </span>
+          <div>
+            <strong className="aviso-privacidad-titulo">Primero, tu privacidad.</strong>
+            <p className="aviso-privacidad-texto">Tus cuentas y movimientos permanecen en este dispositivo.</p>
+            <span className="aviso-privacidad-etiqueta">
+              <Icono nombre="candado" tamano={12} />
+              Datos locales
+            </span>
+          </div>
         </section>
       </div>
     </aside>

@@ -31,7 +31,8 @@ export interface ResumenCuentasDto {
   cuentas: CuentaDto[];
   subtotales: SubtotalMonedaDto[];
 
-  // Para el gráfico "Distribución por cuenta": qué parte del subtotal de cada moneda tiene cada cuenta.
+  // Qué parte del subtotal de cada moneda tiene cada cuenta (lo envía el núcleo; hoy la pantalla no lo muestra,
+  // el gráfico de torta se cambió por la tarjeta "Tu dinero por moneda").
   // El núcleo solo incluye las monedas que tienen cuentas con saldo positivo.
   distribucion?: DistribucionMonedaDto[];
 }

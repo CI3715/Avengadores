@@ -1,27 +1,96 @@
-/* misCuentas.css — Estilos de la pantalla "Mis cuentas": panel con la lista de cuentas, cada fila de cuenta y el pie con los subtotales por moneda. */
+/* misCuentas.css — Estilos de la pantalla "Mis cuentas": banner del patrimonio, tarjeta "Tus cuentas" con la lista de alto máximo,
+   tarjeta "Tu dinero por moneda", cada fila de cuenta y el pie con los subtotales por moneda (este último lo usa Patrimonio). */
 
-/* Fila con el filtro por moneda a la izquierda y el botón "Nueva cuenta" a la derecha */
-.mis-cuentas-barra {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+/* Texto "Cargando cuentas…" de la primera carga */
+.mis-cuentas-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
 }
 
-/* Dos columnas: lista (ancha) y gráfico (angosta); en pantallas medianas el gráfico baja debajo de la lista */
+/* ---------- Banner "Patrimonio consolidado" ---------- */
+
+/* Tarjeta del color de la marca, sólido, sin adornos */
+.banner-patrimonio {
+  min-height: 200px;
+  border-radius: 20px;
+  background-color: var(--color-marca);
+  color: var(--color-texto-sobre-marca);
+}
+
+.banner-patrimonio-contenido {
+  padding: 26px 36px 24px;
+}
+
+/* "TU PANORAMA FINANCIERO" con el destello */
+.banner-patrimonio-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 10px;
+  font-weight: 770;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--color-marca-acento);
+}
+
+/* "Patrimonio consolidado · VES" */
+.banner-patrimonio-etiqueta {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+.banner-patrimonio-etiqueta span {
+  color: var(--color-marca-acento);
+}
+
+/* Total grande */
+.banner-patrimonio-cifra {
+  margin: 4px 0 6px;
+  font-size: clamp(32px, 3.4vw, 50px);
+  font-weight: 780;
+  letter-spacing: -2px;
+  line-height: 1.13;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* "Conversión pendiente", "Calculando…" o "No disponible": un poco más pequeño que un monto */
+.banner-patrimonio-cifra--pendiente {
+  font-size: clamp(26px, 2.6vw, 38px);
+  letter-spacing: -1.5px;
+}
+
+.banner-patrimonio-detalle {
+  max-width: 420px;
+  margin-bottom: 18px;
+  font-size: 11.5px;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+/* Botón claro sobre el fondo oscuro; al pasar el ratón se pone blanco */
+.banner-patrimonio-boton {
+  padding: 11px 17px;
+  border-radius: var(--radio);
+  background-color: var(--color-celeste-suave);
+  color: var(--color-primario);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.banner-patrimonio-boton:hover {
+  background-color: var(--color-superficie);
+}
+
+/* ---------- Cuentas y dinero por moneda ---------- */
+
+/* Dos columnas del mismo alto: cuentas (ancha) y dinero por moneda (angosta); en pantallas medianas una debajo de la otra */
 .mis-cuentas-columnas {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  align-items: start;
-  gap: 16px;
-}
-
-.mis-cuentas-principal {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1.58fr) minmax(270px, 0.95fr);
+  align-items: stretch;
+  gap: 19px;
 }
 
 @media (max-width: 1000px) {
@@ -30,123 +99,72 @@
   }
 }
 
-/* ---------- Gráfico "Distribución por cuenta" ---------- */
+/* Tarjeta que contiene el encabezado y la lista; overflow recorta las esquinas redondeadas */
+.panel-cuentas {
+  overflow: hidden;
+}
 
-.grafico-distribucion {
+/* En la tarjeta de cuentas, el encabezado lleva una línea debajo que lo separa de la lista */
+.panel-cuentas-encabezado {
+  padding: 18px 20px 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+/* Filtro por moneda y "Nueva cuenta" juntos */
+.panel-cuentas-acciones {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-}
-
-.grafico-titulo {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.grafico-subtitulo {
-  margin-top: -8px;
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
-/* El anillo y, encima y centrado, el subtotal */
-.grafico-anillo {
-  position: relative;
-  width: 100%;
-  max-width: 220px;
-  align-self: center;
-}
-
-.grafico-anillo svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.grafico-centro {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  pointer-events: none;
+  gap: 10px;
 }
 
-.grafico-centro-etiqueta {
-  font-size: 11px;
-  color: var(--color-texto-suave);
+/* Alto máximo de unas 5 cuentas; si hay más, se desplaza dentro de la tarjeta */
+.panel-cuentas-lista {
+  max-height: 330px;
+  overflow-y: auto;
 }
 
-.grafico-centro-monto {
-  font-size: 15px;
-  font-weight: 700;
+/* Tarjeta "Tu dinero por moneda" */
+.dinero-por-moneda {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px;
 }
 
-/* Leyenda: cuadro de color, nombre y saldo, y porcentaje a la derecha */
-.grafico-leyenda {
+/* Un subtotal por fila, separados por una línea punteada */
+.dinero-por-moneda-lista {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 15px;
 }
 
-.grafico-leyenda-fila {
+.dinero-por-moneda-fila {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  padding-bottom: 13px;
+  border-bottom: 1px dashed var(--color-borde);
 }
 
-.grafico-leyenda-color {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  margin-top: 3px;
-  border-radius: 3px;
+.dinero-por-moneda-fila:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
-.grafico-leyenda-datos {
-  flex: 1;
-  min-width: 0;
-}
-
-.grafico-leyenda-nombre {
-  display: block;
+.dinero-por-moneda-fila strong {
   font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  letter-spacing: -0.2px;
 }
 
-.grafico-leyenda-saldo {
-  display: block;
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
-.grafico-leyenda-porcentaje {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-/* Aviso cuando la moneda no tiene saldos positivos que repartir */
-.grafico-nota {
+/* Nota al pie de la tarjeta */
+.dinero-por-moneda-nota {
+  margin-top: auto;
+  padding-top: 16px;
   font-size: 11px;
   color: var(--color-texto-suave);
-}
-
-/* Texto "Cargando cuentas…" de la primera carga */
-.mis-cuentas-cargando {
-  padding: 24px 0;
-  color: var(--color-texto-suave);
-}
-
-/* Tarjeta que contiene la lista y los subtotales; overflow recorta las esquinas redondeadas */
-.panel-cuentas {
-  overflow: hidden;
 }
 
 /* ---------- Lista de cuentas ---------- */
@@ -160,13 +178,17 @@
   border-bottom: 1px solid var(--color-borde);
 }
 
+.lista-cuentas li:last-child {
+  border-bottom: none;
+}
+
 /* Cada fila es un botón que abre el detalle de la cuenta */
 .cuenta {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
-  padding: 14px 16px;
+  padding: 14px 20px;
   border: none;
   background: transparent;
   text-align: left;
@@ -221,7 +243,7 @@
   font-weight: 600;
 }
 
-/* ---------- Subtotales por moneda ---------- */
+/* ---------- Subtotales por moneda (pie gris; lo usa la pantalla Patrimonio) ---------- */
 
 /* Pie gris del panel con los subtotales por moneda */
 .subtotales {
@@ -270,11 +292,22 @@
   color: var(--color-texto-suave);
 }
 
-/* Pantallas angostas: filas con menos relleno */
+/* ---------- Pantallas angostas ---------- */
+
 @media (max-width: 720px) {
+  /* Menos relleno en el banner */
+  .banner-patrimonio-contenido {
+    padding: 22px 20px;
+  }
+
+  .panel-cuentas-encabezado,
+  .dinero-por-moneda {
+    padding: 16px;
+  }
+
   .cuenta {
     gap: 10px;
-    padding: 12px;
+    padding: 12px 16px;
   }
 
   .subtotales {

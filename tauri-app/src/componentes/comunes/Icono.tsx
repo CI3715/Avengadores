@@ -22,7 +22,8 @@ export type NombreIcono =
   | "intercambiar"
   | "papelera"
   | "abajo"
-  | "escudo";
+  | "escudo"
+  | "destello";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -80,6 +81,13 @@ const trazos: Record<NombreIcono, ReactNode> = {
     <>
       <path d="M12 21s7.5-3.6 7.5-9.5V5.6L12 3 4.5 5.6v5.9C4.5 17.4 12 21 12 21z" />
       <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  // Estrella de cuatro puntas: título "Tu panorama financiero" del banner de Mis cuentas
+  destello: (
+    <>
+      <path d="M12 3.5 13.7 10l6.3 2-6.3 2L12 20.5 10.3 14 4 12l6.3-2z" />
+      <path d="M19 3v3M17.5 4.5h3" />
     </>
   ),
   // Acciones y mensajes.

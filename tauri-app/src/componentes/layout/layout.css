@@ -120,31 +120,18 @@
   margin-top: auto;
 }
 
-/* Tarjeta con degradado azul y un aro decorativo en la esquina */
+/* Cuadro de color sólido, más oscuro que la barra: ícono a la izquierda y textos a la derecha */
 .aviso-privacidad {
-  position: relative;
-  overflow: hidden;
-  padding: 19px 18px 17px;
-  border: 1px solid var(--color-borde-sobre-marca);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
   border-radius: var(--radio-grande);
-  background: linear-gradient(138deg, var(--color-marca-claro), var(--color-marca-hover) 77%);
-}
-
-/* Aro decorativo que asoma por la esquina de arriba a la derecha */
-.aviso-privacidad::after {
-  content: "";
-  position: absolute;
-  top: -70px;
-  right: -52px;
-  width: 140px;
-  height: 140px;
-  border: 15px solid var(--color-marca-acento-tenue);
-  border-radius: 50%;
+  background-color: var(--color-marca-hover);
 }
 
 .aviso-privacidad-icono {
-  display: block;
-  margin-bottom: 13px;
+  flex: none;
   color: var(--color-marca-acento);
 }
 
@@ -156,10 +143,9 @@
 }
 
 .aviso-privacidad-texto {
-  max-width: 180px;
-  margin: 8px 0 15px;
+  margin: 4px 0 9px;
   font-size: 11.5px;
-  line-height: 1.65;
+  line-height: 1.5;
   color: var(--color-texto-sobre-marca-suave);
 }
 

@@ -193,6 +193,52 @@ button:disabled {
   border-radius: var(--radio-grande);
 }
 
+/* Encabezado de una tarjeta: título y subtítulo a la izquierda, acciones a la derecha (bajan si no caben) */
+.tarjeta-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 15px;
+  margin-bottom: 19px;
+}
+
+.tarjeta-encabezado-titulo {
+  font-size: 15px;
+  font-weight: 780;
+  letter-spacing: -0.2px;
+}
+
+.tarjeta-encabezado-subtitulo {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+/* Número pequeño redondeado al lado de un título, ej. "Tus cuentas 5" */
+.contador {
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 730;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+/* Código de moneda en una etiqueta, ej. "USD" */
+.etiqueta-moneda {
+  display: inline-flex;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 10px;
+  font-weight: 800;
+}
+
 /* Montos de dinero: todas las cifras del mismo ancho para que se alineen una debajo de la otra */
 .monto {
   font-family: var(--fuente-montos);
