@@ -21,7 +21,8 @@ export type NombreIcono =
   | "patrimonio"
   | "intercambiar"
   | "papelera"
-  | "abajo";
+  | "abajo"
+  | "escudo";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -72,6 +73,13 @@ const trazos: Record<NombreIcono, ReactNode> = {
     <>
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
+  // Escudo con una marca: aviso "Primero, tu privacidad."
+  escudo: (
+    <>
+      <path d="M12 21s7.5-3.6 7.5-9.5V5.6L12 3 4.5 5.6v5.9C4.5 17.4 12 21 12 21z" />
+      <path d="m9 12 2 2 4-4" />
     </>
   ),
   // Acciones y mensajes.

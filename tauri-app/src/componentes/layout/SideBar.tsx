@@ -1,6 +1,8 @@
-// SideBar.tsx — Barra lateral de navegación (Mis cuentas, Estado del servidor, etc.). 
+// SideBar.tsx — Barra lateral de navegación: nombre de la app, sección "Espacio personal" (Mis cuentas, Patrimonio,
+// Monedas y tasas) y, abajo, el aviso "Primero, tu privacidad.".
 // Solo presenta y avisa a App qué pantalla se eligió; no contiene reglas de negocio.
 import SideBarButton from "./SideBarButton";
+import Icono from "../comunes/Icono";
 import logo from "../../assets/dolar-de-saco.svg";
 import type { Pantalla } from "../../App";
 import "./layout.css";
@@ -14,40 +16,63 @@ interface SideBarProps {
 function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
   return (
     <aside className="sidebar">
-      {/* Marca de la app: logo y nombre*/}
+      {/* Marca de la app: logo y nombre "cuentasclaras" ("claras" en otro color) */}
       <div className="sidebar-marca">
         <span className="sidebar-logo">
           <img src={logo} alt="" />
         </span>
-        <span className="sidebar-titulo">Cuentas Claras</span>
+        <span className="sidebar-titulo">
+          cuentas<span className="sidebar-titulo-acento">claras</span>
+        </span>
       </div>
-      {/* Botones de navegación */}
-      <nav className="sidebar-nav">
-        <SideBarButton
-          texto="Mis cuentas"
-          icono="billetera"
-          activo={pantallaActiva === "mis-cuentas"}
-          onClick={() => onNavegar("mis-cuentas")}
-        />
-        <SideBarButton
-          texto="Monedas y tasas"
-          icono="efectivo"
-          activo={pantallaActiva === "tasas"}
-          onClick={() => onNavegar("tasas")}
-        />
-        <SideBarButton
-          texto="Patrimonio"
-          icono="patrimonio"
-          activo={pantallaActiva === "patrimonio"}
-          onClick={() => onNavegar("patrimonio")}
-        />
-        {/* <SideBarButton
-          texto="Estado del servidor"
-          icono="servidor"
-          activo={pantallaActiva === "estado-servidor"}
-          onClick={() => onNavegar("estado-servidor")}
-        /> */}
-      </nav>
+
+      {/* Espacio personal: lo que se guarda solo en este dispositivo */}
+      <div className="sidebar-grupo">
+        <p className="sidebar-seccion" id="sidebar-personal">
+          Espacio personal
+        </p>
+        <nav className="sidebar-nav" aria-labelledby="sidebar-personal">
+          <SideBarButton
+            texto="Mis cuentas"
+            icono="billetera"
+            activo={pantallaActiva === "mis-cuentas"}
+            onClick={() => onNavegar("mis-cuentas")}
+          />
+          <SideBarButton
+            texto="Patrimonio"
+            icono="patrimonio"
+            activo={pantallaActiva === "patrimonio"}
+            onClick={() => onNavegar("patrimonio")}
+          />
+          <SideBarButton
+            texto="Monedas y tasas"
+            icono="efectivo"
+            activo={pantallaActiva === "tasas"}
+            onClick={() => onNavegar("tasas")}
+          />
+          {/* <SideBarButton
+            texto="Estado del servidor"
+            icono="servidor"
+            activo={pantallaActiva === "estado-servidor"}
+            onClick={() => onNavegar("estado-servidor")}
+          /> */}
+        </nav>
+      </div>
+
+      {/* Aviso fijo al pie de la barra: los datos personales no salen del dispositivo */}
+      <div className="sidebar-pie">
+        <section className="aviso-privacidad">
+          <span className="aviso-privacidad-icono">
+            <Icono nombre="escudo" tamano={21} />
+          </span>
+          <strong className="aviso-privacidad-titulo">Primero, tu privacidad.</strong>
+          <p className="aviso-privacidad-texto">Tus cuentas y movimientos permanecen en este dispositivo.</p>
+          <span className="aviso-privacidad-etiqueta">
+            <Icono nombre="candado" tamano={12} />
+            Datos locales
+          </span>
+        </section>
+      </div>
     </aside>
   );
 }

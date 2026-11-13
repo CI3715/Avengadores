@@ -4,6 +4,10 @@
   /* Marca */
   --color-marca: #2D4760;          /* barra lateral */
   --color-marca-hover: #233A4F;
+  --color-marca-claro: #3a5a78;    /* azul de la barra un poco más claro (degradado del aviso de privacidad) */
+  --color-marca-acento: #9ccbeb;   /* azul claro que resalta sobre la barra lateral (ej. "claras" en el nombre) */
+  --color-marca-acento-tenue: rgba(156, 203, 235, 0.18); /* el mismo azul claro, casi transparente (adornos) */
+  --color-borde-sobre-marca: rgba(255, 255, 255, 0.16); /* bordes finos sobre la barra lateral */
   --color-primario: #2D4760;       /* botones principales */
   --color-primario-hover: #233A4F;
   --color-primario-suave: #e7ebf0; /* fondo de íconos, distintivos y selección */
@@ -60,5 +64,5 @@
   --radio: 10px;
   --radio-grande: 14px;
   --sombra-modal: 0 20px 50px rgba(0, 0, 0, 0.25);
-  --ancho-sidebar: 220px;
+  --ancho-sidebar: 240px;
 }
