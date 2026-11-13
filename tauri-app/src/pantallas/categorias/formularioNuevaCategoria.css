@@ -46,7 +46,7 @@
 }
 
 .boton-nueva-categoria:hover {
-  background-color: var(--color-primario-suave);
+  background-color: var(--color-hover);
 }
 
 /* Agrupa el selector de categoría con el botón o el mini formulario de debajo, más juntos que el resto de campos */

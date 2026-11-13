@@ -8,13 +8,19 @@
 
 /* ---------- Barra lateral ---------- */
 
-/* Columna de ancho fijo (--ancho-sidebar) con el color de la marca. */
+/* Columna de ancho fijo (--ancho-sidebar) con el color de la marca.
+   Se queda fija al bajar por la pantalla (sticky) y ocupa todo el alto, así el aviso de privacidad siempre se ve abajo. */
 .sidebar {
   flex: 0 0 var(--ancho-sidebar);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding: 20px 14px;
+  gap: 28px;
+  padding: 24px 14px 18px;
   background-color: var(--color-marca);
   color: var(--color-texto-sobre-marca);
 }
@@ -42,9 +48,35 @@
   height: 18px;
 }
 
+/* "cuentasclaras" pegado: "cuentas" en blanco y "claras" en azul claro */
 .sidebar-titulo {
   font-weight: 700;
-  font-size: 16px;
+  font-size: 19px;
+  letter-spacing: -0.75px;
+  line-height: 1.05;
+  color: var(--color-texto-sobre-marca);
+}
+
+.sidebar-titulo-acento {
+  color: var(--color-marca-acento);
+}
+
+/* Título de la sección y sus botones */
+.sidebar-grupo {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Título de sección "ESPACIO PERSONAL" en mayúsculas pequeñas */
+.sidebar-seccion {
+  margin: 2px 0 14px;
+  padding: 0 12px;
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+  color: var(--color-texto-sobre-marca-suave);
+  opacity: 0.75;
 }
 
 /* Lista de botones de navegación, uno debajo del otro. */
@@ -75,10 +107,65 @@
   color: var(--color-texto-sobre-marca);
 }
 
+/* Candado a la derecha de Amigos y Grupos cuando no hay sesión */
+.sidebar-candado {
+  display: inline-flex;
+  margin-left: auto;
+  opacity: 0.45;
+}
+
 /* Botón de la pantalla actual: fondo claro translúcido y texto completo. */
 .sidebar-boton--activo {
   background-color: rgba(255, 255, 255, 0.12);
   color: var(--color-texto-sobre-marca);
+}
+
+/* ---------- Aviso "Primero, tu privacidad." ---------- */
+
+/* El pie empuja el aviso hasta el fondo de la barra */
+.sidebar-pie {
+  margin-top: auto;
+}
+
+/* Cuadro de color sólido, más oscuro que la barra: ícono a la izquierda y textos a la derecha */
+.aviso-privacidad {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radio-grande);
+  background-color: var(--color-marca-hover);
+}
+
+.aviso-privacidad-icono {
+  flex: none;
+  color: var(--color-marca-acento);
+}
+
+.aviso-privacidad-titulo {
+  display: block;
+  font-size: 13px;
+  font-weight: 680;
+  color: var(--color-texto-sobre-marca);
+}
+
+.aviso-privacidad-texto {
+  margin: 4px 0 9px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--color-texto-sobre-marca-suave);
+}
+
+/* Etiqueta redondeada "Datos locales" con el candado */
+.aviso-privacidad-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-borde-sobre-marca);
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--color-marca-acento);
 }
 
 /* ---------- Área principal ---------- */
@@ -126,7 +213,7 @@
   color: var(--color-texto-suave);
 }
 
-/* Contenedor del distintivo y del usuario local. */
+/* Contenedor de la derecha: el menú de usuario. */
 .cabecera-extras {
   display: flex;
   flex-wrap: wrap;
@@ -134,45 +221,175 @@
   gap: 12px 16px;
 }
 
-/* distintivo de "Datos solo en este dispositivo". */
-.cabecera-distintivo {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background-color: var(--color-primario-suave);
-  color: var(--color-primario);
-  font-size: 12px;
-  font-weight: 400;
+/* ---------- Menú de usuario ---------- */
+
+/* El desplegable se ubica respecto a este contenedor */
+.menu-usuario {
+  position: relative;
 }
 
-/* Bloque del usuario local: avatar + nombre y detalle. */
-.cabecera-usuario {
+/* Botón: avatar, nombre y detalle, y la flecha */
+.menu-usuario-boton {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 3px 8px 3px 3px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  text-align: left;
 }
-/* Círculo con el ícono de usuario. */
-.cabecera-avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background-color: var(--color-superficie-alterna);
-  border: 1px solid var(--color-borde);
+
+.menu-usuario-boton:hover {
+  background-color: var(--color-hover);
+}
+
+.menu-usuario-nombres strong,
+.menu-usuario-nombres small {
+  display: block;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.menu-usuario-nombres strong {
+  font-size: 12px;
+}
+
+.menu-usuario-nombres small {
+  margin-top: 4px;
+  font-size: 10px;
   color: var(--color-texto-suave);
 }
 
-.cabecera-usuario-nombre {
+.menu-usuario-flecha {
+  color: var(--color-texto-suave);
+}
+
+/* Desplegable blanco debajo del botón, alineado a la derecha */
+.menu-usuario-desplegable {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-grande);
+  background-color: var(--color-superficie);
+  box-shadow: 0 14px 36px rgba(27, 45, 62, 0.14);
+}
+
+/* Con sesión: quién está conectado, separado de las opciones por una línea */
+.menu-usuario-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px 8px 12px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.menu-usuario-cabecera strong,
+.menu-usuario-cabecera small {
+  display: block;
+}
+
+.menu-usuario-cabecera strong {
   font-size: 13px;
+}
+
+.menu-usuario-cabecera small {
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+/* Texto explicativo (sin sesión, sin conexión, comprobando) */
+.menu-usuario-texto {
+  padding: 8px 8px 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-texto-suave);
+}
+
+/* Cada opción: ícono y texto; se pinta de azul clarito al pasar el ratón */
+.menu-usuario-opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: var(--radio);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.menu-usuario-opcion:hover {
+  background-color: var(--color-hover);
+}
+
+.menu-usuario-error {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--color-error);
+}
+
+/* ---------- Aviso de sesión vencida ---------- */
+
+/* Franja amarilla debajo de la cabecera */
+.aviso-sesion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--color-advertencia);
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+  font-size: 13px;
+}
+
+.aviso-sesion p {
+  flex: 1;
+  min-width: 200px;
+}
+
+.aviso-sesion-boton {
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--radio);
+  background-color: var(--color-advertencia-texto);
+  color: var(--color-texto-sobre-marca);
+  font-size: 12px;
   font-weight: 600;
 }
 
-.cabecera-usuario-detalle {
-  font-size: 11px;
-  color: var(--color-texto-suave);
+.aviso-sesion-boton:hover {
+  filter: brightness(0.9);
+}
+
+.aviso-sesion-cerrar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radio-chico);
+  background: transparent;
+  color: inherit;
+}
+
+.aviso-sesion-cerrar:hover {
+  background-color: var(--color-hover);
+}
+
+/* En pantallas medianas solo queda el avatar en la cabecera */
+@media (max-width: 820px) {
+  .menu-usuario-nombres {
+    display: none;
+  }
 }
 
 /* ---------- Pantallas angosta ---------- */
@@ -185,14 +402,19 @@
   /* La barra lateral se vuelve una fila horizontal con scroll si no caben los botones. */
   .sidebar {
     flex: none;
+    position: static;
+    align-self: stretch;
+    height: auto;
     flex-direction: row;
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
     overflow-x: auto;
   }
-   /* Se oculta el nombre de la app para ahorrar espacio (queda el logo). */
-  .sidebar-titulo {
+   /* Se ocultan el nombre de la app (queda el logo), los títulos de sección y el aviso de privacidad para ahorrar espacio. */
+  .sidebar-titulo,
+  .sidebar-seccion,
+  .sidebar-pie {
     display: none;
   }
 
@@ -208,5 +430,9 @@
   .cabecera,
   .page-contenido {
     padding: 16px;
+  }
+
+  .aviso-sesion {
+    padding: 10px 16px;
   }
 }

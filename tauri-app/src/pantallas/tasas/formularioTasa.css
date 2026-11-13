@@ -1,77 +1,57 @@
-/* formularioTasa.css — Estilos del formulario "Nueva tasa": par de monedas con botón de intercambio, valor "1 USD = … VES",
-   fecha y fuente lado a lado y atajos de fuente. El campo de valor usa .campo-monto de componentes/comunes/comunes.css. */
+/* formularioTasa.css — Estilos compartidos por las ventanas "Registrar tasa de cambio" y "Crear moneda":
+   campos en columna y filas de dos campos lado a lado (una debajo de la otra en pantallas angostas). */
 
-.formulario-tasa {
+.formulario-tasa,
+.formulario-moneda {
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 
-/* De ⇆ A: dos selectores con el botón de intercambio en medio, alineado con los selectores */
-.tasa-par {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
-  gap: 8px;
-}
-
-/* Botón cuadrado ⇆; el margen lo baja a la altura de los selectores (debajo de la etiqueta) */
-.tasa-intercambiar {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-top: 25px;
-  border: 1px solid var(--color-borde-fuerte);
-  border-radius: var(--radio);
-  background-color: var(--color-superficie);
-  color: var(--color-texto-suave);
-}
-
-.tasa-intercambiar:hover:not(:disabled) {
-  background-color: var(--color-primario-suave);
-  color: var(--color-primario);
-}
-
-/* Fecha y fuente en dos columnas */
-.tasa-fila {
+/* Dos campos lado a lado: "Moneda origen | Moneda destino", "Fecha | Fuente", "Código | Símbolo" */
+.formulario-fila {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: start;
   gap: 12px;
 }
 
-/* Atajos de fuente: botones redondeados debajo del campo */
-.tasa-atajos {
+/* ---------- Mini formulario "Agregar fuente" ---------- */
+
+/* Recuadro gris que agrupa el mini formulario, debajo de "Fecha | Fuente" */
+.nueva-fuente {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
-  margin-top: 4px;
-}
-
-.tasa-atajo {
-  padding: 5px 12px;
-  border: 1px solid var(--color-borde-fuerte);
-  border-radius: 999px;
-  background-color: var(--color-superficie);
-  font-size: 12px;
-}
-
-.tasa-atajo:hover:not(:disabled) {
+  padding: 12px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
   background-color: var(--color-superficie-alterna);
 }
 
-/* Atajo elegido: mismo estilo que la opción elegida de los selectores de tarjetas */
-.tasa-atajo--elegido,
-.tasa-atajo--elegido:hover:not(:disabled) {
-  border-color: var(--color-primario);
-  background-color: var(--color-primario-suave);
-  color: var(--color-primario);
+/* Campo y botones en una fila; en pantallas angostas los botones bajan */
+.nueva-fuente-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-/* Pantallas angostas: fecha y fuente una debajo de la otra */
+.nueva-fuente-fila input {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie);
+}
+
+.nueva-fuente-fila .boton {
+  padding: 8px 14px;
+}
+
+/* Pantallas angostas: un campo debajo del otro */
 @media (max-width: 480px) {
-  .tasa-fila {
+  .formulario-fila {
     grid-template-columns: 1fr;
   }
 }

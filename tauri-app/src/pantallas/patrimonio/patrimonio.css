@@ -1,15 +1,30 @@
-/* patrimonio.css — Estilos de la pantalla "Patrimonio": filtros (moneda base y fecha), tarjeta oscura del total consolidado,
-   aviso amarillo de tasa faltante, tabla "Detalle por cuenta" y ventana "Tasas usadas". */
+/* patrimonio.css — Estilos de la pantalla "Patrimonio": tarjeta blanca de filtros (moneda base y fecha), tarjeta oscura del total
+   consolidado, aviso amarillo de tasa faltante, tarjetas "Composición por moneda" y "Tasas utilizadas" y tabla "Detalle por cuenta". */
 
-/* Moneda base y fecha lado a lado; bajan una debajo de la otra si no caben */
+/* ---------- Filtros ---------- */
+
+/* Tarjeta blanca: moneda base y fecha a la izquierda, la ayuda a la derecha; bajan si no caben */
 .patrimonio-filtros {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: 12px 16px;
+  padding: 16px 20px;
 }
 
 .patrimonio-filtros .campo {
   min-width: 200px;
+}
+
+/* "ⓘ Se aplican saldos y tasas de esa fecha", empujado a la derecha */
+.patrimonio-filtros-ayuda {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding-bottom: 10px;
+  font-size: 11px;
+  color: var(--color-texto-suave);
 }
 
 .patrimonio-cargando {
@@ -19,13 +34,8 @@
 
 /* ---------- Tarjeta del total consolidado ---------- */
 
-/* Fondo del color de la marca, texto blanco; el botón "Ver tasas usadas" a la derecha */
+/* Fondo del color de la marca y texto blanco */
 .patrimonio-total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
   padding: 20px 22px;
   border-radius: var(--radio-grande);
   background-color: var(--color-marca);
@@ -51,24 +61,6 @@
 .patrimonio-total-detalle {
   font-size: 13px;
   color: var(--color-texto-sobre-marca-suave);
-}
-
-/* Botón con borde blanco sobre el fondo oscuro */
-.patrimonio-total-boton {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: var(--radio);
-  background: transparent;
-  color: var(--color-texto-sobre-marca);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.patrimonio-total-boton:hover {
-  background-color: rgba(255, 255, 255, 0.1);
 }
 
 /* ---------- Aviso de tasa faltante ---------- */
@@ -124,16 +116,150 @@
   filter: brightness(0.9);
 }
 
+/* ---------- Composición por moneda y Tasas utilizadas ---------- */
+
+/* Dos tarjetas lado a lado del mismo alto; en pantallas medianas, una debajo de la otra */
+.patrimonio-columnas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 17px;
+}
+
+@media (max-width: 820px) {
+  .patrimonio-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.patrimonio-tarjeta {
+  padding: 22px 24px;
+}
+
+/* Composición: punto de color | nombre y código | subtotal */
+.composicion-lista {
+  list-style: none;
+}
+
+.composicion-fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.composicion-fila:first-child {
+  padding-top: 0;
+}
+
+.composicion-fila:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.composicion-punto {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.composicion-punto--1 {
+  background-color: var(--grafico-1);
+}
+
+.composicion-punto--2 {
+  background-color: var(--grafico-2);
+}
+
+.composicion-punto--3 {
+  background-color: var(--grafico-3);
+}
+
+.composicion-punto--4 {
+  background-color: var(--grafico-4);
+}
+
+.composicion-punto--5 {
+  background-color: var(--grafico-5);
+}
+
+.composicion-punto--6 {
+  background-color: var(--grafico-6);
+}
+
+/* Nombre de la moneda y, al lado, su código en gris */
+.composicion-nombre {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.composicion-nombre small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--color-texto-suave);
+}
+
+.composicion-fila strong {
+  font-size: 13px;
+}
+
+/* Tasas utilizadas: "1 USD = 887,00 VES" y debajo fecha · fuente (y "Inversa" si aplica) */
+.tasas-utilizadas-lista {
+  list-style: none;
+}
+
+.tasas-utilizadas-fila {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.tasas-utilizadas-fila:first-child {
+  padding-top: 0;
+}
+
+.tasas-utilizadas-fila:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.tasas-utilizadas-fila strong {
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tasas-utilizadas-fila small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-texto-suave);
+}
+
+.tasas-utilizadas-vacio {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--color-texto-suave);
+}
+
 /* ---------- Detalle por cuenta ---------- */
 
 .patrimonio-detalle {
   overflow: hidden;
 }
 
-.patrimonio-seccion-titulo {
-  padding: 14px 16px;
-  font-size: 15px;
-  font-weight: 700;
+/* Encabezado de la tarjeta, separado de la tabla */
+.patrimonio-detalle-encabezado {
+  margin-bottom: 0;
+  padding: 18px 20px 16px;
 }
 
 /* La tabla se puede desplazar de lado en pantallas angostas en vez de romperse */
@@ -181,20 +307,14 @@
   width: 40%;
 }
 
-/* Separación extra entre el saldo (alineado a la derecha) y la tasa usada (alineada a la izquierda) */
-.tabla-patrimonio .columna-tasa {
-  padding-left: 40px;
-}
-
-/* Encabezados en mayúsculas pequeñas sobre fondo gris */
+/* Fila de títulos en mayúsculas pequeñas, sobre fondo crema */
 .tabla-patrimonio th {
-  padding: 8px 16px;
+  padding: 9px 16px;
   background-color: var(--color-superficie-alterna);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  text-align: left;
   color: var(--color-texto-suave);
   white-space: nowrap;
 }
@@ -205,8 +325,17 @@
   vertical-align: middle;
 }
 
-/* Columnas de montos alineadas a la derecha */
-.tabla-patrimonio .columna-numero {
+/* Todas las columnas centradas, menos "Cuenta" (izquierda) y "En <moneda base>" (derecha) */
+.tabla-patrimonio th,
+.tabla-patrimonio td {
+  text-align: center;
+}
+
+.tabla-patrimonio .columna-izquierda {
+  text-align: left;
+}
+
+.tabla-patrimonio .columna-derecha {
   text-align: right;
 }
 
@@ -231,33 +360,17 @@
   font-weight: 700;
 }
 
-/* ---------- Ventana "Tasas usadas" ---------- */
+/* ---------- Pantallas angostas ---------- */
 
-.tasas-usadas {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+@media (max-width: 720px) {
+  /* La ayuda de los filtros se oculta para ahorrar espacio */
+  .patrimonio-filtros-ayuda {
+    display: none;
+  }
 
-.tasa-usada {
-  padding: 10px 12px;
-  border: 1px solid var(--color-borde);
-  border-radius: var(--radio);
-}
-
-.tasa-usada-par {
-  font-weight: 600;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.tasa-usada-detalle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--color-texto-suave);
+  .patrimonio-filtros,
+  .patrimonio-tarjeta,
+  .patrimonio-detalle-encabezado {
+    padding: 16px;
+  }
 }

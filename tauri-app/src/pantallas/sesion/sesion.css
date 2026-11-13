@@ -1,0 +1,308 @@
+/* sesion.css — Estilos de las ventanas "Iniciar sesión", "Crear cuenta" y "Mi perfil" (Entrega 5).
+   Copian la distribución, tamaños de letra y grosores del prototipo, con los colores de la app (azul, crema y blanco). */
+
+/* ---------- Ventana (clase "modal--sesion" sobre el Modal común) ---------- */
+
+.modal.modal--sesion {
+  max-width: 495px;
+  padding: 28px 32px;
+  border: 1px solid var(--color-borde);
+  border-radius: 21px;
+  box-shadow: 0 25px 80px rgba(16, 32, 48, 0.26);
+}
+
+.modal--sesion .modal-cabecera {
+  margin-bottom: 21px;
+  padding: 0;
+}
+
+/* "CUENTAS CLARAS" en mayúsculas pequeñas encima del título */
+.modal--sesion .modal-etiqueta {
+  margin-bottom: 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 2.1px;
+}
+
+.modal--sesion .modal-cabecera h2 {
+  margin-bottom: 6px;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+  line-height: 1.2;
+}
+
+.modal--sesion .modal-subtitulo {
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.modal--sesion .modal-cerrar {
+  border: none;
+  border-radius: 9px;
+}
+
+.modal--sesion .modal-cuerpo {
+  gap: 0;
+  padding: 0;
+}
+
+/* Pie: línea arriba, botones a la derecha, sin fondo gris */
+.modal--sesion .modal-pie {
+  margin-top: 22px;
+  padding: 20px 0 0;
+  background: transparent;
+}
+
+.modal--sesion .modal-pie .boton {
+  padding: 11px 15px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ---------- Pestañas "Iniciar sesión | Crear cuenta" ---------- */
+
+.pestanas-sesion {
+  display: flex;
+  gap: 4px;
+  margin: -3px 0 18px;
+  padding: 5px;
+  border-radius: var(--radio);
+  background-color: var(--color-superficie-alterna);
+}
+
+.pestana-sesion {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-texto-suave);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.pestana-sesion:hover:not(:disabled) {
+  background-color: var(--color-hover);
+}
+
+/* Pestaña de la ventana abierta: blanca y con el azul de la marca */
+.pestana-sesion--activa,
+.pestana-sesion--activa:hover:not(:disabled) {
+  background-color: var(--color-superficie);
+  color: var(--color-primario);
+  box-shadow: 0 1px 6px rgba(27, 45, 62, 0.08);
+}
+
+/* ---------- Campos ---------- */
+
+.formulario-sesion {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.formulario-sesion .campo {
+  gap: 7px;
+}
+
+.formulario-sesion .campo-etiqueta {
+  font-size: 11px;
+  font-weight: 730;
+}
+
+/* Fondo crema; al escribir se pone blanco con borde azul (las casillas de marcar no llevan este estilo) */
+.formulario-sesion .campo input:not([type="checkbox"]),
+.formulario-sesion .campo select {
+  padding: 12px 13px;
+  border: 1px solid var(--color-borde);
+  border-radius: 9px;
+  background-color: var(--color-superficie-alterna);
+  font-size: 12px;
+  outline: none;
+}
+
+.formulario-sesion .campo input:not([type="checkbox"]):focus,
+.formulario-sesion .campo select:focus {
+  border-color: var(--color-primario);
+  background-color: var(--color-superficie);
+  box-shadow: 0 0 0 3px var(--color-celeste-suave);
+}
+
+.formulario-sesion .campo--error input,
+.formulario-sesion .campo--error select {
+  border-color: var(--color-error);
+}
+
+/* Ventana más ancha (ej. "Crear un grupo", "Dividir un gasto") */
+.modal.modal--sesion.modal--ancho {
+  max-width: 670px;
+}
+
+/* Dos campos lado a lado; en pantallas angostas, uno debajo del otro */
+.formulario-dos-columnas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+@media (max-width: 590px) {
+  .formulario-dos-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Texto de ayuda pequeño debajo de un grupo de campos */
+.texto-ayuda-chico {
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+/* Casillas de marcar en dos columnas (ej. amigos a invitar) */
+.lista-casillas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--color-borde);
+  border-radius: 9px;
+  background-color: var(--color-superficie-alterna);
+  cursor: pointer;
+}
+
+.lista-casillas input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+  accent-color: var(--color-primario);
+}
+
+.casilla span {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.casilla small {
+  display: block;
+  font-size: 9px;
+  font-weight: 470;
+  color: var(--color-texto-suave);
+}
+
+@media (max-width: 590px) {
+  .lista-casillas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Ayuda y error de cada campo, más pequeños */
+.formulario-sesion .campo-mensaje {
+  font-size: 10px;
+}
+
+/* Error general en rojo encima de los botones (ej. "Correo o contraseña incorrectos.") */
+.error-formulario {
+  font-size: 11px;
+  font-weight: 630;
+  line-height: 1.7;
+  color: var(--color-error);
+}
+
+/* ---------- Mi perfil ---------- */
+
+.perfil-encabezado {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.perfil-nombre {
+  font-size: 18px;
+  font-weight: 780;
+  letter-spacing: -0.3px;
+}
+
+.perfil-usuario {
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* Datos en filas: nombre del dato a la izquierda y su valor a la derecha */
+.perfil-datos {
+  overflow: hidden;
+  border: 1px solid var(--color-borde);
+  border-radius: 12px;
+}
+
+.perfil-datos div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+}
+
+.perfil-datos div + div {
+  border-top: 1px solid var(--color-borde);
+}
+
+.perfil-datos dt {
+  flex: none;
+  font-size: 11px;
+  font-weight: 730;
+  color: var(--color-texto-suave);
+}
+
+.perfil-datos dd {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.perfil-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-texto-suave);
+}
+
+.perfil-nota svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Aviso amarillo cuando no se pudo actualizar el perfil por falta de conexión */
+.perfil-aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radio);
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+  font-size: 12px;
+}
+
+.perfil-cargando {
+  font-size: 13px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Pantallas angostas ---------- */
+
+@media (max-width: 590px) {
+  .modal.modal--sesion {
+    padding: 24px 20px;
+  }
+}

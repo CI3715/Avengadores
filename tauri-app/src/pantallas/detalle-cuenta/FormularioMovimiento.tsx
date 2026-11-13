@@ -1,4 +1,5 @@
 // FormularioMovimiento.tsx — Ventana para registrar un gasto o un ingreso en una cuenta (Entrega 3): tipo, monto, fecha, categoría y nota opcional.
+// Desde el detalle de una cuenta, la cuenta ya está elegida. Desde "Mis cuentas" aparece primero el campo "Cuenta" para elegirla.
 // La moneda es siempre la de la cuenta; el usuario no la elige.
 // Las validaciones (monto positivo, decimales, categoría, fecha) las hace el núcleo; aquí solo se muestra el error que devuelva.
 // Antes de un gasto que deja la cuenta en negativo se pide confirmación (RF-LIB-04).
@@ -14,16 +15,17 @@ import { useCategorias } from "../../hooks/useCategorias";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
-import type { DetalleCuentaDto } from "../../tipos/cuenta";
+import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
 import type { RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioMovimiento.css";
 
 // Campos del formulario que pueden mostrar un error
-type Campo = "tipo" | "monto" | "fecha" | "categoria" | "nota";
+type Campo = "cuenta" | "tipo" | "monto" | "fecha" | "categoria" | "nota";
 
 // El núcleo nombra los campos a su manera; aquí se traducen a los campos del formulario
 const CAMPO_SEGUN_NUCLEO: Record<string, Campo> = {
+  cuenta_id: "cuenta",
   tipo_movimiento: "tipo",
   monto: "monto",
   fecha: "fecha",
@@ -34,16 +36,57 @@ const CAMPO_SEGUN_NUCLEO: Record<string, Campo> = {
 
 const ID_FORMULARIO = "formulario-movimiento";
 
+// Lo que el formulario necesita de la cuenta, venga del detalle de la cuenta o de la lista de "Mis cuentas"
+interface CuentaDelMovimiento {
+  id: string;
+  nombre: string;
+  moneda: string;
+  simbolo: string;
+  saldoActual: string;     // texto decimal del núcleo, solo para avisar si un gasto deja la cuenta en negativo
+  saldoFormateado: string; // saldo tal como lo formatea el núcleo, ej. "$ 120,00"
+}
+
+function desdeDetalle(cuenta: DetalleCuentaDto): CuentaDelMovimiento {
+  return {
+    id: cuenta.cuenta_id,
+    nombre: cuenta.nombre,
+    moneda: cuenta.moneda,
+    simbolo: cuenta.simbolo_moneda,
+    saldoActual: cuenta.saldo_actual,
+    saldoFormateado: cuenta.saldo_actual_formateado,
+  };
+}
+
+function desdeLista(cuenta: CuentaDto): CuentaDelMovimiento {
+  return {
+    id: cuenta.id,
+    nombre: cuenta.nombre,
+    moneda: cuenta.moneda,
+    simbolo: cuenta.simbolo_moneda,
+    saldoActual: cuenta.saldo_actual,
+    saldoFormateado: cuenta.saldo_formateado,
+  };
+}
+
+// Se pasa una de las dos: `cuenta` (desde el detalle, ya elegida) o `cuentas` (desde Mis cuentas, se elige en el formulario)
 interface FormularioMovimientoProps {
-  cuenta: DetalleCuentaDto; // cuenta donde se anota el movimiento (moneda, símbolo y saldo actual)
+  cuenta?: DetalleCuentaDto; // cuenta donde se anota el movimiento; no se muestra el campo "Cuenta"
+  cuentas?: CuentaDto[];     // cuentas para elegir en el campo "Cuenta"
   onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<unknown>;
   onCerrar: () => void;
 }
 
-function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovimientoProps) {
+function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: FormularioMovimientoProps) {
   const { categorias, cargando: cargandoCategorias, error: errorCategorias, crearCategoria } = useCategorias();
   // true mientras se muestra el mini formulario "Nueva categoría"
   const [creandoCategoria, setCreandoCategoria] = useState(false);
+
+  // Cuentas posibles: la del detalle, o todas las de Mis cuentas (entonces se muestra el campo "Cuenta")
+  const eligeCuenta = cuentas !== undefined;
+  const opcionesCuenta = cuentas ? cuentas.map(desdeLista) : cuenta ? [desdeDetalle(cuenta)] : [];
+  const [cuentaId, setCuentaId] = useState(opcionesCuenta[0]?.id ?? "");
+  // Cuenta elegida (si la elegida ya no está, se usa la primera)
+  const cuentaElegida = opcionesCuenta.find((c) => c.id === cuentaId) ?? opcionesCuenta[0];
 
   // Valores del formulario
   const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
@@ -63,8 +106,8 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
   function limpiarError(campo: Campo) {
     setErrores((actuales) => ({ ...actuales, [campo]: undefined }));
     setErrorGeneral(null);
-    // Si cambia el monto o el tipo, la advertencia anterior ya no aplica
-    if (campo === "monto" || campo === "tipo") setConfirmandoNegativo(false);
+    // Si cambia la cuenta, el monto o el tipo, la advertencia anterior ya no aplica
+    if (campo === "cuenta" || campo === "monto" || campo === "tipo") setConfirmandoNegativo(false);
   }
 
   // Muestra el error del núcleo debajo del campo indicado, o arriba si es general
@@ -81,6 +124,7 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
     evento.preventDefault();
     setErrores({});
     setErrorGeneral(null);
+    if (!cuentaElegida) return;
 
     // 1. Pasar el monto escrito ("50,00") al formato del núcleo ("50.00")
     const montoNucleo = entradaMontoParaNucleo(monto);
@@ -90,19 +134,19 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
     }
 
     // 2. Si es un gasto que deja la cuenta en negativo, primero se pide confirmación
-    if (tipo === "Gasto" && !confirmandoNegativo && gastoDejaSaldoNegativo(cuenta.saldo_actual, montoNucleo)) {
+    if (tipo === "Gasto" && !confirmandoNegativo && gastoDejaSaldoNegativo(cuentaElegida.saldoActual, montoNucleo)) {
       setConfirmandoNegativo(true);
       return;
     }
 
-    // 3. Enviar al núcleo; si acepta, se cierra la ventana y el detalle se recarga
+    // 3. Enviar al núcleo; si acepta, se cierra la ventana y la pantalla de atrás se recarga
     setGuardando(true);
     try {
       await onRegistrar({
-        cuenta_id: cuenta.cuenta_id,
+        cuenta_id: cuentaElegida.id,
         tipo_movimiento: tipo,
         monto: montoNucleo,
-        moneda: cuenta.moneda,
+        moneda: cuentaElegida.moneda,
         categoria_id: categoriaId,
         descripcion: nota,
         fecha,
@@ -131,7 +175,7 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
       <button type="button" className="boton boton--secundario" onClick={onCerrar} disabled={guardando}>
         Cancelar
       </button>
-      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando}>
+      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando || !cuentaElegida}>
         {guardando ? "Guardando…" : tipo === "Gasto" ? "Registrar gasto" : "Registrar ingreso"}
       </button>
     </>
@@ -140,7 +184,7 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
   return (
     <Modal
       titulo="Registrar movimiento"
-      subtitulo={`En ${cuenta.nombre} · ${cuenta.moneda}`}
+      subtitulo={cuentaElegida ? `En ${cuentaElegida.nombre} · ${cuentaElegida.moneda}` : undefined}
       onCerrar={onCerrar}
       pie={pie}
       bloqueado={guardando}
@@ -148,6 +192,27 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
       <form id={ID_FORMULARIO} className="formulario-movimiento" onSubmit={enviar} noValidate>
         {errorGeneral && <MensajeError mensaje={errorGeneral} />}
         {errorCategorias && <MensajeError mensaje={errorCategorias.mensaje} />}
+
+        {/* Solo desde "Mis cuentas": elegir en qué cuenta se anota ("Banco principal · USD") */}
+        {eligeCuenta && (
+          <CampoFormulario etiqueta="Cuenta" htmlFor="movimiento-cuenta" error={errores.cuenta}>
+            <select
+              id="movimiento-cuenta"
+              value={cuentaElegida?.id ?? ""}
+              onChange={(e) => {
+                setCuentaId(e.target.value);
+                limpiarError("cuenta");
+              }}
+              disabled={guardando}
+            >
+              {opcionesCuenta.map((opcion) => (
+                <option key={opcion.id} value={opcion.id}>
+                  {opcion.nombre} · {opcion.moneda}
+                </option>
+              ))}
+            </select>
+          </CampoFormulario>
+        )}
 
         <CampoFormulario etiqueta="Tipo" error={errores.tipo}>
           <SelectorTipoMovimiento
@@ -163,7 +228,7 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
         {/* Monto con el símbolo de la moneda de la cuenta delante */}
         <CampoFormulario etiqueta="Monto" htmlFor="movimiento-monto" error={errores.monto}>
           <div className="campo-monto">
-            <span className="campo-monto-simbolo">{cuenta.simbolo_moneda}</span>
+            <span className="campo-monto-simbolo">{cuentaElegida?.simbolo}</span>
             <input
               id="movimiento-monto"
               type="text"
@@ -260,7 +325,7 @@ function FormularioMovimiento({ cuenta, onRegistrar, onCerrar }: FormularioMovim
             <Icono nombre="alerta" />
             <p>
               Este gasto dejará la cuenta con saldo negativo. Saldo actual:{" "}
-              <strong className="monto">{cuenta.saldo_actual_formateado}</strong>. ¿Quieres registrarlo de todas formas?
+              <strong className="monto">{cuentaElegida?.saldoFormateado}</strong>. ¿Quieres registrarlo de todas formas?
             </p>
           </div>
         )}

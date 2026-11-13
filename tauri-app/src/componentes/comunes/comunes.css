@@ -40,6 +40,16 @@
   font-weight: 700;
 }
 
+/* Texto pequeño en mayúsculas encima del título (ej. "DIVISAS LOCALES") */
+.modal-etiqueta {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primario);
+}
+
 .modal-subtitulo {
   margin-top: 2px;
   font-size: 13px;
@@ -57,6 +67,10 @@
   border-radius: var(--radio);
   background-color: var(--color-superficie-alterna);
   color: var(--color-texto);
+}
+
+.modal-cerrar:hover {
+  background-color: var(--color-hover);
 }
 
 /* Cuerpo: los campos van en columna y hace scroll si el contenido es largo. */
@@ -196,7 +210,7 @@
 }
 
 .selector-tipo-opcion:hover:not(:disabled) {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Opción elegida: borde más grueso y fondo verde suave */
@@ -267,7 +281,7 @@
 }
 
 .filtro-opcion:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Opción elegida: rellena con el color de la marca */
@@ -300,7 +314,7 @@
 }
 
 .filtro-desplegable select:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* La flecha no recibe clics: el clic llega al select que está debajo */
@@ -309,4 +323,95 @@
   right: 12px;
   color: var(--color-texto-suave);
   pointer-events: none;
+}
+
+/* ---------- Avatar ---------- */
+
+/* Círculo con las iniciales, con un borde blanco */
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 37px;
+  height: 37px;
+  border: 2px solid var(--color-superficie);
+  border-radius: 50%;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.avatar--chico {
+  width: 31px;
+  height: 31px;
+  font-size: 9px;
+}
+
+.avatar--grande {
+  width: 64px;
+  height: 64px;
+  font-size: 20px;
+}
+
+/* ---------- AccesoCompartido (sin sesión / sesión vencida / sin conexión) ---------- */
+
+/* Tarjeta blanca alta con todo centrado */
+.acceso-compartido {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 440px;
+  padding: 38px 20px;
+  border: 1px solid var(--color-borde);
+  border-radius: 20px;
+  background-color: var(--color-superficie);
+  text-align: center;
+}
+
+/* Cuadro del candado con fondo azul clarito */
+.acceso-arte {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 83px;
+  height: 83px;
+  margin-bottom: 22px;
+  border-radius: 25px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.acceso-arte--sin-conexion {
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+}
+
+.acceso-compartido h2 {
+  margin-bottom: 8px;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+
+.acceso-compartido > p {
+  max-width: 400px;
+  margin-bottom: 20px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--color-texto-suave);
+}
+
+.acceso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.acceso-compartido > .acceso-nota {
+  margin: 20px 0 0;
+  font-size: 10px;
 }

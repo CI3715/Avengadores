@@ -1,5 +1,8 @@
-// CabeceraPagina.tsx — Franja blanca superior de cada pantalla: título, subtítulo opcional, distintivo y el usuario local
+// CabeceraPagina.tsx — Franja blanca superior de cada pantalla: título y subtítulo a la izquierda, y el menú de usuario a la derecha.
+// Si la sesión venció, debajo aparece el aviso "Tu sesión venció, inicia sesión de nuevo" (Entrega 5); lo personal sigue funcionando.
 import Icono from "../comunes/Icono";
+import MenuUsuario from "./MenuUsuario";
+import { useSesion } from "../../hooks/useSesion";
 
 interface CabeceraPaginaProps {
   titulo: string;
@@ -7,33 +10,38 @@ interface CabeceraPaginaProps {
 }
 
 function CabeceraPagina({ titulo, subtitulo }: CabeceraPaginaProps) {
-  return (
-    <header className="cabecera">
-      {/* Izquierda: título y subtítulo de la pantalla. */}
-      <div className="cabecera-titulos">
-        <h1>{titulo}</h1>
-        {subtitulo && <p className="cabecera-subtitulo">{subtitulo}</p>}
-      </div>
-      {/* Derecha: indicadores fijos de la app. */}
-      <div className="cabecera-extras">
-        {/* Recuerda al usuario que todo se guarda localmente */}
-        {/* <span className="cabecera-distintivo">
-          <Icono nombre="candado" tamano={14} />
-          Datos solo en este dispositivo
-        </span> */}
+  const { sesionVencida, abrirVentana, descartarAvisoVencida } = useSesion();
 
-        {/* Usuario local fijo, PARA ESTA ENTREGA 2 no hay registro ni inico de sesion*/}
-        <div className="cabecera-usuario">
-          <span className="cabecera-avatar">
-            <Icono nombre="usuario" />
-          </span>
-          <div>
-            <p className="cabecera-usuario-nombre">Usuario local</p>
-            <p className="cabecera-usuario-detalle">Sin cuenta registrada</p>
-          </div>
+  return (
+    <>
+      <header className="cabecera">
+        {/* Izquierda: título y subtítulo de la pantalla. */}
+        <div className="cabecera-titulos">
+          <h1>{titulo}</h1>
+          {subtitulo && <p className="cabecera-subtitulo">{subtitulo}</p>}
         </div>
-      </div>
-    </header>
+        {/* Derecha: el usuario (iniciar sesión, crear cuenta, mi perfil, cerrar sesión) */}
+        <div className="cabecera-extras">
+          <MenuUsuario />
+        </div>
+      </header>
+
+      {/* Aviso de sesión vencida, con atajo para volver a entrar */}
+      {sesionVencida && (
+        <div className="aviso-sesion" role="status">
+          <Icono nombre="alerta" tamano={16} />
+          <p>
+            <strong>Tu sesión venció, inicia sesión de nuevo.</strong> Tus cuentas personales siguen disponibles.
+          </p>
+          <button type="button" className="aviso-sesion-boton" onClick={() => abrirVentana("iniciar-sesion")}>
+            Iniciar sesión
+          </button>
+          <button type="button" className="aviso-sesion-cerrar" onClick={descartarAvisoVencida} aria-label="Cerrar aviso">
+            <Icono nombre="cerrar" tamano={14} />
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

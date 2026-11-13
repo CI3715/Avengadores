@@ -3,8 +3,18 @@ use std::fs;
 use std::path::PathBuf;
 
 const SERVICE_NAME: &str = "cuentas_claras_desktop";
+
+// Las pruebas usan otra entrada del llavero y otro archivo de respaldo,
+// así correr `cargo test` nunca borra la sesión real de quien usa la app.
+#[cfg(not(test))]
 const USER_KEY: &str = "token_sesion_activo";
+#[cfg(test)]
+const USER_KEY: &str = "token_sesion_pruebas";
+
+#[cfg(not(test))]
 const ARCHIVO_FALLBACK: &str = ".token_sesion_fallback";
+#[cfg(test)]
+const ARCHIVO_FALLBACK: &str = ".token_sesion_fallback_pruebas";
 
 /// Resuelve la ruta del archivo de fallback local cuando el entorno (ej. contenedor, headless o WSL sin dbus)
 /// no dispone de servicio de llavero del SO.

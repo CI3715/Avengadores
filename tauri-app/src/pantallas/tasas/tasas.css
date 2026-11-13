@@ -1,149 +1,225 @@
-/* tasas.css — Estilos de la pantalla "Tasas de cambio": barra con el selector "Ver tasas hacia" y el botón "Nueva tasa",
-   grilla de tarjetas (una por moneda) y la tarjeta punteada para registrar otra tasa. */
-
-/* Barra superior: selector a la izquierda y botón a la derecha; en pantallas angostas el botón baja */
-.tasas-barra {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-/* Ancho del selector "Ver tasas hacia" */
-.tasas-hacia {
-  width: 100%;
-  max-width: 260px;
-}
+/* tasas.css — Estilos de la pantalla "Monedas y tasas" y del historial de una fuente: encabezado de cada sección,
+   tabla de tasas vigentes (Fuente | Moneda | Valor | Variación | Fecha | papelera), tasa vigente en grande,
+   tabla del historial y tarjetas del "Catálogo de monedas". */
 
 .tasas-cargando {
   padding: 24px 0;
   color: var(--color-texto-suave);
 }
 
-/* Grilla de tarjetas: tantas columnas como quepan, de al menos 240 px */
-.tasas-grilla {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
-}
+/* ---------- Secciones ---------- */
 
-/* ---------- Tarjeta de una tasa ---------- */
-
-/* La tarjeta es un botón (abre el historial): se quitan los estilos de botón y se resalta al pasar el ratón */
-.tarjeta-tasa {
+/* Cada sección apila su encabezado y su contenido */
+.seccion-tasas,
+.seccion-monedas {
   display: flex;
   flex-direction: column;
-  padding: 16px;
-  text-align: left;
+  gap: 14px;
 }
 
-.tarjeta-tasa:hover {
-  border-color: var(--color-primario);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+/* Línea fina que separa la sección de monedas de la de tasas */
+.seccion-monedas {
+  margin-top: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-borde);
 }
 
-/* Los textos de la tarjeta son <span> (un botón no admite <p>): se muestran uno debajo del otro */
-.tarjeta-tasa-nombre,
-.tarjeta-tasa-par,
-.tarjeta-tasa-valor,
-.tarjeta-tasa-unidad,
-.tarjeta-tasa-pie {
-  display: block;
-}
-
-/* Código de la moneda, nombre y par en una fila */
-.tarjeta-tasa-cabecera {
+/* Título y descripción a la izquierda, botones a la derecha; en pantallas angostas los botones bajan */
+.seccion-encabezado {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
 }
 
-/* Cuadro gris con el código de la moneda (USD, USDT…) */
-.tarjeta-tasa-codigo {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 38px;
-  height: 38px;
-  padding: 0 4px;
-  border-radius: var(--radio);
-  background-color: var(--color-primario-suave);
-  color: var(--color-primario);
-  font-size: 11px;
+.seccion-titulo {
+  font-size: 18px;
   font-weight: 700;
 }
 
-/* min-width: 0 permite que el nombre largo se corte con "…" */
-.tarjeta-tasa-titulos {
-  min-width: 0;
+.seccion-subtitulo {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-texto-suave);
 }
 
-.tarjeta-tasa-nombre {
+/* Filtros y botón "Registrar tasa" juntos */
+.seccion-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- Tablas de tasas (vigentes e historial) ---------- */
+
+.tabla-tasas-tarjeta {
+  overflow: hidden;
+}
+
+/* La tabla se puede desplazar de lado en pantallas angostas en vez de romperse */
+.tabla-tasas-contenedor {
+  overflow-x: auto;
+}
+
+/* table-layout: fixed hace que cada columna respete el ancho de su <col> */
+.tabla-tasas {
+  width: 100%;
+  min-width: 760px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+/* Reparto del ancho: Fuente | Moneda | Valor | Variación | Fecha | papelera */
+.tabla-tasas .col-fuente {
+  width: 26%;
+}
+
+.tabla-tasas .col-moneda {
+  width: 16%;
+}
+
+.tabla-tasas .col-valor {
+  width: 18%;
+}
+
+.tabla-tasas .col-variacion {
+  width: 16%;
+}
+
+.tabla-tasas .col-fecha {
+  width: 16%;
+}
+
+.tabla-tasas .col-accion {
+  width: 8%;
+}
+
+/* Historial: Valor | Variación | Fecha | papelera */
+.tabla-tasas--historial {
+  min-width: 520px;
+}
+
+.tabla-tasas--historial .col-valor {
+  width: 30%;
+}
+
+.tabla-tasas--historial .col-variacion {
+  width: 28%;
+}
+
+.tabla-tasas--historial .col-fecha {
+  width: 30%;
+}
+
+.tabla-tasas--historial .col-accion {
+  width: 12%;
+}
+
+/* Encabezados en mayúsculas pequeñas sobre fondo gris */
+.tabla-tasas th {
+  padding: 8px 16px;
+  background-color: var(--color-superficie-alterna);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-suave);
+  white-space: nowrap;
+}
+
+.tabla-tasas td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-borde);
+  vertical-align: middle;
+}
+
+/* Todas las columnas centradas, así la tabla mantiene su proporción al cambiar el tamaño de la ventana */
+.tabla-tasas th,
+.tabla-tasas td {
+  text-align: center;
+}
+
+/* Excepto la fuente (primera columna de la tabla principal), alineada a la izquierda */
+.tabla-tasas .columna-izquierda {
+  text-align: left;
+}
+
+/* Y la papelera de la tabla principal, pegada a la derecha */
+.tabla-tasas .columna-derecha {
+  text-align: right;
+}
+
+.tabla-tasas .columna-derecha .boton-icono {
+  margin-left: auto;
+}
+
+/* En el historial la papelera también va centrada */
+.tabla-tasas--historial .boton-icono {
+  margin: 0 auto;
+}
+
+/* Las filas de la tabla principal abren el historial: se resaltan al pasar el ratón */
+.tabla-tasas-fila {
+  cursor: pointer;
+}
+
+.tabla-tasas-fila:hover {
+  background-color: var(--color-hover);
+}
+
+/* Fuente en negrita (la moneda va en texto normal) */
+.tabla-tasas-fuente {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.tarjeta-tasa-par {
+/* "3 tasas en el historial" debajo de la fuente */
+.tabla-tasas-detalle {
   font-size: 12px;
   color: var(--color-texto-suave);
 }
 
-/* Valor grande de la tasa */
-.tarjeta-tasa-valor {
-  font-size: 26px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.tarjeta-tasa-unidad {
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
-/* Fuente y fecha, separadas del valor por una línea fina */
-.tarjeta-tasa-pie {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-borde);
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
-/* ---------- Tarjeta punteada "Registrar otra tasa" ---------- */
-
-.tarjeta-tasa-nueva {
-  display: flex;
-  flex-direction: column;
+/* Marca "Usada en tu patrimonio" con su ícono, debajo de la fuente */
+.tabla-tasas-usada {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 160px;
-  padding: 16px;
-  border: 2px dashed var(--color-borde-fuerte);
-  border-radius: var(--radio-grande);
-  background: transparent;
-  color: var(--color-texto);
-  font-size: 14px;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.tabla-tasas-valor {
   font-weight: 600;
 }
 
-.tarjeta-tasa-nueva:hover {
-  border-color: var(--color-primario);
-  background-color: var(--color-primario-suave);
-  color: var(--color-primario);
+/* "—" en gris cuando no hay variación que mostrar */
+.tabla-tasas-sin-dato {
+  color: var(--color-texto-suave);
 }
 
-/* En la tarjeta, la insignia de variación va pegada a la derecha */
-.tarjeta-tasa-cabecera .insignia {
-  margin-left: auto;
+/* En el historial: fecha con las marcas "Vigente" o "Primera tasa" al lado, centradas en la celda */
+.tabla-tasas-fecha {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
-/* ---------- Historial de un par: tasa vigente ---------- */
+/* Nota gris al pie de la tabla */
+.tabla-tasas-nota {
+  padding: 10px 16px;
+  border-top: 1px solid var(--color-borde);
+  background-color: var(--color-superficie-alterna);
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+/* ---------- Historial: tasa vigente en grande ---------- */
 
 .tasa-vigente {
   padding: 18px 20px;
@@ -165,114 +241,125 @@
   overflow-wrap: anywhere;
 }
 
-.tasa-vigente-equivalencia {
-  font-size: 13px;
-}
-
 .tasa-vigente-detalle {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--color-texto-suave);
 }
 
-/* ---------- Historial de un par: lista ---------- */
-
-.historial-tasas {
-  overflow: hidden;
-}
-
 /* "Historial" a la izquierda y "N tasas registradas" a la derecha */
-.historial-tasas-cabecera {
+.historial-cabecera {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--color-borde);
 }
 
-.historial-tasas-cabecera h2 {
+.historial-cabecera h2 {
   font-size: 15px;
   font-weight: 700;
 }
 
-.historial-tasas-cabecera span {
+.historial-cabecera span {
   font-size: 12px;
   color: var(--color-texto-suave);
 }
 
-.historial-tasas-lista {
+/* ---------- Catálogo de monedas ---------- */
+
+/* Tarjetas en dos columnas; en pantallas angostas, una */
+.monedas-grilla {
   list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
-/* Fila: fuente y fecha | marcas | valor | papelera */
-.historial-tasa {
+@media (max-width: 640px) {
+  .monedas-grilla {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Cuadro del símbolo | código y nombre | decimales */
+.tarjeta-moneda {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--color-borde);
+  gap: 14px;
+  padding: 16px 18px;
 }
 
-.historial-tasa-datos {
+/* Cuadro de color con el símbolo de la moneda ($, Bs., €, USDT…) */
+.moneda-simbolo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0 4px;
+  border-radius: var(--radio);
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Colores del cuadro, uno por posición en el catálogo (se repiten) */
+.moneda-simbolo--1 {
+  background-color: var(--moneda-fondo-1);
+  color: var(--grafico-1);
+}
+
+.moneda-simbolo--2 {
+  background-color: var(--moneda-fondo-2);
+  color: var(--grafico-5);
+}
+
+.moneda-simbolo--3 {
+  background-color: var(--moneda-fondo-3);
+  color: var(--grafico-3);
+}
+
+.moneda-simbolo--4 {
+  background-color: var(--moneda-fondo-4);
+  color: var(--grafico-2);
+}
+
+.moneda-simbolo--5 {
+  background-color: var(--moneda-fondo-5);
+  color: var(--grafico-4);
+}
+
+/* min-width: 0 permite que un nombre largo se corte con "…" */
+.tarjeta-moneda-textos {
   flex: 1;
   min-width: 0;
 }
 
-.historial-tasa-fuente {
-  font-weight: 600;
+/* Código en negrita con sus insignias ("Base", "Propia") al lado */
+.tarjeta-moneda-codigo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tarjeta-moneda-nombre {
+  font-size: 12px;
+  color: var(--color-texto-suave);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.historial-tasa-fecha {
+.tarjeta-moneda-decimales {
+  flex: none;
   font-size: 12px;
   color: var(--color-texto-suave);
-}
-
-.historial-tasa-marcas {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.historial-tasa-valor {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* Nota gris al pie de la lista */
-.historial-tasas-nota {
-  padding: 10px 16px;
-  background-color: var(--color-superficie-alterna);
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
-/* Pantallas angostas: las marcas bajan debajo de la fuente */
-@media (max-width: 560px) {
-  .historial-tasa {
-    flex-wrap: wrap;
-  }
-
-  .historial-tasa-marcas {
-    order: 3;
-    width: 100%;
-    justify-content: flex-start;
-  }
-}
-
-/* Marca "Usada en tu patrimonio" debajo de la fuente y la fecha, con su ícono */
-.tarjeta-tasa-usada {
-  display: flex;        /* en su propia línea */
-  width: fit-content;   /* solo tan ancha como su texto */
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
 }

@@ -21,7 +21,20 @@ export type NombreIcono =
   | "patrimonio"
   | "intercambiar"
   | "papelera"
-  | "abajo";
+  | "abajo"
+  | "escudo"
+  | "destello"
+  | "actividad"
+  | "entrar"
+  | "salir"
+  | "recargar"
+  | "amigos"
+  | "buscar"
+  | "check"
+  | "sin-conexion"
+  | "grupo"
+  | "recibo"
+  | "campana";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -72,6 +85,89 @@ const trazos: Record<NombreIcono, ReactNode> = {
     <>
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </>
+  ),
+  // Escudo con una marca: aviso "Primero, tu privacidad."
+  escudo: (
+    <>
+      <path d="M12 21s7.5-3.6 7.5-9.5V5.6L12 3 4.5 5.6v5.9C4.5 17.4 12 21 12 21z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  // Estrella de cuatro puntas: título "Tu panorama financiero" del banner de Mis cuentas
+  destello: (
+    <>
+      <path d="M12 3.5 13.7 10l6.3 2-6.3 2L12 20.5 10.3 14 4 12l6.3-2z" />
+      <path d="M19 3v3M17.5 4.5h3" />
+    </>
+  ),
+  // Línea de pulso: tarjeta "Actividad reciente"
+  actividad: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  // Sesión: entrar (flecha hacia la puerta) y salir (flecha hacia afuera)
+  entrar: (
+    <>
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 16l4-4-4-4M14 12H4" />
+    </>
+  ),
+  salir: (
+    <>
+      <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" />
+      <path d="M15 16l4-4-4-4M19 12H9" />
+    </>
+  ),
+  // Flecha en círculo: volver a intentar
+  recargar: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.7" />
+      <path d="M20 4v4h-4" />
+    </>
+  ),
+  // Dos personas: pantalla "Amigos"
+  amigos: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.1.7 3.5 2.8 3.5 5.7" />
+    </>
+  ),
+  // Lupa: buscar un usuario
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.4-4.4" />
+    </>
+  ),
+  // Marca de visto: amistad confirmada
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  // Cuadro con personas: pantalla "Grupos"
+  grupo: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="M5.5 17c.5-1.8 1.8-2.8 3.5-2.8s3 1 3.5 2.8M15.5 9h3M15.5 12.5h3" />
+    </>
+  ),
+  // Recibo: un gasto compartido
+  recibo: (
+    <>
+      <path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5z" />
+      <path d="M8.5 10h7M8.5 14h5" />
+    </>
+  ),
+  // Campana: invitaciones por responder
+  campana: (
+    <>
+      <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-3 7.5-3 7.5h18s-3-1-3-7.5" />
+      <path d="M10.3 20a2 2 0 0 0 3.4 0" />
+    </>
+  ),
+  // Señal tachada: sin conexión con el servidor
+  "sin-conexion": (
+    <>
+      <path d="m3 3 18 18" />
+      <path d="M8.5 8.7A13 13 0 0 1 21 9.5M3 9.5a13 13 0 0 1 2.4-1.5M6 13a8.5 8.5 0 0 1 4-2M14.5 11.4A8.5 8.5 0 0 1 18 13" />
+      <path d="M9.5 16.5a3.5 3.5 0 0 1 5 0M12 20h.01" />
     </>
   ),
   // Acciones y mensajes.

@@ -32,10 +32,11 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
         </colgroup>
         <thead>
           <tr>
-            <th>Cuenta</th>
-            <th className="columna-numero">Saldo</th>
-            {hayConversionPorCuenta && <th className="columna-tasa">Tasa usada</th>}
-            {hayConversionPorCuenta && <th className="columna-numero">En {monedaBase}</th>}
+            {/* Cuenta a la izquierda, "En <base>" a la derecha y el resto centrado */}
+            <th className="columna-izquierda">Cuenta</th>
+            <th>Saldo</th>
+            {hayConversionPorCuenta && <th>Tasa usada</th>}
+            {hayConversionPorCuenta && <th className="columna-derecha">En {monedaBase}</th>}
           </tr>
         </thead>
         <tbody>
@@ -47,7 +48,7 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
             return (
               <tr key={cuenta.cuenta_id}>
                 {/* Cuenta: ícono del tipo, nombre y "Efectivo · VES" */}
-                <td>
+                <td className="columna-izquierda">
                   <div className="tabla-patrimonio-cuenta">
                     <span className="cuenta-icono">{tipo && <Icono nombre={tipo} />}</span>
                     <div>
@@ -61,11 +62,11 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
                 </td>
 
                 {/* Saldo en la moneda de la cuenta */}
-                <td className="columna-numero monto">{cuenta.saldo_formateado}</td>
+                <td className="monto">{cuenta.saldo_formateado}</td>
 
                 {/* Tasa usada: sin conversión, falta tasa, o la tasa que aplicó el núcleo */}
                 {hayConversionPorCuenta && (
-                  <td className="columna-tasa">
+                  <td>
                     {yaEnBase ? (
                       <>
                         <p>Sin conversión</p>
@@ -89,7 +90,7 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
 
                 {/* Saldo convertido a la moneda base ("—" si falta la tasa) */}
                 {hayConversionPorCuenta && (
-                  <td className="columna-numero monto tabla-patrimonio-convertido">
+                  <td className="columna-derecha monto tabla-patrimonio-convertido">
                     {yaEnBase ? cuenta.saldo_formateado : cuenta.saldo_convertido_formateado ?? "—"}
                   </td>
                 )}

@@ -6,13 +6,15 @@ import "./comunes.css";
 interface ModalProps {
   titulo: string;
   subtitulo?: string;
+  etiqueta?: string; // texto pequeño en mayúsculas encima del título (ej. "DIVISAS LOCALES")
   onCerrar: () => void;
   pie?: ReactNode;
   bloqueado?: boolean;
+  clase?: string;    // clase extra para cambiar el aspecto de una ventana en particular (ej. "modal--sesion")
   children: ReactNode;
 }
 
-function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }: ModalProps) {
+function Modal({ titulo, subtitulo, etiqueta, onCerrar, pie, bloqueado = false, clase, children }: ModalProps) {
   //precionas la tecla Escape para cerrar; se quita el listener al desmontar el modal
   useEffect(() => {
     function alPresionarTecla(evento: KeyboardEvent) {
@@ -33,10 +35,11 @@ function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }
     >
       {/*ventana modal*/}
       {/*se agregan los atributos role="dialog" y aria-modal="true" para accesibilidad, indicando que es un diálogo modal y que el contenido detrás de él no es accesible mientras está abierto*/}
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <div className={clase ? `modal ${clase}` : "modal"} role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
       {/*cabecera con título, subtítulo y botón cerrar*/}
         <header className="modal-cabecera">
           <div>
+            {etiqueta && <p className="modal-etiqueta">{etiqueta}</p>}
             <h2 id="modal-titulo">{titulo}</h2>
             {subtitulo && <p className="modal-subtitulo">{subtitulo}</p>}
           </div>

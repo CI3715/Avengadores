@@ -51,5 +51,5 @@ export interface PatrimonioDto {
   tasa_faltante_aviso: string | null;          // texto que nombra el par que falta; null si no falta ninguna
 
   // ---- Pares que faltan, separados en origen y destino ----
-  tasas_faltantes?: TasaFaltanteDto[]; // pares que faltan, para abrir "Nueva tasa" con el par ya elegido
+  tasas_faltantes?: TasaFaltanteDto[]; // pares que faltan, para abrir "Registrar tasa de cambio" con el par ya elegido
 }
