@@ -69,6 +69,10 @@
   color: var(--color-texto);
 }
 
+.modal-cerrar:hover {
+  background-color: var(--color-hover);
+}
+
 /* Cuerpo: los campos van en columna y hace scroll si el contenido es largo. */
 .modal-cuerpo {
   display: flex;
@@ -206,7 +210,7 @@
 }
 
 .selector-tipo-opcion:hover:not(:disabled) {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Opción elegida: borde más grueso y fondo verde suave */
@@ -277,7 +281,7 @@
 }
 
 .filtro-opcion:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Opción elegida: rellena con el color de la marca */
@@ -310,7 +314,7 @@
 }
 
 .filtro-desplegable select:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* La flecha no recibe clics: el clic llega al select que está debajo */

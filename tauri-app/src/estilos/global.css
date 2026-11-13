@@ -81,7 +81,7 @@ button:disabled {
 }
 
 .boton--secundario:hover:not(:disabled) {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Cualquier botón desactivado se ve más claro */
@@ -140,7 +140,7 @@ button:disabled {
 }
 
 .boton-volver:hover {
-  background-color: var(--color-primario-suave);
+  background-color: var(--color-hover);
 }
 
 /* Párrafo de explicación dentro de una ventana (ej. confirmar eliminar) */
@@ -193,8 +193,9 @@ button:disabled {
   border-radius: var(--radio-grande);
 }
 
-/* Montos de dinero: tipografía monoespaciada para que las cifras se alineen */
+/* Montos de dinero: todas las cifras del mismo ancho para que se alineen una debajo de la otra */
 .monto {
   font-family: var(--fuente-montos);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

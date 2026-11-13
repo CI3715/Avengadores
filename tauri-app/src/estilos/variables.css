@@ -29,8 +29,11 @@
   --color-advertencia-suave: #fdf5e1;
   --color-advertencia-texto: #7a5200;
   --color-gris-suave: #eceef0;         /* fondo de botones discretos (ej. "Corregir") */
-  --color-celeste-suave: #d6ecfa;      /* hover de botones discretos */
+  --color-celeste-suave: #d6ecfa;      /* azul clarito */
   --color-celeste-texto: #1f6fa3;
+
+  /* Fondo al pasar el ratón por botones, filas y opciones de toda la app (azul clarito, no el crema del fondo) */
+  --color-hover: var(--color-celeste-suave);
 
   /* Colores de las porciones del gráfico circular (se repiten si hay más cuentas que colores) */
   --grafico-1: #2D4760;
@@ -47,9 +50,10 @@
   --moneda-fondo-4: #fcefe1;
   --moneda-fondo-5: #f8e7e7;
 
-  /* Tipografía: fuentes del sistema, la app debe funcionar sin internet (RNF-03) */
-  --fuente-texto: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fuente-montos: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  /* Tipografía: Inter, guardada dentro de la app (se carga en main.tsx), así funciona sin internet (RNF-03).
+     Si por algo no carga, se usan las fuentes del sistema. Los montos usan la misma letra con cifras de igual ancho (ver .monto) */
+  --fuente-texto: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fuente-montos: var(--fuente-texto);
 
   /* Medidas */
   --radio-chico: 6px;

@@ -113,7 +113,7 @@
 
 /* Al pasar el ratón se pone azul cielo */
 .boton-corregir:hover {
-  background-color: var(--color-celeste-suave);
+  background-color: var(--color-hover);
   color: var(--color-celeste-texto);
 }
 

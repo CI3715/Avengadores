@@ -173,7 +173,7 @@
 }
 
 .cuenta:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Flecha › al final de la fila */

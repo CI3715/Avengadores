@@ -167,7 +167,7 @@
 }
 
 .tabla-tasas-fila:hover {
-  background-color: var(--color-superficie-alterna);
+  background-color: var(--color-hover);
 }
 
 /* Fuente en negrita (la moneda va en texto normal) */

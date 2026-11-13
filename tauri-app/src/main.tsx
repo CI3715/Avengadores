@@ -2,6 +2,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+// Letra Inter guardada dentro de la app (no la descarga de internet)
+import "@fontsource-variable/inter";
 // Primero las variables (colores, fuentes) y después los estilos base que las usan
 import "./estilos/variables.css";
 import "./estilos/global.css";
