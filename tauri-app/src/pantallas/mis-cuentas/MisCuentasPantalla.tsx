@@ -1,7 +1,8 @@
 // MisCuentasPantalla.tsx — Pantalla inicial "Mis cuentas" (Entregas 2 y 4).
-// Arriba, el banner con el patrimonio consolidado de hoy y el botón para ir a Patrimonio.
+// Arriba, el botón "Registrar movimiento" (se elige la cuenta en el formulario) y el banner con el patrimonio
+// consolidado de hoy y el botón para ir a Patrimonio.
 // Debajo, a la izquierda la tarjeta "Tus cuentas" (filtro por moneda, "Nueva cuenta" y la lista con un alto máximo)
-// y a la derecha la tarjeta "Tu dinero por moneda" con los subtotales.
+// y a la derecha la tarjeta "Tu dinero por moneda" con los subtotales. Al final, "Actividad reciente" con los últimos movimientos.
 // EstadoVacio si no hay cuentas o MensajeError si la carga falla. Todos los datos vienen del núcleo en Rust.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
@@ -13,10 +14,15 @@ import ListaCuentas from "./ListaCuentas";
 import FormularioNuevaCuenta from "./FormularioNuevaCuenta";
 import BannerPatrimonio from "./BannerPatrimonio";
 import DineroPorMoneda from "./DineroPorMoneda";
+import ActividadReciente from "./ActividadReciente";
+import FormularioMovimiento from "../detalle-cuenta/FormularioMovimiento";
 import { useCuentas } from "../../hooks/useCuentas";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
+import { useActividadReciente } from "../../hooks/useActividadReciente";
+import { registrarMovimiento } from "../../servicios/movimientosServicio";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import type { CrearCuentaPayload } from "../../tipos/cuenta";
+import type { RegistrarMovimientoPayload } from "../../tipos/movimiento";
 import "./misCuentas.css";
 
 // Arma textos como "1 cuenta" o "3 cuentas" según la cantidad
@@ -33,11 +39,15 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
   const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
   // Patrimonio de hoy para el banner (lo calcula el núcleo)
   const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
+  // Últimos movimientos de todas las cuentas (se actualizan solos cuando la lista de cuentas se recarga)
+  const actividad = useActividadReciente(cuentas);
 
   // Moneda elegida en el filtro de la lista ("todas" muestra todas las cuentas)
   const [filtro, setFiltro] = useState("todas");
   // true mientras está abierta la ventana "Nueva cuenta"
   const [formularioAbierto, setFormularioAbierto] = useState(false);
+  // true mientras está abierta la ventana "Registrar movimiento"
+  const [movimientoAbierto, setMovimientoAbierto] = useState(false);
 
   // Opciones del filtro: "Todas las monedas" más una por cada moneda que tenga cuentas (en el orden de los subtotales)
   const opcionesFiltro = [
@@ -64,7 +74,14 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
     return cuenta;
   }
 
-  // Botón que abre el formulario; se usa en la tarjeta de cuentas y en el estado vacío con distinto texto
+  // Anota el movimiento y vuelve a pedir las cuentas y el patrimonio: los saldos nuevos los calcula el núcleo
+  async function registrarYActualizar(payload: RegistrarMovimientoPayload) {
+    const movimiento = await registrarMovimiento(payload);
+    await Promise.all([recargar(), recargarPatrimonio()]);
+    return movimiento;
+  }
+
+  // Botón que abre el formulario "Nueva cuenta"; se usa en la tarjeta de cuentas y en el estado vacío con distinto texto
   const botonNuevaCuenta = (texto: string) => (
     <button type="button" className="boton boton--primario" onClick={() => setFormularioAbierto(true)}>
       <Icono nombre="mas" />
@@ -94,6 +111,14 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
 
         {cuentas.length > 0 && (
           <>
+            {/* Botón para anotar un gasto o ingreso en cualquier cuenta, arriba del banner a la derecha */}
+            <div className="mis-cuentas-barra">
+              <button type="button" className="boton boton--primario" onClick={() => setMovimientoAbierto(true)}>
+                <Icono nombre="mas" />
+                Registrar movimiento
+              </button>
+            </div>
+
             {/* Banner con el patrimonio consolidado de hoy */}
             <BannerPatrimonio patrimonio={patrimonio} error={errorPatrimonio} onIrAPatrimonio={onIrAPatrimonio} />
 
@@ -129,6 +154,14 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
 
               <DineroPorMoneda subtotales={subtotales} />
             </div>
+
+            {/* Últimos gastos e ingresos de todas las cuentas; al tocar uno se abre su cuenta */}
+            <ActividadReciente
+              movimientos={actividad.movimientos}
+              cargando={actividad.cargando}
+              error={actividad.error}
+              onAbrirCuenta={onAbrirCuenta}
+            />
           </>
         )}
       </div>
@@ -136,6 +169,15 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
       {/* Ventana "Nueva cuenta"; al crear, se recargan la lista y el banner */}
       {formularioAbierto && (
         <FormularioNuevaCuenta onCrear={crearYActualizar} onCerrar={() => setFormularioAbierto(false)} />
+      )}
+
+      {/* Ventana "Registrar movimiento" con el campo "Cuenta" para elegir dónde se anota */}
+      {movimientoAbierto && (
+        <FormularioMovimiento
+          cuentas={cuentas}
+          onRegistrar={registrarYActualizar}
+          onCerrar={() => setMovimientoAbierto(false)}
+        />
       )}
     </>
   );

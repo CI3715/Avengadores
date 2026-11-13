@@ -1,10 +1,20 @@
-/* misCuentas.css — Estilos de la pantalla "Mis cuentas": banner del patrimonio, tarjeta "Tus cuentas" con la lista de alto máximo,
-   tarjeta "Tu dinero por moneda", cada fila de cuenta y el pie con los subtotales por moneda (este último lo usa Patrimonio). */
+/* misCuentas.css — Estilos de la pantalla "Mis cuentas": botón "Registrar movimiento", banner del patrimonio, tarjeta "Tus cuentas"
+   con la lista de alto máximo, tarjeta "Tu dinero por moneda", tarjeta "Actividad reciente" y cada fila de cuenta
+   (la pantalla Patrimonio también usa .cuenta-icono). */
 
 /* Texto "Cargando cuentas…" de la primera carga */
 .mis-cuentas-cargando {
   padding: 24px 0;
   color: var(--color-texto-suave);
+}
+
+/* Fila de arriba con el botón "Registrar movimiento" a la derecha */
+.mis-cuentas-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 /* ---------- Banner "Patrimonio consolidado" ---------- */
@@ -167,6 +177,102 @@
   color: var(--color-texto-suave);
 }
 
+/* ---------- Actividad reciente ---------- */
+
+.actividad-reciente {
+  padding: 22px 24px 12px;
+}
+
+.actividad-cargando {
+  padding: 8px 0 16px;
+  font-size: 13px;
+  color: var(--color-texto-suave);
+}
+
+.actividad-lista {
+  list-style: none;
+}
+
+/* Línea fina entre un movimiento y el siguiente */
+.actividad-lista li + li {
+  border-top: 1px solid var(--color-borde);
+}
+
+/* Cada fila es un botón que abre la cuenta; se estira un poco a los lados para que el resaltado no quede pegado al texto */
+.actividad-fila {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 13px 10px;
+  border: none;
+  border-radius: var(--radio);
+  background: transparent;
+  text-align: left;
+}
+
+.actividad-fila:hover {
+  background-color: var(--color-hover);
+}
+
+/* Cuadro del ícono: rojo si el dinero sale, verde si entra */
+.actividad-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 12px;
+}
+
+.actividad-icono--gasto {
+  background-color: var(--color-error-suave);
+  color: var(--color-error);
+}
+
+.actividad-icono--ingreso {
+  background-color: var(--color-exito-suave);
+  color: var(--color-exito);
+}
+
+/* Categoría y, debajo, nota · fecha · cuenta (se corta con "…" si no cabe) */
+.actividad-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.actividad-categoria {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 760;
+}
+
+.actividad-detalle {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--color-texto-suave);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actividad-monto {
+  font-size: 13px;
+  font-weight: 780;
+}
+
+.actividad-monto--gasto {
+  color: var(--color-error);
+}
+
+.actividad-monto--ingreso {
+  color: var(--color-exito);
+}
+
 /* ---------- Lista de cuentas ---------- */
 
 .lista-cuentas {
@@ -243,55 +349,6 @@
   font-weight: 600;
 }
 
-/* ---------- Subtotales por moneda (pie gris; lo usa la pantalla Patrimonio) ---------- */
-
-/* Pie gris del panel con los subtotales por moneda */
-.subtotales {
-  padding: 14px 16px;
-  background-color: var(--color-superficie-alterna);
-}
-
-/* Título "SUBTOTAL POR MONEDA" en mayúsculas pequeñas */
-.subtotales-titulo {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-texto-suave);
-}
-
-/* Subtotales en fila; bajan a otra línea si no caben */
-.subtotales-lista {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 28px;
-  margin: 8px 0;
-}
-
-.subtotal {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-/* Código de la moneda en pequeño, ej. "USD" */
-.subtotal-codigo {
-  font-size: 11px;
-  color: var(--color-texto-suave);
-}
-
-.subtotal-monto {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-/* Nota "Los montos de monedas distintas no se suman" */
-.subtotales-nota {
-  font-size: 12px;
-  color: var(--color-texto-suave);
-}
-
 /* ---------- Pantallas angostas ---------- */
 
 @media (max-width: 720px) {
@@ -301,16 +358,13 @@
   }
 
   .panel-cuentas-encabezado,
-  .dinero-por-moneda {
+  .dinero-por-moneda,
+  .actividad-reciente {
     padding: 16px;
   }
 
   .cuenta {
     gap: 10px;
     padding: 12px 16px;
-  }
-
-  .subtotales {
-    padding: 12px;
   }
 }

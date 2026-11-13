@@ -1,7 +1,8 @@
 // PatrimonioPantalla.tsx — Pantalla "Patrimonio" (Entrega 4, RF-INF-01, RF-CAM-02, RF-CAM-04): todo el dinero en una sola moneda.
-// Arriba se eligen la moneda base y la fecha de consulta. Si el núcleo pudo consolidar, se muestra el total con las tasas usadas;
+// Arriba, una tarjeta blanca para elegir la moneda base y la fecha de consulta. Si el núcleo pudo consolidar, se muestra el total;
 // si falta alguna tasa, NO se muestra total: aparece un aviso que nombra el par que falta (regla de oro, INV-02).
-// Debajo, el detalle por cuenta y los subtotales por moneda. La interfaz no convierte ni suma nada: todo lo calcula el núcleo.
+// Debajo, lado a lado, "Composición por moneda" (subtotales) y "Tasas utilizadas"; al final, la tabla "Detalle por cuenta".
+// La interfaz no convierte ni suma nada: todo lo calcula el núcleo.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
@@ -9,8 +10,8 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
 import TablaPatrimonio from "./TablaPatrimonio";
-import VentanaTasasUsadas from "./VentanaTasasUsadas";
-import SubtotalesMoneda from "../mis-cuentas/SubtotalesMoneda";
+import ComposicionMoneda from "./ComposicionMoneda";
+import TasasUtilizadas from "./TasasUtilizadas";
 import FormularioTasa from "../tasas/FormularioTasa";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
@@ -34,7 +35,6 @@ function PatrimonioPantalla() {
   const { registrarTasa } = useTasas();   // para registrar la tasa que falta sin salir de la pantalla
 
   const [errorBase, setErrorBase] = useState<string | null>(null); // si el núcleo rechaza el cambio de moneda base
-  const [verTasasUsadas, setVerTasasUsadas] = useState(false);     // ventana "Tasas usadas" abierta
   const [registrandoTasa, setRegistrandoTasa] = useState(false);   // ventana "Registrar tasa de cambio" abierta
 
   // La moneda base que se muestra: la del hook, o la que vino en el patrimonio mientras carga
@@ -63,6 +63,7 @@ function PatrimonioPantalla() {
 
   const tasasUsadas = patrimonio?.tasas_utilizadas ?? [];
   const hayTotal = patrimonio?.total_consolidado_formateado != null;
+  const hayCuentas = patrimonio !== null && patrimonio.cuentas.length > 0;
   // Par que falta, si el núcleo lo envía separado (propuesta); si no, el formulario abre con la base como destino
   const faltante = patrimonio?.tasas_faltantes?.[0];
 
@@ -71,8 +72,8 @@ function PatrimonioPantalla() {
       <CabeceraPagina titulo="Patrimonio" subtitulo="Todo tu dinero en una sola moneda" />
 
       <div className="page-contenido">
-        {/* Filtros: moneda base y fecha de consulta */}
-        <div className="patrimonio-filtros">
+        {/* Filtros en una tarjeta blanca: moneda base, fecha de consulta y una ayuda a la derecha */}
+        <section className="tarjeta patrimonio-filtros">
           <CampoFormulario etiqueta="Moneda base" htmlFor="patrimonio-base">
             <select id="patrimonio-base" value={base} onChange={(e) => alCambiarBase(e.target.value)}>
               {monedas.map((m) => (
@@ -86,7 +87,12 @@ function PatrimonioPantalla() {
           <CampoFormulario etiqueta="Consultar al" htmlFor="patrimonio-fecha">
             <input id="patrimonio-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </CampoFormulario>
-        </div>
+
+          <p className="patrimonio-filtros-ayuda">
+            <Icono nombre="info" tamano={15} />
+            Se aplican saldos y tasas de esa fecha
+          </p>
+        </section>
 
         {errorBase && <MensajeError mensaje={errorBase} />}
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
@@ -103,30 +109,22 @@ function PatrimonioPantalla() {
         )}
 
         {/* Total consolidado: solo si el núcleo pudo convertir todas las monedas */}
-        {patrimonio && patrimonio.cuentas.length > 0 && hayTotal && (
+        {hayCuentas && hayTotal && (
           <section className="patrimonio-total">
-            <div>
-              <p className="patrimonio-total-etiqueta">Total consolidado en {patrimonio.moneda_base}</p>
-              <p className="patrimonio-total-monto monto">{patrimonio.total_consolidado_formateado}</p>
-              <p className="patrimonio-total-detalle">
-                {tasasUsadas.length === 0
-                  ? `Sin conversiones: todo está en ${patrimonio.moneda_base}`
-                  : `Calculado con ${tasasUsadas.length} ${tasasUsadas.length === 1 ? "tasa" : "tasas"}`}
-                {" · al "}
-                {formatearFecha(patrimonio.fecha_consulta)}
-              </p>
-            </div>
-            {tasasUsadas.length > 0 && (
-              <button type="button" className="patrimonio-total-boton" onClick={() => setVerTasasUsadas(true)}>
-                Ver tasas usadas
-                <Icono nombre="siguiente" tamano={16} />
-              </button>
-            )}
+            <p className="patrimonio-total-etiqueta">Total consolidado en {patrimonio.moneda_base}</p>
+            <p className="patrimonio-total-monto monto">{patrimonio.total_consolidado_formateado}</p>
+            <p className="patrimonio-total-detalle">
+              {tasasUsadas.length === 0
+                ? `Sin conversiones: todo está en ${patrimonio.moneda_base}`
+                : `Calculado con ${tasasUsadas.length} ${tasasUsadas.length === 1 ? "tasa" : "tasas"}`}
+              {" · al "}
+              {formatearFecha(patrimonio.fecha_consulta)}
+            </p>
           </section>
         )}
 
         {/* Falta una tasa: aviso en lugar del total (nunca se inventa una conversión) */}
-        {patrimonio && patrimonio.cuentas.length > 0 && !hayTotal && (
+        {hayCuentas && !hayTotal && (
           <section className="patrimonio-aviso" role="alert">
             <span className="patrimonio-aviso-icono">
               <Icono nombre="alerta" tamano={22} />
@@ -145,25 +143,29 @@ function PatrimonioPantalla() {
           </section>
         )}
 
+        {/* Lado a lado: subtotales por moneda y tasas que usó el núcleo */}
+        {hayCuentas && (
+          <div className="patrimonio-columnas">
+            <ComposicionMoneda subtotales={patrimonio.subtotales} monedas={monedas} />
+            <TasasUtilizadas tasas={tasasUsadas} />
+          </div>
+        )}
+
         {/* Detalle por cuenta */}
-        {patrimonio && patrimonio.cuentas.length > 0 && (
+        {hayCuentas && (
           <section className="tarjeta patrimonio-detalle">
-            <h2 className="patrimonio-seccion-titulo">Detalle por cuenta</h2>
+            <header className="tarjeta-encabezado patrimonio-detalle-encabezado">
+              <div>
+                <h2 className="tarjeta-encabezado-titulo">Detalle por cuenta</h2>
+                <p className="tarjeta-encabezado-subtitulo">
+                  El saldo de cada cuenta a la fecha, en su moneda y en {patrimonio.moneda_base}.
+                </p>
+              </div>
+            </header>
             <TablaPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} tipoPorCuenta={tipoPorCuenta} />
           </section>
         )}
-
-        {/* Subtotales por moneda (siempre separados, aunque haya total) */}
-        {patrimonio && patrimonio.subtotales.length > 0 && (
-          <section className="tarjeta panel-cuentas">
-            <SubtotalesMoneda subtotales={patrimonio.subtotales} />
-          </section>
-        )}
       </div>
-
-      {verTasasUsadas && patrimonio && (
-        <VentanaTasasUsadas tasas={tasasUsadas} monedaBase={patrimonio.moneda_base} onCerrar={() => setVerTasasUsadas(false)} />
-      )}
 
       {/* "Registrar tasa" desde el aviso: abre con la moneda base como destino (y el origen, si el núcleo lo envía) */}
       {registrandoTasa && (

@@ -215,6 +215,18 @@ button:disabled {
   color: var(--color-texto-suave);
 }
 
+/* Cuadro suave con un ícono, a la derecha del encabezado de una tarjeta */
+.icono-suave {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: var(--radio);
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
 /* Número pequeño redondeado al lado de un título, ej. "Tus cuentas 5" */
 .contador {
   margin-left: 4px;

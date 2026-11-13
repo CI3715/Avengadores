@@ -23,7 +23,8 @@ export type NombreIcono =
   | "papelera"
   | "abajo"
   | "escudo"
-  | "destello";
+  | "destello"
+  | "actividad";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -90,6 +91,8 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M19 3v3M17.5 4.5h3" />
     </>
   ),
+  // Línea de pulso: tarjeta "Actividad reciente"
+  actividad: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   // Acciones y mensajes.
   mas: <path d="M12 5v14M5 12h14" />,
   cerrar: <path d="M6 6l12 12M18 6 6 18" />,
