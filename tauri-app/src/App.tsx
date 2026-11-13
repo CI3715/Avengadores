@@ -1,5 +1,7 @@
 // App.tsx — Componente raíz: arma el layout (SideBar + área principal) y decide qué pantalla mostrar con estado local (sin Redux/Zustand, RES-06). La app abre directamente en "Mis cuentas" (sin login, RF-SOC-03).
+// Todo va dentro de <SesionProvider>, que recuerda la sesión del servidor central (Entrega 5) para cualquier pantalla que la necesite.
 import { useState } from "react";
+import { SesionProvider } from "./hooks/useSesion";
 import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
@@ -51,29 +53,31 @@ function App() {
   }
 
   return (
-    <div className="contenedores">
-      <SideBar pantallaActiva={pantallaEnBarra} onNavegar={navegar} />
+    <SesionProvider>
+      <div className="contenedores">
+        <SideBar pantallaActiva={pantallaEnBarra} onNavegar={navegar} />
 
-      <MainPage>
-        {pantalla === "mis-cuentas" && (
-          <MisCuentasPantalla onAbrirCuenta={abrirCuenta} onIrAPatrimonio={() => navegar("patrimonio")} />
-        )}
-        {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
-          <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
-        )}
-        {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
-        {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
-        {pantalla === "historial-tasa" && grupoAbierto && (
-          <HistorialTasaPantalla
-            origen={grupoAbierto.origen}
-            destino={grupoAbierto.destino}
-            fuente={grupoAbierto.fuente}
-            onVolver={() => navegar("tasas")}
-          />
-        )}
-        {pantalla === "patrimonio" && <PatrimonioPantalla />}
-      </MainPage>
-    </div>
+        <MainPage>
+          {pantalla === "mis-cuentas" && (
+            <MisCuentasPantalla onAbrirCuenta={abrirCuenta} onIrAPatrimonio={() => navegar("patrimonio")} />
+          )}
+          {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
+            <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
+          )}
+          {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
+          {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
+          {pantalla === "historial-tasa" && grupoAbierto && (
+            <HistorialTasaPantalla
+              origen={grupoAbierto.origen}
+              destino={grupoAbierto.destino}
+              fuente={grupoAbierto.fuente}
+              onVolver={() => navegar("tasas")}
+            />
+          )}
+          {pantalla === "patrimonio" && <PatrimonioPantalla />}
+        </MainPage>
+      </div>
+    </SesionProvider>
   );
 }
 

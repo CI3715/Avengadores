@@ -64,13 +64,16 @@ impl From<UsuarioRemoto> for UsuarioDto {
     }
 }
 
-/// DTO representativo de la sesión activa del usuario con su token y datos de perfil (RF-SOC-02).
+/// DTO de la sesión activa con los datos de perfil del usuario (RF-SOC-02).
+/// El token NO viaja a la interfaz: se queda en el llavero del sistema y solo lo usa Rust para llamar al servidor.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SesionActivaDto {
-    pub token: String,
     pub nombre_visible: String,
     pub nombre_de_usuario: String,
     pub correo: String,
+    /// Fecha de alta del usuario en el servidor (para "Mi perfil").
+    pub creado_en: String,
+    /// Vencimiento del token; vacío cuando la sesión se recupera al abrir la app (GET /usuarios/yo no lo informa).
     pub expira_en: String,
 }
 
@@ -370,10 +373,10 @@ async fn iniciar_sesion(
     }
 
     Ok(SesionActivaDto {
-        token: respuesta.token,
         nombre_visible: respuesta.usuario.nombre_visible,
         nombre_de_usuario: respuesta.usuario.nombre_de_usuario,
         correo: respuesta.usuario.correo,
+        creado_en: respuesta.usuario.creado_en,
         expira_en: respuesta.expira_en,
     })
 }
@@ -392,10 +395,10 @@ async fn obtener_sesion_activa(
 
     match state.cliente_servidor.obtener_perfil(&token).await {
         Ok(usuario) => Ok(Some(SesionActivaDto {
-            token,
             nombre_visible: usuario.nombre_visible,
             nombre_de_usuario: usuario.nombre_de_usuario,
             correo: usuario.correo,
+            creado_en: usuario.creado_en,
             expira_en: "".to_string(),
         })),
         Err(e) => {
@@ -412,7 +415,7 @@ async fn obtener_sesion_activa(
 /// Elimina el token de acceso del almacén de secretos del sistema operativo.
 #[tauri::command]
 async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
-    borrar_token_seguro().map_err(|e| error_sistema(e))?;
+    borrar_token_seguro().map_err(error_sistema)?;
     Ok(())
 }
 
