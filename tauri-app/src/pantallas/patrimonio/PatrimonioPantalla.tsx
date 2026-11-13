@@ -35,7 +35,7 @@ function PatrimonioPantalla() {
 
   const [errorBase, setErrorBase] = useState<string | null>(null); // si el núcleo rechaza el cambio de moneda base
   const [verTasasUsadas, setVerTasasUsadas] = useState(false);     // ventana "Tasas usadas" abierta
-  const [registrandoTasa, setRegistrandoTasa] = useState(false);   // ventana "Nueva tasa" abierta
+  const [registrandoTasa, setRegistrandoTasa] = useState(false);   // ventana "Registrar tasa de cambio" abierta
 
   // La moneda base que se muestra: la del hook, o la que vino en el patrimonio mientras carga
   const base = monedaBase ?? patrimonio?.moneda_base ?? "";

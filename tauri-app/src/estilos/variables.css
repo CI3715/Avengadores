@@ -40,6 +40,13 @@
   --grafico-5: #8a6fb3;
   --grafico-6: #9aa5b1;
 
+  /* Fondos suaves del cuadro del símbolo en el "Catálogo de monedas" (el texto usa un color del gráfico) */
+  --moneda-fondo-1: #e7ebf0;
+  --moneda-fondo-2: #efeaf6;
+  --moneda-fondo-3: #e4f1ee;
+  --moneda-fondo-4: #fcefe1;
+  --moneda-fondo-5: #f8e7e7;
+
   /* Tipografía: fuentes del sistema, la app debe funcionar sin internet (RNF-03) */
   --fuente-texto: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --fuente-montos: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;

@@ -8,8 +8,9 @@ import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPa
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import HistorialTasaPantalla from "./pantallas/tasas/HistorialTasaPantalla";
 import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
+import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
-// Pantallas que puede mostrar la app
+// Pantallas que puede mostrar la app ("tasas" es la pantalla "Monedas y tasas")
 export type Pantalla =
   | "mis-cuentas"
   | "detalle-cuenta"
@@ -22,23 +23,23 @@ function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
   // id de la cuenta que se está viendo en el detalle (null si no hay ninguna abierta)
   const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);
-  // Par de monedas cuyo historial se está viendo (null si no hay ninguno abierto)
-  const [parAbierto, setParAbierto] = useState<{ origen: string; destino: string } | null>(null);
+  // Fuente y par cuyo historial se está viendo (null si no hay ninguno abierto)
+  const [grupoAbierto, setGrupoAbierto] = useState<GrupoTasas | null>(null);
 
-  // Cambia de pantalla desde la barra lateral y cierra la cuenta o el par abiertos
+  // Cambia de pantalla desde la barra lateral y cierra la cuenta o el historial abiertos
   function navegar(destino: Pantalla) {
     setCuentaAbiertaId(null);
-    setParAbierto(null);
+    setGrupoAbierto(null);
     setPantalla(destino);
   }
 
-  // Abre el historial del par elegido en "Tasas de cambio"
-  function abrirPar(origen: string, destino: string) {
-    setParAbierto({ origen, destino });
+  // Abre el historial de la fuente y par elegidos en "Monedas y tasas"
+  function abrirGrupo(grupo: GrupoTasas) {
+    setGrupoAbierto(grupo);
     setPantalla("historial-tasa");
   }
 
-  // El detalle de una cuenta es parte de "Mis cuentas" y el historial de un par es parte de "Tasas de cambio",
+  // El detalle de una cuenta es parte de "Mis cuentas" y el historial de una tasa es parte de "Monedas y tasas",
   // así que en la barra lateral sigue marcado el botón de la pantalla principal
   const pantallaEnBarra: Pantalla =
     pantalla === "detalle-cuenta" ? "mis-cuentas" : pantalla === "historial-tasa" ? "tasas" : pantalla;
@@ -59,11 +60,12 @@ function App() {
           <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
         )}
         {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
-        {pantalla === "tasas" && <TasasPantalla onAbrirPar={abrirPar} />}
-        {pantalla === "historial-tasa" && parAbierto && (
+        {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
+        {pantalla === "historial-tasa" && grupoAbierto && (
           <HistorialTasaPantalla
-            origen={parAbierto.origen}
-            destino={parAbierto.destino}
+            origen={grupoAbierto.origen}
+            destino={grupoAbierto.destino}
+            fuente={grupoAbierto.fuente}
             onVolver={() => navegar("tasas")}
           />
         )}

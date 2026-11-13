@@ -175,6 +175,12 @@ button:disabled {
   color: var(--color-celeste-texto);
 }
 
+/* "Base": marca la moneda base en el catálogo de monedas */
+.insignia--base {
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
 .insignia--neutra {
   background-color: var(--color-gris-suave);
   color: var(--color-texto-suave);

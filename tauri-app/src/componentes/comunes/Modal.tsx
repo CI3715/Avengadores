@@ -6,13 +6,14 @@ import "./comunes.css";
 interface ModalProps {
   titulo: string;
   subtitulo?: string;
+  etiqueta?: string; // texto pequeño en mayúsculas encima del título (ej. "DIVISAS LOCALES")
   onCerrar: () => void;
   pie?: ReactNode;
   bloqueado?: boolean;
   children: ReactNode;
 }
 
-function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }: ModalProps) {
+function Modal({ titulo, subtitulo, etiqueta, onCerrar, pie, bloqueado = false, children }: ModalProps) {
   //precionas la tecla Escape para cerrar; se quita el listener al desmontar el modal
   useEffect(() => {
     function alPresionarTecla(evento: KeyboardEvent) {
@@ -37,6 +38,7 @@ function Modal({ titulo, subtitulo, onCerrar, pie, bloqueado = false, children }
       {/*cabecera con título, subtítulo y botón cerrar*/}
         <header className="modal-cabecera">
           <div>
+            {etiqueta && <p className="modal-etiqueta">{etiqueta}</p>}
             <h2 id="modal-titulo">{titulo}</h2>
             {subtitulo && <p className="modal-subtitulo">{subtitulo}</p>}
           </div>

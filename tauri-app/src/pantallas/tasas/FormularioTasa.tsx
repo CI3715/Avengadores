@@ -1,5 +1,7 @@
-// FormularioTasa.tsx — Ventana "Nueva tasa" (RF-CAM-03): moneda de origen y de destino (con botón para intercambiarlas),
-// valor ("1 USD = ___ VES"), fecha de la tasa (hoy por defecto) y fuente, con atajos para las fuentes más comunes.
+// FormularioTasa.tsx — Ventana "Registrar tasa de cambio" (RF-CAM-03): moneda de origen y de destino lado a lado,
+// cuánto vale 1 unidad de la de origen en la de destino, fecha de la tasa (hoy por defecto) y fuente.
+// La fuente se elige de un desplegable (BCV, Estimación propia, Casa de cambio y las ya usadas) o se agrega una nueva,
+// así no quedan dos fuentes iguales escritas distinto.
 // Las validaciones (monedas distintas, valor mayor que cero, fecha no futura, fuente obligatoria) las hace el núcleo;
 // aquí solo se muestra debajo de cada campo el error que devuelva.
 import { useState, type FormEvent } from "react";
@@ -7,7 +9,10 @@ import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
+import FormularioNuevaFuente from "./FormularioNuevaFuente";
 import { useMonedas } from "../../hooks/useMonedas";
+import { useFuentes } from "../../hooks/useFuentes";
+import { claveFuente } from "../../utilidades/fuentes";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import type { RegistrarTasaPayload } from "../../tipos/tasa";
@@ -26,35 +31,39 @@ const CAMPO_SEGUN_NUCLEO: Record<string, Campo> = {
   fuente: "fuente",
 };
 
-// Fuentes que se pueden elegir con un clic (el usuario también puede escribir otra)
-const FUENTES_FRECUENTES = ["BCV", "Casa de cambio", "Estimación propia"];
-
 const ID_FORMULARIO = "formulario-tasa";
+
+// Valor especial del desplegable "Fuente" que abre el mini formulario "Agregar fuente"
+const OPCION_AGREGAR = "__agregar_fuente__";
 
 interface FormularioTasaProps {
   origenInicial?: string;  // moneda de origen ya elegida al abrir (ej. desde el aviso de tasa faltante)
   destinoInicial?: string; // moneda de destino ya elegida al abrir
+  fuenteInicial?: string;  // fuente ya escrita al abrir (ej. desde el historial de "BCV")
   onRegistrar: (payload: RegistrarTasaPayload) => Promise<unknown>; // guarda la tasa en el núcleo
   onCerrar: () => void;
 }
 
-function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }: FormularioTasaProps) {
+function FormularioTasa({ origenInicial, destinoInicial, fuenteInicial, onRegistrar, onCerrar }: FormularioTasaProps) {
   const { monedas, cargando: cargandoMonedas, error: errorMonedas } = useMonedas();
+  const { fuentes, agregarFuente } = useFuentes();
+  // true mientras se muestra el mini formulario "Agregar fuente"
+  const [agregandoFuente, setAgregandoFuente] = useState(false);
 
   // Valores del formulario ("" = todavía no elegido por el usuario)
   const [origen, setOrigen] = useState(origenInicial ?? "");
   const [destino, setDestino] = useState(destinoInicial ?? "");
   const [valor, setValor] = useState(""); // texto tal como lo escribe el usuario, ej. "887,00"
   const [fecha, setFecha] = useState(fechaDeHoy());
-  const [fuente, setFuente] = useState("");
+  const [fuente, setFuente] = useState(fuenteInicial ?? "");
 
   // Errores y estado del envío
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  // Mientras el usuario no elija, se propone USD → VES (el catálogo viene en orden VES, USD, EUR, USDT).
-  // El origen por defecto es la primera moneda distinta del destino, para no proponer un par como USD → USD.
+  // Mientras el usuario no elija, se propone USD → VES: el destino es la primera moneda del catálogo (VES)
+  // y el origen la primera distinta del destino, para no proponer un par como VES → VES.
   const destinoElegido = destino || monedas[0]?.codigo || "";
   const origenElegido = origen || monedas.find((m) => m.codigo !== destinoElegido)?.codigo || "";
 
@@ -62,14 +71,6 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
   function limpiarError(campo: Campo) {
     setErrores((actuales) => ({ ...actuales, [campo]: undefined }));
     setErrorGeneral(null);
-  }
-
-  // Intercambia origen y destino (USD → VES pasa a ser VES → USD)
-  function intercambiar() {
-    setOrigen(destinoElegido);
-    setDestino(origenElegido);
-    limpiarError("origen");
-    limpiarError("destino");
   }
 
   // Muestra el error del núcleo debajo del campo indicado, o arriba si es general
@@ -108,7 +109,7 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
         moneda_destino: destinoElegido,
         valor: valorNucleo,
         fecha,
-        fuente,
+        fuente: fuenteElegida,
       });
       onCerrar();
     } catch (error) {
@@ -117,6 +118,11 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
       setGuardando(false);
     }
   }
+
+  // Fuente elegida tal como aparece en la lista (ej. si llega "bcv" se marca "BCV")
+  const fuenteElegida = fuentes.find((f) => claveFuente(f) === claveFuente(fuente)) ?? fuente;
+  // Opciones de fuente. Si la elegida (ej. al abrir desde el historial) todavía no está en la lista, se suma
+  const opcionesFuente = fuenteElegida === "" || fuentes.includes(fuenteElegida) ? fuentes : [...fuentes, fuenteElegida];
 
   // Opciones de los selectores de moneda: "USD · Dólar estadounidense"
   const opcionesMoneda = monedas.map((m) => (
@@ -137,20 +143,28 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
         disabled={guardando || cargandoMonedas || monedas.length === 0}
       >
         {guardando ? "Guardando…" : "Guardar tasa"}
+        {!guardando && <Icono nombre="siguiente" tamano={16} />}
       </button>
     </>
   );
 
   return (
-    <Modal titulo="Nueva tasa" subtitulo="Se guarda solo en este dispositivo." onCerrar={onCerrar} pie={pie} bloqueado={guardando}>
+    <Modal
+      etiqueta="Divisas locales"
+      titulo="Registrar tasa de cambio"
+      subtitulo="Una tasa explícita, con fecha y fuente. No hay conversiones automáticas."
+      onCerrar={onCerrar}
+      pie={pie}
+      bloqueado={guardando}
+    >
       {/* noValidate: el navegador no valida nada, las reglas las revisa el núcleo */}
       <form id={ID_FORMULARIO} className="formulario-tasa" onSubmit={enviar} noValidate>
         {errorGeneral && <MensajeError mensaje={errorGeneral} />}
         {errorMonedas && <MensajeError mensaje={errorMonedas.mensaje} />}
 
-        {/* Par de monedas: De ⇆ A */}
-        <div className="tasa-par">
-          <CampoFormulario etiqueta="De" htmlFor="tasa-origen" error={errores.origen}>
+        {/* Moneda origen y moneda destino lado a lado */}
+        <div className="formulario-fila">
+          <CampoFormulario etiqueta="Moneda origen" htmlFor="tasa-origen" error={errores.origen}>
             <select
               id="tasa-origen"
               value={origenElegido}
@@ -164,18 +178,7 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
             </select>
           </CampoFormulario>
 
-          <button
-            type="button"
-            className="tasa-intercambiar"
-            onClick={intercambiar}
-            disabled={guardando || cargandoMonedas}
-            aria-label="Intercambiar monedas"
-            title="Intercambiar monedas"
-          >
-            <Icono nombre="intercambiar" />
-          </button>
-
-          <CampoFormulario etiqueta="A" htmlFor="tasa-destino" error={errores.destino}>
+          <CampoFormulario etiqueta="Moneda destino" htmlFor="tasa-destino" error={errores.destino}>
             <select
               id="tasa-destino"
               value={destinoElegido}
@@ -190,31 +193,32 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
           </CampoFormulario>
         </div>
 
-        {/* Valor: "1 USD = ____ VES"; se limpia mientras se escribe (coma decimal) */}
-        <CampoFormulario etiqueta="Valor" htmlFor="tasa-valor" error={errores.valor}>
-          <div className="campo-monto">
-            <span className="campo-monto-simbolo">1 {origenElegido} =</span>
-            <input
-              id="tasa-valor"
-              type="text"
-              inputMode="decimal"
-              className="monto"
-              placeholder="0"
-              value={valor}
-              onChange={(e) => {
-                setValor(limpiarEntradaMonto(e.target.value));
-                limpiarError("valor");
-              }}
-              disabled={guardando}
-              autoFocus
-            />
-            <span className="campo-monto-simbolo">{destinoElegido}</span>
-          </div>
+        {/* Valor: cuántas unidades de destino vale 1 de origen; se limpia mientras se escribe (coma decimal) */}
+        <CampoFormulario
+          etiqueta="1 unidad equivale a"
+          htmlFor="tasa-valor"
+          error={errores.valor}
+          ayuda={`Cuántos ${destinoElegido} vale 1 ${origenElegido}. Se permiten hasta 8 decimales.`}
+        >
+          <input
+            id="tasa-valor"
+            type="text"
+            inputMode="decimal"
+            className="monto"
+            placeholder="Ej. 887,00"
+            value={valor}
+            onChange={(e) => {
+              setValor(limpiarEntradaMonto(e.target.value));
+              limpiarError("valor");
+            }}
+            disabled={guardando}
+            autoFocus
+          />
         </CampoFormulario>
 
         {/* Fecha y fuente lado a lado (una debajo de la otra en pantallas angostas) */}
-        <div className="tasa-fila">
-          <CampoFormulario etiqueta="Fecha de la tasa" htmlFor="tasa-fecha" error={errores.fecha}>
+        <div className="formulario-fila">
+          <CampoFormulario etiqueta="Fecha" htmlFor="tasa-fecha" error={errores.fecha}>
             <input
               id="tasa-fecha"
               type="date"
@@ -227,37 +231,45 @@ function FormularioTasa({ origenInicial, destinoInicial, onRegistrar, onCerrar }
             />
           </CampoFormulario>
 
+          {/* Fuente: desplegable con las de fábrica, las ya usadas y la opción "Agregar fuente" al final */}
           <CampoFormulario etiqueta="Fuente" htmlFor="tasa-fuente" error={errores.fuente}>
-            <input
+            <select
               id="tasa-fuente"
-              type="text"
-              placeholder="Ej.: BCV"
-              value={fuente}
+              value={fuenteElegida}
               onChange={(e) => {
-                setFuente(e.target.value);
-                limpiarError("fuente");
+                if (e.target.value === OPCION_AGREGAR) {
+                  setAgregandoFuente(true);
+                } else {
+                  setFuente(e.target.value);
+                  limpiarError("fuente");
+                }
               }}
               disabled={guardando}
-            />
-            {/* Atajos: un clic escribe la fuente */}
-            <div className="tasa-atajos">
-              {FUENTES_FRECUENTES.map((opcion) => (
-                <button
-                  key={opcion}
-                  type="button"
-                  className={fuente === opcion ? "tasa-atajo tasa-atajo--elegido" : "tasa-atajo"}
-                  onClick={() => {
-                    setFuente(opcion);
-                    limpiarError("fuente");
-                  }}
-                  disabled={guardando}
-                >
-                  {opcion}
-                </button>
+            >
+              <option value="" disabled>
+                Elige una fuente
+              </option>
+              {opcionesFuente.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
               ))}
-            </div>
+              <option value={OPCION_AGREGAR}>+ Agregar fuente…</option>
+            </select>
           </CampoFormulario>
         </div>
+
+        {/* Mini formulario para agregar una fuente nueva; al agregarla queda elegida */}
+        {agregandoFuente && (
+          <FormularioNuevaFuente
+            onAgregar={(nombre) => {
+              setFuente(agregarFuente(nombre));
+              setAgregandoFuente(false);
+              limpiarError("fuente");
+            }}
+            onCancelar={() => setAgregandoFuente(false)}
+          />
+        )}
       </form>
     </Modal>
   );
