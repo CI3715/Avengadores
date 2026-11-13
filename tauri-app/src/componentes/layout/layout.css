@@ -107,6 +107,13 @@
   color: var(--color-texto-sobre-marca);
 }
 
+/* Candado a la derecha de Amigos y Grupos cuando no hay sesión */
+.sidebar-candado {
+  display: inline-flex;
+  margin-left: auto;
+  opacity: 0.45;
+}
+
 /* Botón de la pantalla actual: fondo claro translúcido y texto completo. */
 .sidebar-boton--activo {
   background-color: rgba(255, 255, 255, 0.12);

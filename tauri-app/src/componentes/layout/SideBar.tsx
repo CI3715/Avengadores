@@ -1,9 +1,10 @@
 // SideBar.tsx — Barra lateral de navegación: nombre de la app, sección "Espacio personal" (Mis cuentas, Patrimonio,
-// Monedas y tasas) y, abajo, el aviso "Primero, tu privacidad.".
+// Monedas y tasas), sección "Espacio compartido" (Amigos; con candado si no hay sesión) y, abajo, el aviso "Primero, tu privacidad.".
 // Solo presenta y avisa a App qué pantalla se eligió; no contiene reglas de negocio.
 import SideBarButton from "./SideBarButton";
 import Icono from "../comunes/Icono";
 import logo from "../../assets/dolar-de-saco.svg";
+import { useSesion } from "../../hooks/useSesion";
 import type { Pantalla } from "../../App";
 import "./layout.css";
 
@@ -14,6 +15,10 @@ interface SideBarProps {
 
 // Componente SideBar: barra lateral de navegación. Presenta botones para cada pantalla y avisa a App qué pantalla se eligió
 function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
+  // Sin sesión activa, lo compartido lleva candado (se puede entrar y ahí se invita a iniciar sesión)
+  const { estado } = useSesion();
+  const sinSesion = estado !== "activa";
+
   return (
     <aside className="sidebar">
       {/* Marca de la app: logo y nombre "cuentasclaras" ("claras" en otro color) */}
@@ -56,6 +61,22 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
             activo={pantallaActiva === "estado-servidor"}
             onClick={() => onNavegar("estado-servidor")}
           /> */}
+        </nav>
+      </div>
+
+      {/* Espacio compartido: vive en el servidor y requiere sesión y conexión */}
+      <div className="sidebar-grupo">
+        <p className="sidebar-seccion" id="sidebar-compartido">
+          Espacio compartido
+        </p>
+        <nav className="sidebar-nav" aria-labelledby="sidebar-compartido">
+          <SideBarButton
+            texto="Amigos"
+            icono="amigos"
+            activo={pantallaActiva === "amigos"}
+            bloqueado={sinSesion}
+            onClick={() => onNavegar("amigos")}
+          />
         </nav>
       </div>
 

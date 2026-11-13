@@ -10,6 +10,7 @@ import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPa
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import HistorialTasaPantalla from "./pantallas/tasas/HistorialTasaPantalla";
 import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
+import AmigosPantalla from "./pantallas/amigos/AmigosPantalla";
 import VentanasSesion from "./pantallas/sesion/VentanasSesion";
 import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
@@ -20,7 +21,8 @@ export type Pantalla =
   | "estado-servidor"
   | "tasas"
   | "historial-tasa"
-  | "patrimonio";
+  | "patrimonio"
+  | "amigos";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
@@ -60,7 +62,11 @@ function App() {
 
         <MainPage>
           {pantalla === "mis-cuentas" && (
-            <MisCuentasPantalla onAbrirCuenta={abrirCuenta} onIrAPatrimonio={() => navegar("patrimonio")} />
+            <MisCuentasPantalla
+              onAbrirCuenta={abrirCuenta}
+              onIrAPatrimonio={() => navegar("patrimonio")}
+              onIrAAmigos={() => navegar("amigos")}
+            />
           )}
           {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
             <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
@@ -76,6 +82,7 @@ function App() {
             />
           )}
           {pantalla === "patrimonio" && <PatrimonioPantalla />}
+          {pantalla === "amigos" && <AmigosPantalla onIrAMisCuentas={() => navegar("mis-cuentas")} />}
         </MainPage>
       </div>
 

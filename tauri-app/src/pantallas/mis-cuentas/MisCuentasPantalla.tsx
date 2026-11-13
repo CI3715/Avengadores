@@ -2,7 +2,8 @@
 // Arriba, el botón "Registrar movimiento" (se elige la cuenta en el formulario) y el banner con el patrimonio
 // consolidado de hoy y el botón para ir a Patrimonio.
 // Debajo, a la izquierda la tarjeta "Tus cuentas" (filtro por moneda, "Nueva cuenta" y la lista con un alto máximo)
-// y a la derecha la tarjeta "Tu dinero por moneda" con los subtotales. Al final, "Actividad reciente" con los últimos movimientos.
+// y a la derecha la tarjeta "Tu dinero por moneda" con los subtotales. Al final, "Actividad reciente" con los últimos movimientos
+// y, a su lado, la tarjeta "Amigos conectados" que lleva a la pantalla Amigos.
 // EstadoVacio si no hay cuentas o MensajeError si la carga falla. Todos los datos vienen del núcleo en Rust.
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
@@ -15,6 +16,7 @@ import FormularioNuevaCuenta from "./FormularioNuevaCuenta";
 import BannerPatrimonio from "./BannerPatrimonio";
 import DineroPorMoneda from "./DineroPorMoneda";
 import ActividadReciente from "./ActividadReciente";
+import AmigosConectados from "./AmigosConectados";
 import FormularioMovimiento from "../detalle-cuenta/FormularioMovimiento";
 import { useCuentas } from "../../hooks/useCuentas";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
@@ -33,9 +35,10 @@ function plural(cantidad: number, singular: string, plural: string) {
 interface MisCuentasPantallaProps {
   onAbrirCuenta: (cuentaId: string) => void; // avisa a App qué cuenta abrir en el detalle
   onIrAPatrimonio: () => void;               // abre la pantalla "Patrimonio" desde el banner
+  onIrAAmigos: () => void;                   // abre la pantalla "Amigos" desde la tarjeta "Amigos conectados"
 }
 
-function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantallaProps) {
+function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos }: MisCuentasPantallaProps) {
   const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
   // Patrimonio de hoy para el banner (lo calcula el núcleo)
   const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
@@ -155,13 +158,16 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio }: MisCuentasPantal
               <DineroPorMoneda subtotales={subtotales} />
             </div>
 
-            {/* Últimos gastos e ingresos de todas las cuentas; al tocar uno se abre su cuenta */}
-            <ActividadReciente
-              movimientos={actividad.movimientos}
-              cargando={actividad.cargando}
-              error={actividad.error}
-              onAbrirCuenta={onAbrirCuenta}
-            />
+            {/* Últimos gastos e ingresos (al tocar uno se abre su cuenta) y, al lado, la tarjeta que lleva a Amigos */}
+            <div className="mis-cuentas-columnas mis-cuentas-columnas--arriba">
+              <ActividadReciente
+                movimientos={actividad.movimientos}
+                cargando={actividad.cargando}
+                error={actividad.error}
+                onAbrirCuenta={onAbrirCuenta}
+              />
+              <AmigosConectados onIrAAmigos={onIrAAmigos} />
+            </div>
           </>
         )}
       </div>

@@ -1,5 +1,6 @@
 pub mod cliente;
 
 pub use cliente::{
-    ClienteServidor, LoginPayload, LoginRespuestaRemota, RegistroPayload, UsuarioRemoto,
+    AmigoRemoto, AmistadRemota, ClienteServidor, InvitacionAmistadRemota, ListadoAmistadesRemoto,
+    LoginPayload, LoginRespuestaRemota, RegistroPayload, UsuarioPublicoRemoto, UsuarioRemoto,
 };

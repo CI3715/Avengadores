@@ -355,3 +355,63 @@
   height: 64px;
   font-size: 20px;
 }
+
+/* ---------- AccesoCompartido (sin sesión / sesión vencida / sin conexión) ---------- */
+
+/* Tarjeta blanca alta con todo centrado */
+.acceso-compartido {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 440px;
+  padding: 38px 20px;
+  border: 1px solid var(--color-borde);
+  border-radius: 20px;
+  background-color: var(--color-superficie);
+  text-align: center;
+}
+
+/* Cuadro del candado con fondo azul clarito */
+.acceso-arte {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 83px;
+  height: 83px;
+  margin-bottom: 22px;
+  border-radius: 25px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.acceso-arte--sin-conexion {
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+}
+
+.acceso-compartido h2 {
+  margin-bottom: 8px;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+
+.acceso-compartido > p {
+  max-width: 400px;
+  margin-bottom: 20px;
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--color-texto-suave);
+}
+
+.acceso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.acceso-compartido > .acceso-nota {
+  margin: 20px 0 0;
+  font-size: 10px;
+}

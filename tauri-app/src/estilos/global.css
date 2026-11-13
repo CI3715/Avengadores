@@ -240,6 +240,19 @@ button:disabled {
   vertical-align: middle;
 }
 
+/* Aviso verde de algo que salió bien (ej. "Usuario creado…", "Invitación enviada…") */
+.aviso-exito {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radio);
+  background-color: var(--color-exito-suave);
+  color: var(--color-exito);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Código de moneda en una etiqueta, ej. "USD" */
 .etiqueta-moneda {
   display: inline-flex;

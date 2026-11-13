@@ -27,7 +27,11 @@ export type NombreIcono =
   | "actividad"
   | "entrar"
   | "salir"
-  | "recargar";
+  | "recargar"
+  | "amigos"
+  | "buscar"
+  | "check"
+  | "sin-conexion";
 
 // Dibujos de cada ícono, en una cuadrícula de 24x24
 const trazos: Record<NombreIcono, ReactNode> = {
@@ -114,6 +118,31 @@ const trazos: Record<NombreIcono, ReactNode> = {
     <>
       <path d="M20 12a8 8 0 1 1-2.3-5.7" />
       <path d="M20 4v4h-4" />
+    </>
+  ),
+  // Dos personas: pantalla "Amigos"
+  amigos: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.1.7 3.5 2.8 3.5 5.7" />
+    </>
+  ),
+  // Lupa: buscar un usuario
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.4-4.4" />
+    </>
+  ),
+  // Marca de visto: amistad confirmada
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  // Señal tachada: sin conexión con el servidor
+  "sin-conexion": (
+    <>
+      <path d="m3 3 18 18" />
+      <path d="M8.5 8.7A13 13 0 0 1 21 9.5M3 9.5a13 13 0 0 1 2.4-1.5M6 13a8.5 8.5 0 0 1 4-2M14.5 11.4A8.5 8.5 0 0 1 18 13" />
+      <path d="M9.5 16.5a3.5 3.5 0 0 1 5 0M12 20h.01" />
     </>
   ),
   // Acciones y mensajes.

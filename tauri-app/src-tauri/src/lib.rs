@@ -19,7 +19,10 @@ use aplicacion::dtos::{
 };
 use aplicacion::ErrorAplicacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
-use servicios_remotos::{ClienteServidor, LoginPayload, RegistroPayload, UsuarioRemoto};
+use servicios_remotos::{
+    AmistadRemota, ClienteServidor, ListadoAmistadesRemoto, LoginPayload, RegistroPayload,
+    UsuarioPublicoRemoto, UsuarioRemoto,
+};
 use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
 
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
@@ -419,6 +422,100 @@ async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacio
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Comandos IPC de Directorio y Amistades (Entrega 6: RF-SOC-04, RF-SOC-05, RF-SOC-06, INV-10)
+// Requieren sesión: el token se toma del llavero aquí en Rust; la interfaz nunca lo ve.
+// Si el servidor dice que el token venció (401), se borra del llavero y se responde { campo: "sesion" }.
+// Ningún dato del libro personal viaja en estas peticiones (INV-16).
+// ---------------------------------------------------------------------------
+
+/// Datos para invitar a un usuario (el id viene de la búsqueda exacta).
+#[derive(Debug, serde::Deserialize)]
+pub struct InvitarAmigoPayload {
+    pub usuario_id: String,
+}
+
+/// Respuesta del destinatario a una invitación de amistad.
+#[derive(Debug, serde::Deserialize)]
+pub struct ResponderInvitacionAmistadPayload {
+    pub amistad_id: String,
+    pub aceptar: bool,
+}
+
+/// Amistad que se quiere eliminar.
+#[derive(Debug, serde::Deserialize)]
+pub struct EliminarAmistadPayload {
+    pub amistad_id: String,
+}
+
+/// Token de la sesión guardado en el llavero; sin él, las funciones compartidas piden iniciar sesión.
+fn token_de_sesion() -> Result<String, ErrorValidacionDto> {
+    recuperar_token_seguro()
+        .ok_or_else(|| error_campo("sesion", "Inicia sesión para usar amigos y grupos."))
+}
+
+/// Si el servidor respondió que la sesión venció, se borra el token del llavero (igual que al abrir la app).
+fn purgar_si_vencida<T>(resultado: Result<T, ErrorValidacionDto>) -> Result<T, ErrorValidacionDto> {
+    if let Err(error) = &resultado {
+        if error.campo == "sesion" {
+            let _ = borrar_token_seguro();
+        }
+    }
+    resultado
+}
+
+/// Comando IPC para buscar un usuario por nombre de usuario exacto (RF-SOC-04). No devuelve el correo.
+#[tauri::command]
+async fn buscar_usuario(
+    state: State<'_, AppState>,
+    usuario: String,
+) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.buscar_usuario(&token, usuario.trim()).await)
+}
+
+/// Comando IPC para listar amigos e invitaciones pendientes enviadas y recibidas (RF-SOC-05).
+#[tauri::command]
+async fn listar_amistades(state: State<'_, AppState>) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.listar_amistades(&token).await)
+}
+
+/// Comando IPC para enviar una invitación de amistad (RF-SOC-05, INV-10).
+#[tauri::command]
+async fn invitar_amigo(
+    state: State<'_, AppState>,
+    payload: InvitarAmigoPayload,
+) -> Result<AmistadRemota, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.invitar_amigo(&token, &payload.usuario_id).await)
+}
+
+/// Comando IPC para aceptar o rechazar una invitación recibida (solo el destinatario, RF-SOC-05).
+#[tauri::command]
+async fn responder_invitacion_amistad(
+    state: State<'_, AppState>,
+    payload: ResponderInvitacionAmistadPayload,
+) -> Result<AmistadRemota, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .responder_invitacion_amistad(&token, &payload.amistad_id, payload.aceptar)
+            .await,
+    )
+}
+
+/// Comando IPC para eliminar una amistad; los grupos y gastos ya compartidos no cambian (RF-SOC-06).
+#[tauri::command]
+async fn eliminar_amistad(
+    state: State<'_, AppState>,
+    payload: EliminarAmistadPayload,
+) -> Result<(), ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    purgar_si_vencida(state.cliente_servidor.eliminar_amistad(&token, &payload.amistad_id).await)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -465,7 +562,12 @@ pub fn run() {
             registrar_usuario,
             iniciar_sesion,
             obtener_sesion_activa,
-            cerrar_sesion
+            cerrar_sesion,
+            buscar_usuario,
+            listar_amistades,
+            invitar_amigo,
+            responder_invitacion_amistad,
+            eliminar_amistad
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");

@@ -37,6 +37,7 @@ interface ValorSesion {
   registrarse: (payload: RegistroPayload) => Promise<UsuarioRegistradoDto>;      // lanza ErrorApp si falla
   cerrarSesion: () => Promise<void>;
   comprobarSesion: () => Promise<void>; // vuelve a preguntar al servidor (al abrir la app, "Reintentar", "Mi perfil")
+  marcarSesionVencida: () => void;      // otra llamada al servidor (amigos, grupos) respondió que la sesión venció
   descartarAvisoVencida: () => void;
   ventana: VentanaSesion | null;        // ventana de sesión abierta (null si ninguna)
   abrirVentana: (ventana: VentanaSesion) => void;
@@ -93,6 +94,13 @@ export function SesionProvider({ children }: { children: ReactNode }) {
     setEstado("sin-sesion");
   }, []);
 
+  // Rust ya borró el token del llavero; aquí se olvida al usuario y se muestra el aviso
+  const marcarSesionVencida = useCallback(() => {
+    setUsuario(null);
+    setEstado("sin-sesion");
+    setSesionVencida(true);
+  }, []);
+
   const descartarAvisoVencida = useCallback(() => setSesionVencida(false), []);
   const abrirVentana = useCallback((nueva: VentanaSesion) => setVentana(nueva), []);
   const cerrarVentana = useCallback(() => setVentana(null), []);
@@ -107,6 +115,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
         registrarse,
         cerrarSesion,
         comprobarSesion,
+        marcarSesionVencida,
         descartarAvisoVencida,
         ventana,
         abrirVentana,

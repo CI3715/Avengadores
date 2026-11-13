@@ -1,0 +1,219 @@
+/* amigos.css — Estilos de la pantalla "Amigos" (Entrega 6). Copian la distribución, tamaños de letra y grosores del prototipo,
+   con los colores de la app: azul de la marca, crema y blanco. */
+
+.amigos-cargando {
+  padding: 24px 0;
+  color: var(--color-texto-suave);
+}
+
+/* Dos columnas: buscar y amistades (ancha) | invitaciones (angosta); en pantallas medianas, una debajo de la otra */
+.amigos-columnas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.87fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.amigos-columna {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+@media (max-width: 820px) {
+  .amigos-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Cada tarjeta de la pantalla */
+.tarjeta-amigos {
+  padding: 22px 24px;
+}
+
+/* ---------- Buscador ---------- */
+
+/* Lupa, campo y botón dentro de una barra crema */
+.buscador-amigos {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 5px 6px 5px 14px;
+  border: 1px solid var(--color-borde);
+  border-radius: 11px;
+  background-color: var(--color-superficie-alterna);
+  color: var(--color-texto-suave);
+}
+
+.buscador-amigos input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-texto);
+  font-size: 12px;
+}
+
+.buscador-amigos .boton {
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Persona encontrada */
+.resultado-busqueda {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 17px;
+  padding: 11px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background-color: var(--color-superficie-alterna);
+}
+
+.amigos-error {
+  margin-top: 12px;
+  font-size: 11px;
+  font-weight: 630;
+  line-height: 1.7;
+  color: var(--color-error);
+}
+
+/* ---------- Filas de personas ---------- */
+
+.lista-personas {
+  list-style: none;
+}
+
+/* Avatar | nombre y @usuario | marca o botones */
+.persona-fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+}
+
+.lista-personas li + li {
+  border-top: 1px solid var(--color-borde);
+}
+
+.lista-personas li:first-child {
+  padding-top: 0;
+}
+
+.persona-datos {
+  flex: 1;
+  min-width: 0;
+}
+
+.persona-datos strong,
+.persona-datos small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.persona-datos strong {
+  font-size: 11.5px;
+}
+
+.persona-datos small {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+.resultado-busqueda .persona-datos strong {
+  font-size: 12px;
+}
+
+/* "✓ Amigo" */
+.amigo-confirmado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-primario);
+  font-size: 9.5px;
+  font-weight: 750;
+}
+
+/* "Pendiente" / "Te invitó" */
+.etiqueta-pendiente {
+  padding: 5px 8px;
+  border-radius: 20px;
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+/* "Eres tú" */
+.etiqueta-amigos {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+/* Papelera con borde suave (eliminar amistad) */
+.boton-icono--borde {
+  border: 1px solid var(--color-borde);
+  background-color: var(--color-superficie);
+}
+
+/* Botones pequeños (Invitar, Aceptar, Rechazar) */
+.boton.boton-chico {
+  gap: 5px;
+  padding: 8px 12px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ---------- Invitaciones recibidas ---------- */
+
+.invitacion {
+  padding: 12px 0;
+}
+
+.invitacion-persona {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Botones debajo del nombre, alineados con el texto (no con el avatar) */
+.invitacion-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0 45px;
+}
+
+/* Número de invitaciones en un círculo */
+.contador-circulo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+/* Texto gris cuando no hay invitaciones */
+.texto-tranquilo {
+  padding: 8px 0 10px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--color-texto-suave);
+}

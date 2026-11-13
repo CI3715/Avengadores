@@ -1,5 +1,5 @@
-use reqwest::{Client, StatusCode};
-use serde::{Deserialize, Serialize};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
 
 use aplicacion::dtos::ErrorValidacionDto;
@@ -36,6 +36,58 @@ pub struct LoginRespuestaRemota {
     pub token: String,
     pub expira_en: String,
     pub usuario: UsuarioRemoto,
+}
+
+// ---------------------------------------------------------------------------
+// Directorio y amistades (Entrega 6: RF-SOC-04, RF-SOC-05, RF-SOC-06, INV-10)
+// Se reciben del servidor y se entregan tal cual a la interfaz (por eso también son Serialize).
+// ---------------------------------------------------------------------------
+
+/// Perfil público de un usuario encontrado por nombre de usuario exacto. Nunca trae el correo (RF-SOC-04).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UsuarioPublicoRemoto {
+    pub id: String,
+    pub username: String,
+    pub nombre_visible: String,
+}
+
+/// Un amigo confirmado (la amistad fue aceptada).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AmigoRemoto {
+    pub amistad_id: String,
+    pub usuario_id: String,
+    pub username: String,
+    pub nombre_visible: String,
+    pub desde: String,
+}
+
+/// Una invitación de amistad pendiente (recibida o enviada).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InvitacionAmistadRemota {
+    pub amistad_id: String,
+    pub usuario_id: String,
+    pub username: String,
+    pub nombre_visible: String,
+    pub fecha: String,
+}
+
+/// Amigos e invitaciones pendientes del usuario con sesión (GET /amistades).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ListadoAmistadesRemoto {
+    pub amigos: Vec<AmigoRemoto>,
+    pub invitaciones_recibidas: Vec<InvitacionAmistadRemota>,
+    pub invitaciones_enviadas: Vec<InvitacionAmistadRemota>,
+}
+
+/// Estado de una invitación o amistad después de crearla o responderla.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AmistadRemota {
+    pub id: String,
+    pub usuario_emisor_id: String,
+    pub usuario_receptor_id: String,
+    pub estado: String,
+    pub creado_en: String,
+    pub respondido_en: Option<String>,
 }
 
 /// Estructura de error del servidor central (server_cc).
@@ -88,7 +140,7 @@ impl ClienteServidor {
             .json(payload)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status.is_success() {
@@ -114,7 +166,7 @@ impl ClienteServidor {
             .json(payload)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status.is_success() {
@@ -140,7 +192,7 @@ impl ClienteServidor {
             .bearer_auth(token)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status == StatusCode::OK {
@@ -157,6 +209,141 @@ impl ClienteServidor {
             })
         } else {
             Err(Self::mapear_error_respuesta(status, resp).await)
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Directorio y amistades (Entrega 6). Todas exigen el token de la sesión.
+    // -----------------------------------------------------------------------
+
+    /// GET /usuarios?usuario=<exacto>: busca un usuario por su nombre exacto (RF-SOC-04).
+    pub async fn buscar_usuario(
+        &self,
+        token: &str,
+        usuario: &str,
+    ) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
+        let url = Url::parse_with_params(&format!("{}/usuarios", self.url_base), &[("usuario", usuario)])
+            .map_err(|_| Self::error_url())?;
+        let resp = self.enviar_protegido(self.http.get(url), token).await?;
+        Self::leer_json(resp).await
+    }
+
+    /// GET /amistades: amigos e invitaciones pendientes, enviadas y recibidas (RF-SOC-05).
+    pub async fn listar_amistades(&self, token: &str) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
+        let url = format!("{}/amistades", self.url_base);
+        let resp = self.enviar_protegido(self.http.get(&url), token).await?;
+        Self::leer_json(resp).await
+    }
+
+    /// POST /amistades: envía una invitación de amistad (INV-10: la amistad existe solo cuando se acepta).
+    pub async fn invitar_amigo(&self, token: &str, usuario_id: &str) -> Result<AmistadRemota, ErrorValidacionDto> {
+        let url = format!("{}/amistades", self.url_base);
+        let cuerpo = serde_json::json!({ "usuario_id": usuario_id });
+        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        Self::leer_json(resp).await
+    }
+
+    /// POST /amistades/{id}/respuesta: el destinatario acepta o rechaza la invitación (RF-SOC-05).
+    pub async fn responder_invitacion_amistad(
+        &self,
+        token: &str,
+        amistad_id: &str,
+        aceptar: bool,
+    ) -> Result<AmistadRemota, ErrorValidacionDto> {
+        let url = format!("{}/amistades/{}/respuesta", self.url_base, Self::segmento_seguro(amistad_id)?);
+        let cuerpo = serde_json::json!({ "aceptar": aceptar });
+        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        Self::leer_json(resp).await
+    }
+
+    /// DELETE /amistades/{id}: cualquiera de los dos elimina la amistad; los grupos y gastos compartidos no cambian (RF-SOC-06).
+    pub async fn eliminar_amistad(&self, token: &str, amistad_id: &str) -> Result<(), ErrorValidacionDto> {
+        let url = format!("{}/amistades/{}", self.url_base, Self::segmento_seguro(amistad_id)?);
+        self.enviar_protegido(self.http.delete(&url), token).await?;
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // Ayudantes para las rutas protegidas
+    // -----------------------------------------------------------------------
+
+    /// Envía una petición con el token (Authorization: Bearer) y traduce cualquier respuesta de error.
+    async fn enviar_protegido(&self, peticion: RequestBuilder, token: &str) -> Result<Response, ErrorValidacionDto> {
+        let resp = peticion
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(Self::manejar_error_red)?;
+
+        let status = resp.status();
+        if status.is_success() {
+            Ok(resp)
+        } else {
+            Err(Self::mapear_error_protegido(status, resp).await)
+        }
+    }
+
+    /// Lee la respuesta JSON del servidor; si no tiene la forma esperada, da un mensaje claro (el detalle queda en consola).
+    async fn leer_json<T: DeserializeOwned>(resp: Response) -> Result<T, ErrorValidacionDto> {
+        resp.json::<T>().await.map_err(|e| {
+            eprintln!("[Servidor] Respuesta con formato inesperado: {}", e);
+            ErrorValidacionDto {
+                campo: "servidor".into(),
+                mensaje: "El servidor central respondió algo inesperado. Intenta nuevamente.".into(),
+            }
+        })
+    }
+
+    /// Los identificadores van dentro de la ruta: solo se aceptan letras, números y guiones (evita rutas manipuladas).
+    fn segmento_seguro(id: &str) -> Result<&str, ErrorValidacionDto> {
+        if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            Ok(id)
+        } else {
+            Err(ErrorValidacionDto {
+                campo: "formulario".into(),
+                mensaje: "El identificador no es válido.".into(),
+            })
+        }
+    }
+
+    fn error_url() -> ErrorValidacionDto {
+        ErrorValidacionDto {
+            campo: "servidor".into(),
+            mensaje: "La dirección del servidor central no es válida.".into(),
+        }
+    }
+
+    /// Traduce los errores de las rutas protegidas al contrato { campo, mensaje } (RNF-18):
+    /// 401 → sesión vencida; 400, 403, 404 y 409 → el mensaje del servidor (ej. "Usuario no encontrado", "Ya son amigos").
+    async fn mapear_error_protegido(status: StatusCode, resp: Response) -> ErrorValidacionDto {
+        if status == StatusCode::UNAUTHORIZED {
+            return ErrorValidacionDto {
+                campo: "sesion".into(),
+                mensaje: "Tu sesión venció, inicia sesión de nuevo".into(),
+            };
+        }
+
+        let cuerpo = resp.json::<ErrorServidorRemoto>().await.ok();
+        let mensaje = cuerpo.as_ref().and_then(|c| c.mensaje.clone());
+        let campo = cuerpo.and_then(|c| c.campo);
+
+        let (campo_por_defecto, mensaje_por_defecto) = match status {
+            StatusCode::BAD_REQUEST => ("formulario", "Los datos enviados no son válidos."),
+            StatusCode::FORBIDDEN => ("permiso", "No tienes permiso para hacer esto."),
+            StatusCode::NOT_FOUND => ("no_encontrado", "No se encontró lo que buscabas."),
+            StatusCode::CONFLICT => ("conflicto", "Esta acción ya no se puede realizar."),
+            _ => {
+                eprintln!("[Servidor] Respuesta inesperada HTTP {}", status.as_u16());
+                return ErrorValidacionDto {
+                    campo: "servidor".into(),
+                    mensaje: "El servidor central no pudo completar la solicitud. Intenta nuevamente.".into(),
+                };
+            }
+        };
+
+        ErrorValidacionDto {
+            campo: campo.unwrap_or_else(|| campo_por_defecto.into()),
+            mensaje: mensaje.unwrap_or_else(|| mensaje_por_defecto.into()),
         }
     }
 
@@ -257,6 +444,28 @@ mod tests {
         let json = serde_json::to_string(&payload).unwrap();
         let des: LoginPayload = serde_json::from_str(&json).unwrap();
         assert_eq!(payload, des);
+    }
+
+    #[test]
+    fn test_segmento_seguro_acepta_uuid_y_rechaza_rutas_manipuladas() {
+        assert!(ClienteServidor::segmento_seguro("3f2b6c1e-9a7d-4c1e-8b2a-1d2e3f4a5b6c").is_ok());
+        assert!(ClienteServidor::segmento_seguro("../usuarios").is_err());
+        assert!(ClienteServidor::segmento_seguro("abc/def").is_err());
+        assert!(ClienteServidor::segmento_seguro("").is_err());
+    }
+
+    #[test]
+    fn test_lectura_listado_amistades_del_servidor() {
+        // Misma forma que ListadoAmistadesResponseDto de server_cc
+        let json = r#"{
+            "amigos": [{"amistad_id":"a1","usuario_id":"u2","username":"beto","nombre_visible":"Beto","desde":"2026-11-01T10:00:00Z"}],
+            "invitaciones_recibidas": [{"amistad_id":"a2","usuario_id":"u3","username":"carla","nombre_visible":"Carla","fecha":"2026-11-02T10:00:00Z"}],
+            "invitaciones_enviadas": []
+        }"#;
+        let listado: ListadoAmistadesRemoto = serde_json::from_str(json).unwrap();
+        assert_eq!(listado.amigos[0].username, "beto");
+        assert_eq!(listado.invitaciones_recibidas[0].amistad_id, "a2");
+        assert!(listado.invitaciones_enviadas.is_empty());
     }
 
     #[test]

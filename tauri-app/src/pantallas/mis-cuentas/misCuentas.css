@@ -273,6 +273,66 @@
   color: var(--color-exito);
 }
 
+/* Fila de "Actividad reciente": cada tarjeta con su propio alto (la de amigos no se estira) */
+.mis-cuentas-columnas--arriba {
+  align-items: start;
+}
+
+/* ---------- Tarjeta "Amigos conectados" ---------- */
+
+/* Fondo azul clarito sólido: ícono a la izquierda y textos a la derecha */
+.amigos-conectados {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 170px;
+  padding: 21px 22px;
+  border-radius: var(--radio-grande);
+  background-color: var(--color-primario-suave);
+}
+
+.amigos-conectados-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 11px;
+  background-color: var(--color-superficie);
+  color: var(--color-primario);
+}
+
+.amigos-conectados h2 {
+  margin-bottom: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.amigos-conectados p {
+  max-width: 245px;
+  margin-bottom: 13px;
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--color-texto-suave);
+}
+
+/* Botón con aspecto de enlace: "Ver mis amigos →" */
+.amigos-conectados-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.amigos-conectados-boton:hover {
+  text-decoration: underline;
+}
+
 /* ---------- Lista de cuentas ---------- */
 
 .lista-cuentas {
