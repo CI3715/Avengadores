@@ -15,7 +15,7 @@ use crate::{
         RespuestaInvitacionGrupoRequestDto,
     },
     errores::ApiError,
-    validaciones_grupos::{validar_moneda_grupo, validar_nombre_grupo},
+    validaciones_grupos::{validar_actividad_grupo, validar_moneda_grupo, validar_nombre_grupo},
 };
 
 pub fn rutas() -> Router<AppState> {
@@ -41,13 +41,15 @@ async fn crear_grupo(
         .map_err(|mensaje| ApiError::validacion(&mensaje, "nombre"))?;
     let moneda = validar_moneda_grupo(&dto.moneda)
         .map_err(|mensaje| ApiError::validacion(&mensaje, "moneda"))?;
+    let actividad = validar_actividad_grupo(dto.actividad.as_deref())
+        .map_err(|mensaje| ApiError::validacion(&mensaje, "actividad"))?;
 
     let grupo = db::crear_grupo_con_admin(
         &state.pool,
         &nombre,
         dto.descripcion.as_deref(),
         &moneda,
-        dto.actividad.as_deref(),
+        actividad.as_deref(),
         &claims.sub,
     )?;
 

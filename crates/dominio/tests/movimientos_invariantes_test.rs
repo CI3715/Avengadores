@@ -360,7 +360,11 @@ fn test_catalogo_base_categorias_inmutables() {
     }
 
     // Una categoría personalizada sí puede modificarse o eliminarse
-    let personalizada = Categoria::nueva_personalizada("cat-user-1".to_string(), "Gimnasio".to_string());
+    let personalizada = Categoria::nueva_personalizada(
+        "cat-user-1".to_string(),
+        "Gimnasio".to_string(),
+        dominio::categoria::TipoCategoria::Gasto,
+    );
     assert!(personalizada.es_personalizada);
     assert!(!personalizada.es_base());
     assert!(personalizada.validar_eliminacion().is_ok());

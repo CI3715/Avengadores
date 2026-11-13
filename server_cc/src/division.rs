@@ -16,6 +16,7 @@ pub struct CuotaParticipante {
     pub usuario_id: String,
     pub username: String,
     pub monto: Decimal,
+    pub porcentaje: Option<Decimal>,
     pub incluye_redondeo: bool,
 }
 
@@ -36,6 +37,21 @@ pub struct BalanceMiembro {
     pub pagado: Decimal,
     pub le_corresponde: Decimal,
     pub balance: Decimal,
+}
+
+/// Formatea un porcentaje en español: sin decimales innecesarios si es entero,
+/// o con coma decimal si tiene parte fraccionaria (RF-COM-05, RNF-20).
+fn formatear_porcentaje_es(val: Decimal) -> String {
+    if val.fract() == Decimal::ZERO {
+        format!("{}", val.trunc())
+    } else {
+        format!("{:.2}", val).replace('.', ",")
+    }
+}
+
+/// Formatea un monto monetario en español: siempre con 2 decimales y coma decimal (RNF-20).
+fn formatear_monto_es(val: Decimal) -> String {
+    format!("{:.2}", val).replace('.', ",")
 }
 
 /// Valida que una lista de porcentajes sume exactamente 100 (RF-COM-05).
@@ -63,10 +79,18 @@ pub fn validar_porcentajes_division(porcentajes: &[Decimal]) -> Result<(), Strin
         Ok(())
     } else if suma < Decimal::from(100) {
         let falta = Decimal::from(100) - suma;
-        Err(format!("Los porcentajes suman {:.2}; faltan {:.2}", suma, falta))
+        Err(format!(
+            "Los porcentajes suman {}; faltan {}",
+            formatear_porcentaje_es(suma),
+            formatear_porcentaje_es(falta)
+        ))
     } else {
         let sobra = suma - Decimal::from(100);
-        Err(format!("Los porcentajes suman {:.2}; sobran {:.2}", suma, sobra))
+        Err(format!(
+            "Los porcentajes suman {}; sobran {}",
+            formatear_porcentaje_es(suma),
+            formatear_porcentaje_es(sobra)
+        ))
     }
 }
 
@@ -97,7 +121,7 @@ pub fn calcular_partes_iguales(
     }
 
     // Ordenar participantes alfabéticamente por username en minúsculas
-    participantes.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    participantes.sort_by_key(|a| a.1.to_lowercase());
 
     let n = Decimal::from(participantes.len());
     let cuota_base = (monto_total / n).trunc_with_scale(2);
@@ -119,6 +143,7 @@ pub fn calcular_partes_iguales(
             usuario_id,
             username,
             monto,
+            porcentaje: None,
             incluye_redondeo,
         });
     }
@@ -162,7 +187,7 @@ pub fn dividir_porcentajes(
     validar_porcentajes_division(&porcentajes)?;
 
     // Ordenar alfabéticamente por username
-    participantes.sort_by(|a, b| a.username.to_lowercase().cmp(&b.username.to_lowercase()));
+    participantes.sort_by_key(|a| a.username.to_lowercase());
 
     let mut cuotas_truncadas = Vec::with_capacity(participantes.len());
     let mut suma_truncada = Decimal::ZERO;
@@ -179,6 +204,7 @@ pub fn dividir_porcentajes(
     let mut resultado = Vec::with_capacity(participantes.len());
 
     for (p, cuota_base) in cuotas_truncadas {
+        let pct = p.valor.expect("validado");
         let (monto, incluye_redondeo) = if residuo > Decimal::ZERO {
             let m = cuota_base + un_centimo;
             residuo -= un_centimo;
@@ -191,6 +217,7 @@ pub fn dividir_porcentajes(
             usuario_id: p.usuario_id,
             username: p.username,
             monto,
+            porcentaje: Some(pct),
             incluye_redondeo,
         });
     }
@@ -244,6 +271,7 @@ pub fn dividir_montos_fijos(
             usuario_id: p.usuario_id,
             username: p.username,
             monto: monto_asignado,
+            porcentaje: None,
             incluye_redondeo: false,
         });
     }
@@ -253,14 +281,16 @@ pub fn dividir_montos_fijos(
     } else if suma < monto_total {
         let falta = monto_total - suma;
         Err(format!(
-            "Los montos suman {:.2}; faltan {:.2}",
-            suma, falta
+            "Los montos suman {}; faltan {}",
+            formatear_monto_es(suma),
+            formatear_monto_es(falta)
         ))
     } else {
         let sobra = suma - monto_total;
         Err(format!(
-            "Los montos suman {:.2}; sobran {:.2}",
-            suma, sobra
+            "Los montos suman {}; sobran {}",
+            formatear_monto_es(suma),
+            formatear_monto_es(sobra)
         ))
     }
 }
@@ -414,17 +444,20 @@ mod tests {
 
         let total: Decimal = cuotas.iter().map(|c| c.monto).sum();
         assert_eq!(total, dec!(10.00));
+        assert_eq!(cuotas[0].porcentaje, Some(dec!(33.33)));
+        assert_eq!(cuotas[1].porcentaje, Some(dec!(33.33)));
+        assert_eq!(cuotas[2].porcentaje, Some(dec!(33.34)));
     }
 
     #[test]
     fn test_rechazo_porcentajes_que_no_suman_100() {
         let pcts = vec![dec!(50.00), dec!(45.00)];
         let err = validar_porcentajes_division(&pcts).unwrap_err();
-        assert_eq!(err, "Los porcentajes suman 95.00; faltan 5.00");
+        assert_eq!(err, "Los porcentajes suman 95; faltan 5");
 
         let pcts_sobra = vec![dec!(50.00), dec!(55.00)];
         let err2 = validar_porcentajes_division(&pcts_sobra).unwrap_err();
-        assert_eq!(err2, "Los porcentajes suman 105.00; sobran 5.00");
+        assert_eq!(err2, "Los porcentajes suman 105; sobran 5");
     }
 
     #[test]
@@ -453,6 +486,31 @@ mod tests {
         assert!(!cuotas.iter().any(|c| c.incluye_redondeo));
         let total: Decimal = cuotas.iter().map(|c| c.monto).sum();
         assert_eq!(total, dec!(120.00));
+    }
+
+    #[test]
+    fn test_rechazo_montos_fijos_que_no_suman_total() {
+        let participantes = vec![
+            ParticipanteGastoInput {
+                usuario_id: "id_ana".into(),
+                username: "ana".into(),
+                valor: Some(dec!(50.00)),
+            },
+            ParticipanteGastoInput {
+                usuario_id: "id_beto".into(),
+                username: "beto".into(),
+                valor: Some(dec!(40.00)),
+            },
+            ParticipanteGastoInput {
+                usuario_id: "id_carla".into(),
+                username: "carla".into(),
+                valor: Some(dec!(28.00)),
+            },
+        ];
+
+        // Total 120.00 pero suman 118.00 -> faltan 2.00
+        let err = dividir_montos_fijos(dec!(120.00), participantes).unwrap_err();
+        assert_eq!(err, "Los montos suman 118,00; faltan 2,00");
     }
 
     #[test]

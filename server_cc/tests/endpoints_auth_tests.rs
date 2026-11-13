@@ -143,12 +143,14 @@ async fn rechaza_duplicados_de_correo_y_usuario() {
     datos["correo"] = json!(" NAZARETH@EXAMPLE.COM ");
     let (estado, error) = solicitar(&app, "POST", "/usuarios", Some(datos), None).await;
     assert_eq!(estado, StatusCode::CONFLICT);
+    assert_eq!(error["mensaje"], "Ese correo ya está registrado.");
     comprobar_error(&error, Some("correo"));
 
     let mut datos = registro();
     datos["correo"] = json!("otro@example.com");
     let (estado, error) = solicitar(&app, "POST", "/usuarios", Some(datos), None).await;
     assert_eq!(estado, StatusCode::CONFLICT);
+    assert_eq!(error["mensaje"], "Ese nombre de usuario ya está en uso.");
     comprobar_error(&error, Some("nombre_de_usuario"));
 }
 

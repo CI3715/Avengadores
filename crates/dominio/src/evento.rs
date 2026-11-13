@@ -3,6 +3,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::categoria::TipoCategoria;
 use crate::cuenta::TipoCuenta;
 use crate::moneda::CodigoMoneda;
 use crate::monto::Monto;
@@ -50,11 +51,17 @@ pub struct MovimientoCorregido {
     pub dispositivo_origen: String,
 }
 
+fn default_tipo_categoria() -> TipoCategoria {
+    TipoCategoria::Gasto
+}
+
 /// Alejandro: Evento inmutable de creación de categoría personalizada (RF-LIB-07)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CategoriaCreada {
     pub id: Uuid,
     pub nombre: String,
+    #[serde(default = "default_tipo_categoria")]
+    pub tipo: TipoCategoria,
     pub timestamp: DateTime<Utc>,
     pub dispositivo_origen: String,
 }
@@ -91,6 +98,12 @@ pub struct MonedaCreada {
     pub decimales: u8,
     pub timestamp: DateTime<Utc>,
     pub dispositivo_origen: String,
+}
+
+impl MonedaCreada {
+    pub fn registrar(&self) {
+        crate::moneda::registrar_moneda_personalizada(&self.codigo, &self.simbolo, self.decimales);
+    }
 }
 
 /// Stefano / Nazareth: Evento inmutable de cambio de moneda base del libro (RF-CAM-02, INV-13)

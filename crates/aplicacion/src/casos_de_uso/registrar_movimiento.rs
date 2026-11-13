@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use dominio::{
     catalogo_categorias_base, ErrorDominio, EventoLibro, Monto, MovimientoRegistrado,
-    TipoMovimiento,
+    TipoCategoria, TipoMovimiento,
 };
 use rust_decimal::Decimal;
 use uuid::Uuid;
@@ -124,16 +124,18 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
 
         let monto = Monto::nuevo(cmd.monto, cuenta.moneda)?;
 
-        // 4. Validar existencia de la categoría (en catálogo base o personalizadas creadas)
-        let mut nombre_categoria = None;
+        // 4. Validar existencia de la categoría (en catálogo base o personalizadas creadas) y concordancia de tipo
+        let mut categoria_info = None;
         for cat in catalogo_categorias_base() {
-            if cat.id == cmd.categoria_id.trim() {
-                nombre_categoria = Some(cat.nombre);
+            if cat.id == cmd.categoria_id.trim()
+                || cat.nombre.trim().eq_ignore_ascii_case(cmd.categoria_id.trim())
+            {
+                categoria_info = Some((cat.nombre, cat.tipo));
                 break;
             }
         }
 
-        if nombre_categoria.is_none() {
+        if categoria_info.is_none() {
             for evento in &eventos {
                 if let EventoLibro::CategoriaCreada(cat) = evento {
                     if cat.id.to_string() == cmd.categoria_id.trim()
@@ -142,20 +144,38 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
                             .trim()
                             .eq_ignore_ascii_case(cmd.categoria_id.trim())
                     {
-                        nombre_categoria = Some(cat.nombre.clone());
+                        categoria_info = Some((cat.nombre.clone(), cat.tipo));
                         break;
                     }
                 }
             }
         }
 
-        let categoria_nombre = nombre_categoria.ok_or_else(|| ErrorAplicacion::Validacion {
-            campo: "categoria_id",
-            mensaje: format!(
-                "La categoría '{}' no existe en el catálogo",
-                cmd.categoria_id
-            ),
-        })?;
+        let (categoria_nombre, categoria_tipo) =
+            categoria_info.ok_or_else(|| ErrorAplicacion::Validacion {
+                campo: "categoria_id",
+                mensaje: format!(
+                    "La categoría '{}' no existe en el catálogo",
+                    cmd.categoria_id
+                ),
+            })?;
+
+        let tipo_valido = matches!(
+            (tipo, categoria_tipo),
+            (TipoMovimiento::Ingreso, TipoCategoria::Ingreso)
+                | (TipoMovimiento::Gasto, TipoCategoria::Gasto)
+        );
+
+        if !tipo_valido {
+            return Err(ErrorAplicacion::Validacion {
+                campo: "categoria_id",
+                mensaje: format!(
+                    "No se puede registrar un {} con una categoría de {}",
+                    tipo.as_str().to_lowercase(),
+                    categoria_tipo.as_str()
+                ),
+            });
+        }
 
         // 5. Crear el evento inmutable de movimiento
         let movimiento_id = self.generador_id.nuevo_id();

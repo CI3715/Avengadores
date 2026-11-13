@@ -135,6 +135,8 @@ pub struct GrupoResponseDto {
     pub actividad: Option<String>,
     pub creado_por: String,
     pub creado_en: String,
+    pub cantidad_miembros: u32,
+    pub cantidad_gastos: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -165,6 +167,8 @@ pub struct InvitacionGrupoItemDto {
     pub moneda: String,
     pub actividad: Option<String>,
     pub invitado_en: String,
+    pub invitado_por_username: String,
+    pub invitado_por_nombre: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -225,5 +229,6 @@ pub struct GrupoDetalleResponseDto {
     pub miembros: Vec<MiembroGrupoResponseDto>,
     pub gastos: Vec<GastoResponseDto>,
     pub balances: Vec<BalanceMiembroDto>,
+    pub invitaciones_pendientes: Vec<InvitacionGrupoItemDto>,
 }
 

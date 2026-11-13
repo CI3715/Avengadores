@@ -4,14 +4,16 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use aplicacion::casos_de_uso::{
-    CorregirMovimientoCmd, CorregirMovimientoUseCase, CrearCategoriaCmd, CrearCategoriaUseCase,
-    CrearCuentaCmd, CrearCuentaUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
-    ListarMonedasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoCmd,
-    RegistrarMovimientoUseCase,
+    ConsultarPatrimonioUseCase, CorregirMovimientoCmd, CorregirMovimientoUseCase,
+    CrearCategoriaCmd, CrearCategoriaUseCase, CrearCuentaCmd, CrearCuentaUseCase,
+    GestionarMonedasUseCase, ListarCategoriasUseCase, ListarCuentasUseCase, ListarMonedasUseCase,
+    ListarTasasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoCmd,
+    RegistrarMovimientoUseCase, RegistrarTasaUseCase,
 };
+use aplicacion::dtos::{formatear_monto, CrearMonedaDto, RegistrarTasaDto};
 use aplicacion::errores::ErrorAplicacion;
 use aplicacion::puertos::{GeneradorId, Reloj, RepositorioLibro};
-use dominio::{ErrorDominio, EventoLibro};
+use dominio::{CodigoMoneda, ErrorDominio, EventoLibro, Monto};
 
 /// Implementacion de prueba en memoria (test double) para el puerto RepositorioLibro.
 /// Permite ejecutar la suite completa de casos de uso sin interactuar con SQLite ni con la red.
@@ -800,11 +802,13 @@ fn test_catalogo_categorias_base_y_personalizadas() {
         let cat_creada = crear_cat
             .ejecutar(CrearCategoriaCmd {
                 nombre: "Consultoría Externa".to_string(),
+                tipo: "ingreso".to_string(),
             })
             .expect("Creación de categoría válida");
 
         assert_eq!(cat_creada.nombre, "Consultoría Externa");
         assert!(cat_creada.es_personalizada);
+        assert_eq!(cat_creada.tipo, "ingreso");
     }
 
     // 3. Listar de nuevo: ahora son 12
@@ -814,7 +818,7 @@ fn test_catalogo_categorias_base_y_personalizadas() {
         assert_eq!(cats_actual.len(), 12);
         assert!(cats_actual
             .iter()
-            .any(|c| c.nombre == "Consultoría Externa" && c.es_personalizada));
+            .any(|c| c.nombre == "Consultoría Externa" && c.es_personalizada && c.tipo == "ingreso"));
     }
 
     // 4. Intentar duplicar categoría base existente (case-insensitive) -> Rechazo
@@ -823,12 +827,14 @@ fn test_catalogo_categorias_base_y_personalizadas() {
             CrearCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "dispositivo-test");
         let err_duplicado_base = crear_cat.ejecutar(CrearCategoriaCmd {
             nombre: "alimentación".to_string(), // ya existe "Alimentación"
+            tipo: "gasto".to_string(),
         });
         assert!(err_duplicado_base.is_err());
 
         // 5. Intentar duplicar categoría personalizada existente (case-insensitive) -> Rechazo
         let err_duplicado_pers = crear_cat.ejecutar(CrearCategoriaCmd {
             nombre: "consultoría externa".to_string(),
+            tipo: "ingreso".to_string(),
         });
         assert!(err_duplicado_pers.is_err());
     }
@@ -994,4 +1000,291 @@ fn test_rechazo_movimiento_fecha_futura() {
         }
         _ => panic!("Debe rechazar movimiento con fecha futura"),
     }
+}
+
+// =========================================================================
+// Tests para requerimientos Punto 1, 2, 3 y 4
+// =========================================================================
+
+#[test]
+fn test_punto_1_moneda_personalizada_simbolo_decimales_y_rechazo_escala() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // 1. Crear moneda personalizada DJSD con 2 decimales y símbolo '^'
+    let mut monedas_uc = GestionarMonedasUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    let moneda_dto = monedas_uc
+        .crear(CrearMonedaDto {
+            codigo: "DJSD".to_string(),
+            nombre: "Dólar Paralelo".to_string(),
+            simbolo: "^".to_string(),
+            decimales: 2,
+        })
+        .expect("Moneda creada exitosamente");
+
+    assert_eq!(moneda_dto.codigo, "DJSD");
+    assert_eq!(moneda_dto.simbolo, "^");
+    assert_eq!(moneda_dto.decimales, 2);
+
+    // 2. CodigoMoneda::Personalizada debe reflejar símbolo y decimales reales
+    let cod = CodigoMoneda::de_str("DJSD").expect("Código reconocido");
+    assert_eq!(cod.decimales(), 2);
+    assert_eq!(cod.simbolo(), "^");
+
+    // 3. Monto::nuevo debe aceptar 2 decimales y rechazar más de 2 decimales
+    let monto_valido = Monto::nuevo(Decimal::new(50000, 2), cod);
+    assert!(monto_valido.is_ok(), "Debe aceptar monto con 2 decimales");
+
+    let monto_invalido = Monto::nuevo(Decimal::new(500005, 3), cod);
+    assert!(
+        monto_invalido.is_err(),
+        "Debe rechazar monto con 3 decimales cuando la moneda tiene 2"
+    );
+
+    // 4. Formatear monto debe producir '^ 500,00' y no 'DJSD 500,00000000'
+    let texto_formateado = formatear_monto(Decimal::new(50000, 2), cod);
+    assert_eq!(texto_formateado, "^ 500,00");
+
+    // 5. Crear cuenta con moneda personalizada
+    let mut crear_cuenta_uc = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    let cuenta_dto = crear_cuenta_uc
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Billetera DJSD".to_string(),
+            tipo: "billetera_digital".to_string(),
+            moneda: "DJSD".to_string(),
+            saldo_inicial: Decimal::new(50000, 2),
+        })
+        .expect("Cuenta creada");
+
+    assert_eq!(cuenta_dto.simbolo_moneda, "^");
+    assert_eq!(cuenta_dto.saldo_formateado, "^ 500,00");
+
+    // 6. ListarCuentas debe usar '^' y formatear a '^ 500,00' tanto en cuenta como en subtotales
+    let listar_cuentas_uc = ListarCuentasUseCase::nuevo(&repo);
+    let resumen = listar_cuentas_uc.ejecutar().expect("Resumen de cuentas");
+    let cuenta_resumen = resumen.cuentas.iter().find(|c| c.moneda == "DJSD").unwrap();
+    assert_eq!(cuenta_resumen.simbolo_moneda, "^");
+    assert_eq!(cuenta_resumen.saldo_formateado, "^ 500,00");
+
+    let subtotal_djsd = resumen.subtotales.iter().find(|s| s.moneda == "DJSD").unwrap();
+    assert_eq!(subtotal_djsd.simbolo, "^");
+    assert_eq!(subtotal_djsd.total_formateado, "^ 500,00");
+}
+
+#[test]
+fn test_punto_2_categorias_tipo_y_validacion_movimiento() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // 1. Verificar catálogo base con tipos correspondientes
+    let listar_cat = ListarCategoriasUseCase::nuevo(&repo);
+    let cats = listar_cat.ejecutar().unwrap();
+
+    let salario = cats.iter().find(|c| c.id == "cat-salario").unwrap();
+    assert_eq!(salario.tipo, "ingreso");
+
+    let inv = cats.iter().find(|c| c.id == "cat-inv").unwrap();
+    assert_eq!(inv.tipo, "ingreso");
+
+    let alim = cats.iter().find(|c| c.id == "cat-alim").unwrap();
+    assert_eq!(alim.tipo, "gasto");
+
+    let trans = cats.iter().find(|c| c.id == "cat-trans").unwrap();
+    assert_eq!(trans.tipo, "gasto");
+
+    let otros = cats.iter().find(|c| c.id == "cat-otros").unwrap();
+    assert_eq!(otros.tipo, "gasto");
+
+    // 2. Crear categoría personalizada con tipo
+    let mut crear_cat = CrearCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    let nueva_cat_ingreso = crear_cat
+        .ejecutar(CrearCategoriaCmd {
+            nombre: "Freelance".to_string(),
+            tipo: "ingreso".to_string(),
+        })
+        .unwrap();
+    assert_eq!(nueva_cat_ingreso.tipo, "ingreso");
+
+    let err_tipo = crear_cat.ejecutar(CrearCategoriaCmd {
+        nombre: "Invalida".to_string(),
+        tipo: "invalido".to_string(),
+    });
+    assert!(err_tipo.is_err());
+    assert_eq!(err_tipo.unwrap_err().campo(), "tipo");
+
+    // 3. Crear cuenta para registrar movimientos
+    let mut crear_cuenta = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    let cuenta = crear_cuenta
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta Principal".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(100000, 2),
+        })
+        .unwrap();
+
+    let mut reg_mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+
+    // 4. Intentar registrar un gasto con categoría de ingreso -> Rechazo en campo 'categoria_id'
+    let err_gasto_con_ingreso = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(1000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Intento inválido".to_string(),
+        fecha: reloj.ahora().date_naive(),
+    });
+    assert!(err_gasto_con_ingreso.is_err());
+    let err = err_gasto_con_ingreso.unwrap_err();
+    assert_eq!(err.campo(), "categoria_id");
+
+    // 5. Intentar registrar un ingreso con categoría de gasto -> Rechazo en campo 'categoria_id'
+    let err_ingreso_con_gasto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::new(1000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "cat-alim".to_string(),
+        descripcion: "Intento inválido".to_string(),
+        fecha: reloj.ahora().date_naive(),
+    });
+    assert!(err_ingreso_con_gasto.is_err());
+    let err = err_ingreso_con_gasto.unwrap_err();
+    assert_eq!(err.campo(), "categoria_id");
+
+    // 6. Registro exitoso cuando el tipo coincide
+    let ok_ingreso = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id.clone(),
+        tipo_movimiento: "Ingreso".to_string(),
+        monto: Decimal::new(50000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "cat-salario".to_string(),
+        descripcion: "Salario mensual".to_string(),
+        fecha: reloj.ahora().date_naive(),
+    });
+    assert!(ok_ingreso.is_ok());
+
+    let ok_gasto = reg_mov.ejecutar(RegistrarMovimientoCmd {
+        cuenta_id: cuenta.id,
+        tipo_movimiento: "Gasto".to_string(),
+        monto: Decimal::new(2000, 2),
+        moneda: "USD".to_string(),
+        categoria_id: "cat-alim".to_string(),
+        descripcion: "Supermercado".to_string(),
+        fecha: reloj.ahora().date_naive(),
+    });
+    assert!(ok_gasto.is_ok());
+}
+
+#[test]
+fn test_punto_3_variacion_tasas_estricta_misma_fuente() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+    let mut reg_tasa = RegistrarTasaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+
+    let f1 = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+    let f2 = NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+    let f3 = NaiveDate::from_ymd_opt(2026, 10, 3).unwrap();
+
+    // Tasa 1: BCV el 01/10 a 100
+    reg_tasa
+        .ejecutar(RegistrarTasaDto {
+            moneda_origen: "USD".to_string(),
+            moneda_destino: "VES".to_string(),
+            valor: Decimal::new(100, 0),
+            fecha: f1,
+            fuente: "BCV".to_string(),
+        })
+        .unwrap();
+
+    // Tasa 2: Binance el 02/10 a 120
+    reg_tasa
+        .ejecutar(RegistrarTasaDto {
+            moneda_origen: "USD".to_string(),
+            moneda_destino: "VES".to_string(),
+            valor: Decimal::new(120, 0),
+            fecha: f2,
+            fuente: "Binance".to_string(),
+        })
+        .unwrap();
+
+    // Tasa 3: BCV el 03/10 a 105 (comparando con la tasa anterior de BCV que fue 100, subió +5)
+    reg_tasa
+        .ejecutar(RegistrarTasaDto {
+            moneda_origen: "USD".to_string(),
+            moneda_destino: "VES".to_string(),
+            valor: Decimal::new(105, 0),
+            fecha: f3,
+            fuente: "  bcv  ".to_string(),
+        })
+        .unwrap();
+
+    let listar_tasas = ListarTasasUseCase::nuevo(&repo);
+    let historial = listar_tasas.ejecutar(Some("USD/VES")).unwrap();
+
+    // Las tasas se ordenan por fecha DESC: índice 0 es Tasa 3 (105 BCV), índice 1 es Tasa 2 (120 Binance), índice 2 es Tasa 1 (100 BCV)
+    let tasa_bcv_reciente = &historial[0];
+    assert_eq!(tasa_bcv_reciente.tasa.fuente, "bcv");
+    assert_eq!(tasa_bcv_reciente.tasa.valor, Decimal::new(105, 0));
+    // La variación de Tasa 3 debe ser contra Tasa 1 (100) y NO contra Tasa 2 (120 Binance):
+    // diff = 105 - 100 = +5 (+5,00 %)
+    assert!(
+        tasa_bcv_reciente
+            .variacion_formateada
+            .as_ref()
+            .unwrap()
+            .contains("+5"),
+        "Debe comparar contra BCV anterior (100), variación esperada +5, obtenida: {:?}",
+        tasa_bcv_reciente.variacion_formateada
+    );
+    assert_eq!(tasa_bcv_reciente.variacion_sube, Some(true));
+
+    // Tasa 2 (Binance) no tiene una tasa previa de Binance, por lo que su variación debe ser None
+    let tasa_binance = &historial[1];
+    assert_eq!(tasa_binance.tasa.fuente, "Binance");
+    assert!(
+        tasa_binance.variacion_formateada.is_none(),
+        "Binance no tiene tasa anterior de su misma fuente, no debe compararse con BCV"
+    );
+}
+
+#[test]
+fn test_punto_4_fechas_formato_latinoamericano_patrimonio() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    // Crear cuenta en EUR
+    let mut crear_cuenta = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    crear_cuenta
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Cuenta Euro".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "EUR".to_string(),
+            saldo_inicial: Decimal::new(10000, 2),
+        })
+        .unwrap();
+
+    let mut reg_tasa = RegistrarTasaUseCase::nuevo(&mut repo, &reloj, &generador, "test");
+    let fecha_tasa = NaiveDate::from_ymd_opt(2026, 10, 15).unwrap();
+    reg_tasa
+        .ejecutar(RegistrarTasaDto {
+            moneda_origen: "EUR".to_string(),
+            moneda_destino: "USD".to_string(),
+            valor: Decimal::new(110, 2),
+            fecha: fecha_tasa,
+            fuente: "BCE".to_string(),
+        })
+        .unwrap();
+
+    // Consultar patrimonio
+    let fecha_consulta = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
+    let pat_uc = ConsultarPatrimonioUseCase::nuevo(&repo);
+    let pat = pat_uc.ejecutar(Some(fecha_consulta)).unwrap();
+
+    let cuenta_eur = pat.cuentas.iter().find(|c| c.moneda == "EUR").unwrap();
+    let detalle = cuenta_eur.tasa_usada_detalle.as_ref().unwrap();
+    // Debe formatearse en formato DD/MM/YYYY
+    assert!(
+        detalle.contains("15/10/2026"),
+        "El detalle de tasa debe contener fecha en formato DD/MM/YYYY, obtenido: {}",
+        detalle
+    );
+    assert_eq!(detalle, "15/10/2026 · BCE");
 }

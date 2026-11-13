@@ -193,6 +193,26 @@ async fn test_invitar_amigo_auto_invitacion_rechazada() {
 }
 
 #[tokio::test]
+async fn test_invitar_amigo_receptor_inexistente_retorna_404() {
+    let (app, state) = preparar();
+    let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
+    let token_ana = token_para(&ana, &state);
+
+    let (estado, json) = solicitar(
+        &app,
+        "POST",
+        "/amistades",
+        Some(json!({ "usuario_id": "usuario_fantasma_inexistente" })),
+        Some(&token_ana),
+    )
+    .await;
+
+    assert_eq!(estado, StatusCode::NOT_FOUND);
+    assert_eq!(json["codigo"], "NO_ENCONTRADO");
+    assert_eq!(json["mensaje"], "Usuario no encontrado");
+}
+
+#[tokio::test]
 async fn test_invitar_amigo_exito_y_duplicados_cruzados_409() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");

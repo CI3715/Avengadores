@@ -20,6 +20,7 @@ pub struct TasaCambio {
 
 impl TasaCambio {
     /// Alejandro: Crea y valida una nueva TasaCambio garantizando RF-CAM-03
+    #[allow(clippy::too_many_arguments)]
     pub fn nueva(
         id: Uuid,
         moneda_origen: impl Into<String>,

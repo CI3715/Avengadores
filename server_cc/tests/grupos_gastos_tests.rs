@@ -89,6 +89,8 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     assert_eq!(grupo["nombre"], "Viaje a Mérida");
     assert_eq!(grupo["moneda"], "USD");
     assert_eq!(grupo["creado_por"], ana_id);
+    assert_eq!(grupo["cantidad_miembros"], 1);
+    assert_eq!(grupo["cantidad_gastos"], 0);
 
     let grupo_id = grupo["id"].as_str().unwrap();
     let detalle = format!("/grupos/{grupo_id}");
@@ -118,6 +120,8 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     let (estado, listado) = solicitar(&app, "GET", "/grupos", &beto, None).await;
     assert_eq!(estado, StatusCode::OK, "{listado}");
     assert_eq!(listado["invitaciones_pendientes"][0]["grupo_id"], grupo_id);
+    assert_eq!(listado["invitaciones_pendientes"][0]["invitado_por_username"], "ana");
+    assert_eq!(listado["invitaciones_pendientes"][0]["invitado_por_nombre"], "ana");
 
     let inexistente = "/grupos/00000000-0000-4000-8000-000000000099";
     let gastos_inexistentes = format!("{inexistente}/gastos");
@@ -193,9 +197,36 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     let resultado: GrupoDetalleResponseDto = serde_json::from_value(resultado).unwrap();
 
     assert_eq!(resultado.gastos.len(), 1);
+    assert_eq!(resultado.grupo.cantidad_miembros, 2);
+    assert_eq!(resultado.grupo.cantidad_gastos, 1);
     let balance_ana = resultado.balances.iter().find(|b| b.usuario_id == ana_id).unwrap();
     let balance_beto = resultado.balances.iter().find(|b| b.usuario_id == beto_id).unwrap();
     assert_eq!(balance_ana.balance, dec!(5.00));
     assert_eq!(balance_beto.balance, dec!(-5.00));
     assert_eq!(balance_ana.balance + balance_beto.balance, dec!(0));
+}
+
+#[tokio::test]
+async fn test_crear_grupo_valida_actividad_vacia() {
+    let (app, state) = preparar();
+    let ana_id = "00000000-0000-4000-8000-000000000001";
+    let ana = crear_usuario(&state, ana_id, "ana");
+
+    // Actividad enviada con espacios en blanco -> debe fallar con 400 y campo 'actividad'
+    let (estado, error) = solicitar(
+        &app,
+        "POST",
+        "/grupos",
+        &ana,
+        Some(json!({
+            "nombre": "Grupo Prueba",
+            "moneda": "USD",
+            "actividad": "   "
+        })),
+    )
+    .await;
+
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    assert_eq!(error["codigo"], "VALIDACION");
+    assert_eq!(error["campo"], "actividad");
 }

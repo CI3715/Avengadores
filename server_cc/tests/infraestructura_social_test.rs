@@ -93,18 +93,21 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
             usuario_id: ana.id.clone(),
             username: ana.username.clone(),
             monto: dec!(33.34),
+            porcentaje: None,
             incluye_redondeo: true,
         },
         CuotaParticipante {
             usuario_id: beto.id.clone(),
             username: beto.username.clone(),
             monto: dec!(33.33),
+            porcentaje: None,
             incluye_redondeo: false,
         },
         CuotaParticipante {
             usuario_id: carla.id.clone(),
             username: carla.username.clone(),
             monto: dec!(33.33),
+            porcentaje: None,
             incluye_redondeo: false,
         },
     ];

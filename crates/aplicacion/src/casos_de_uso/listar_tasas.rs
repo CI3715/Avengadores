@@ -72,9 +72,14 @@ impl<'a, R: RepositorioLibro> ListarTasasUseCase<'a, R> {
         let monedas = catalogo(self.repo).unwrap_or_default();
 
         for i in 0..tasas.len() {
-            let (origen, destino, valor) = {
+            let (origen, destino, valor, fuente) = {
                 let t = &tasas[i].tasa;
-                (t.moneda_origen.clone(), t.moneda_destino.clone(), t.valor)
+                (
+                    t.moneda_origen.clone(),
+                    t.moneda_destino.clone(),
+                    t.valor,
+                    t.fuente.trim().to_lowercase(),
+                )
             };
 
             let simbolo = monedas
@@ -89,6 +94,7 @@ impl<'a, R: RepositorioLibro> ListarTasasUseCase<'a, R> {
                 !t.eliminada
                     && t.tasa.moneda_origen == origen
                     && t.tasa.moneda_destino == destino
+                    && t.tasa.fuente.trim().to_lowercase() == fuente
             });
 
             if let Some(ant) = anterior {

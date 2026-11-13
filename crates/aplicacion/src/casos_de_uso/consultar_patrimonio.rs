@@ -90,7 +90,7 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                         formatear(c_red, &moneda_base.simbolo, moneda_base.decimales)
                     });
                     let par_fmt = format!("1 {} = {} {}", t.moneda_origen, formatear_decimal(t.valor), t.moneda_destino);
-                    let detalle_fmt = format!("{} · {}", t.fecha, t.fuente);
+                    let detalle_fmt = format!("{} · {}", t.fecha.format("%d/%m/%Y"), t.fuente);
                     (conv_formateado, Some(par_fmt), Some(detalle_fmt), Some(false))
                 } else {
                     (None, None, None, Some(true))
@@ -180,7 +180,7 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                     "Falta una tasa de {} a {} con fecha igual o anterior al {}",
                     subtotal.moneda,
                     base,
-                    fecha
+                    fecha.format("%d/%m/%Y")
                 ));
                 tasas_faltantes.push(TasaFaltanteDto {
                     moneda_origen: subtotal.moneda.clone(),

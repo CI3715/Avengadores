@@ -158,7 +158,7 @@ fn faltante_preserva_subtotales_y_resolucion_inmediata_350() {
 
     let aviso = incompleto.tasa_faltante_aviso.unwrap();
     assert!(aviso.contains("USDT a USD"));
-    assert!(aviso.contains("2026-10-26"));
+    assert!(aviso.contains("26/10/2026"));
 
     tasa(&mut repo, &ids, "USDT", "USD", "1");
 
@@ -421,7 +421,7 @@ fn consulta_historica_excluye_movimientos_y_cuentas_posteriores() {
             tipo_movimiento: "Ingreso".into(),
             monto: d("20"),
             moneda: "USD".into(),
-            categoria_id: "cat-otros".into(),
+            categoria_id: "cat-salario".into(),
             descripcion: String::new(),
             fecha: fecha().succ_opt().unwrap(),
         })

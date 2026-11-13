@@ -45,11 +45,20 @@ impl RolMiembro {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s {
             "ADMIN" => RolMiembro::Admin,
             _ => RolMiembro::Miembro,
         }
+    }
+}
+
+impl std::str::FromStr for RolMiembro {
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        Ok(Self::from_str(s))
     }
 }
 
@@ -571,6 +580,8 @@ pub fn crear_grupo_con_admin(
         actividad: actividad.map(str::to_string),
         creado_por: admin_id.to_string(),
         creado_en: ahora,
+        cantidad_miembros: 1,
+        cantidad_gastos: 0,
     })
 }
 
@@ -583,7 +594,9 @@ pub fn listar_grupos_usuario(
     // 1. Grupos donde es miembro ACEPTADO
     let mut stmt_grupos = conn
         .prepare(
-            "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en
+            "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
+                    (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
              FROM grupos g
              JOIN grupo_miembros gm ON g.id = gm.grupo_id
              WHERE gm.usuario_id = ?1 AND gm.estado = 'ACEPTADO'
@@ -601,18 +614,22 @@ pub fn listar_grupos_usuario(
                 actividad: r.get(4)?,
                 creado_por: r.get(5)?,
                 creado_en: r.get(6)?,
+                cantidad_miembros: r.get::<_, u32>(7)?,
+                cantidad_gastos: r.get::<_, u32>(8)?,
             })
         })
         .map_err(|_| ApiError::interno())?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| ApiError::interno())?;
 
-    // 2. Invitaciones pendientes recibidas
+    // 2. Invitaciones pendientes recibidas (con info del invitador)
     let mut stmt_invs = conn
         .prepare(
-            "SELECT g.id, g.nombre, g.moneda, g.actividad, gm.creado_en
+            "SELECT g.id, g.nombre, g.moneda, g.actividad, gm.creado_en,
+                    u_inv.username AS invitado_por_username, u_inv.nombre_visible AS invitado_por_nombre
              FROM grupos g
              JOIN grupo_miembros gm ON g.id = gm.grupo_id
+             JOIN usuarios u_inv ON g.creado_por = u_inv.id
              WHERE gm.usuario_id = ?1 AND gm.estado = 'PENDIENTE'
              ORDER BY gm.creado_en DESC",
         )
@@ -626,6 +643,8 @@ pub fn listar_grupos_usuario(
                 moneda: r.get(2)?,
                 actividad: r.get(3)?,
                 invitado_en: r.get(4)?,
+                invitado_por_username: r.get(5)?,
+                invitado_por_nombre: r.get(6)?,
             })
         })
         .map_err(|_| ApiError::interno())?
@@ -811,14 +830,16 @@ pub fn insertar_gasto_con_divisiones(
 
     for cuota in params.cuotas {
         let division_id = Uuid::new_v4().to_string();
+        let pct_str = cuota.porcentaje.map(|p| p.to_string());
         tx.execute(
             "INSERT INTO grupo_gasto_divisiones (id, gasto_id, usuario_id, monto_cuota, porcentaje, incluye_redondeo)
-             VALUES (?1, ?2, ?3, ?4, NULL, ?5)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 division_id,
                 gasto_id,
                 cuota.usuario_id,
                 cuota.monto.to_string(),
+                pct_str,
                 if cuota.incluye_redondeo { 1 } else { 0 }
             ],
         )
@@ -828,7 +849,7 @@ pub fn insertar_gasto_con_divisiones(
             usuario_id: cuota.usuario_id.clone(),
             username: cuota.username.clone(),
             monto: cuota.monto,
-            porcentaje: None,
+            porcentaje: cuota.porcentaje,
             incluye_redondeo: cuota.incluye_redondeo,
         });
     }
@@ -858,7 +879,10 @@ pub fn obtener_detalle_grupo_con_balances(
     // 1. Datos básicos del grupo
     let grupo = conn
         .query_row(
-            "SELECT id, nombre, descripcion, moneda, actividad, creado_por, creado_en FROM grupos WHERE id = ?1",
+            "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
+                    (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
+             FROM grupos g WHERE g.id = ?1",
             params![grupo_id],
             |r| {
                 Ok(GrupoResponseDto {
@@ -869,6 +893,8 @@ pub fn obtener_detalle_grupo_con_balances(
                     actividad: r.get(4)?,
                     creado_por: r.get(5)?,
                     creado_en: r.get(6)?,
+                    cantidad_miembros: r.get::<_, u32>(7)?,
+                    cantidad_gastos: r.get::<_, u32>(8)?,
                 })
             },
         )
@@ -1021,10 +1047,40 @@ pub fn obtener_detalle_grupo_con_balances(
         })
         .collect();
 
+    // 5. Invitaciones pendientes (solo visible para miembros del grupo)
+    let mut stmt_invs_pend = conn
+        .prepare(
+            "SELECT g.id, g.nombre, g.moneda, g.actividad, gm.creado_en,
+                    u_inv.username AS invitado_por_username, u_inv.nombre_visible AS invitado_por_nombre
+             FROM grupos g
+             JOIN grupo_miembros gm ON g.id = gm.grupo_id
+             JOIN usuarios u_inv ON g.creado_por = u_inv.id
+             WHERE g.id = ?1 AND gm.estado = 'PENDIENTE'
+             ORDER BY gm.creado_en DESC",
+        )
+        .map_err(|_| ApiError::interno())?;
+
+    let invitaciones_pendientes = stmt_invs_pend
+        .query_map(params![grupo_id], |r| {
+            Ok(InvitacionGrupoItemDto {
+                grupo_id: r.get(0)?,
+                nombre_grupo: r.get(1)?,
+                moneda: r.get(2)?,
+                actividad: r.get(3)?,
+                invitado_en: r.get(4)?,
+                invitado_por_username: r.get(5)?,
+                invitado_por_nombre: r.get(6)?,
+            })
+        })
+        .map_err(|_| ApiError::interno())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| ApiError::interno())?;
+
     Ok(GrupoDetalleResponseDto {
         grupo,
         miembros,
         gastos,
         balances,
+        invitaciones_pendientes,
     })
 }

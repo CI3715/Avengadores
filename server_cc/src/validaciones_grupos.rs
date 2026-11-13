@@ -24,6 +24,20 @@ pub fn validar_moneda_grupo(moneda: &str) -> Result<String, String> {
     Ok(moneda_trim.to_ascii_uppercase())
 }
 
+pub fn validar_actividad_grupo(actividad: Option<&str>) -> Result<Option<String>, String> {
+    match actividad {
+        Some(a) => {
+            let trim = a.trim();
+            if trim.is_empty() {
+                Err("La actividad del grupo no puede estar vacía".to_string())
+            } else {
+                Ok(Some(trim.to_string()))
+            }
+        }
+        None => Ok(None),
+    }
+}
+
 pub fn validar_participantes_gasto(ids: &[&str]) -> Result<(), String> {
     if ids.is_empty() {
         return Err("La lista de participantes no puede estar vacía".to_string());

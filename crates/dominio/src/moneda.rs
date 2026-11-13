@@ -1,6 +1,35 @@
+use std::collections::HashMap;
+use std::sync::RwLock;
+
 use serde::{Deserialize, Serialize};
 
 use crate::errores::ErrorDominio;
+
+static REGISTRO_PERSONALIZADAS: RwLock<Option<HashMap<String, (&'static str, u8)>>> =
+    RwLock::new(None);
+
+/// Registra o actualiza el símbolo y decimales de una moneda personalizada en el catálogo de memoria (RF-CAM-01).
+pub fn registrar_moneda_personalizada(codigo: &str, simbolo: &str, decimales: u8) {
+    if let Ok(mut guard) = REGISTRO_PERSONALIZADAS.write() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        let simbolo_static: &'static str = Box::leak(simbolo.to_string().into_boxed_str());
+        map.insert(codigo.trim().to_uppercase(), (simbolo_static, decimales));
+    }
+}
+
+/// Consulta si una moneda personalizada está registrada en memoria.
+pub fn buscar_moneda_personalizada(codigo: &str) -> Option<(&'static str, u8)> {
+    let guard = REGISTRO_PERSONALIZADAS.read().ok()?;
+    let map = guard.as_ref()?;
+    map.get(&codigo.trim().to_uppercase()).copied()
+}
+
+/// Limpia las monedas personalizadas registradas (útil para pruebas unitarias).
+pub fn limpiar_monedas_personalizadas() {
+    if let Ok(mut guard) = REGISTRO_PERSONALIZADAS.write() {
+        *guard = None;
+    }
+}
 
 /// Alejandro: Catálogo de monedas de fábrica inmutables (RF-CAM-01, INV-01, INV-02)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -30,7 +59,13 @@ impl CodigoMoneda {
     pub fn decimales(&self) -> u8 {
         match self {
             CodigoMoneda::VES | CodigoMoneda::USD | CodigoMoneda::EUR | CodigoMoneda::USDT => 2,
-            CodigoMoneda::Personalizada(_, _) => 8,
+            CodigoMoneda::Personalizada(_, _) => {
+                if let Some((_, dec)) = buscar_moneda_personalizada(self.as_str()) {
+                    dec
+                } else {
+                    8
+                }
+            }
         }
     }
 
@@ -40,7 +75,13 @@ impl CodigoMoneda {
             CodigoMoneda::USD => "$",
             CodigoMoneda::EUR => "€",
             CodigoMoneda::USDT => "USDT",
-            CodigoMoneda::Personalizada(_, _) => self.as_str(),
+            CodigoMoneda::Personalizada(_, _) => {
+                if let Some((sim, _)) = buscar_moneda_personalizada(self.as_str()) {
+                    sim
+                } else {
+                    self.as_str()
+                }
+            }
         }
     }
 
@@ -191,6 +232,8 @@ pub fn validar_moneda_propia(
             mensaje: "El número de decimales debe estar entre 0 y 8.".to_string(),
         });
     }
+
+    registrar_moneda_personalizada(codigo, sim_trim, decimales);
 
     Ok(MonedaPropia {
         codigo: codigo.trim().to_string(),

@@ -204,7 +204,7 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     ];
 
     let err_pct = dividir_porcentajes(dec!(60.00), pcts_invalidos).unwrap_err();
-    assert_eq!(err_pct, "Los porcentajes suman 95.00; faltan 5.00");
+    assert_eq!(err_pct, "Los porcentajes suman 95; faltan 5");
 
     // Intento válido: porcentajes suman exactamente 100.00% (ana 50%, beto 25%, carla 25%)
     let pcts_validos = vec![
@@ -231,15 +231,18 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     // Ana: 50% de 60 = 30.00
     let cuota_ana_g2 = cuotas_gasto_2.iter().find(|c| c.username == "ana").unwrap();
     assert_eq!(cuota_ana_g2.monto, dec!(30.00));
+    assert_eq!(cuota_ana_g2.porcentaje, Some(dec!(50.00)));
     assert!(!cuota_ana_g2.incluye_redondeo);
 
     // Beto: 25% de 60 = 15.00
     let cuota_beto_g2 = cuotas_gasto_2.iter().find(|c| c.username == "beto").unwrap();
     assert_eq!(cuota_beto_g2.monto, dec!(15.00));
+    assert_eq!(cuota_beto_g2.porcentaje, Some(dec!(25.00)));
 
     // Carla: 25% de 60 = 15.00
     let cuota_carla_g2 = cuotas_gasto_2.iter().find(|c| c.username == "carla").unwrap();
     assert_eq!(cuota_carla_g2.monto, dec!(15.00));
+    assert_eq!(cuota_carla_g2.porcentaje, Some(dec!(25.00)));
 
     // Persistir atómicamente en SQLite
     let gasto_2 = db::insertar_gasto_con_divisiones(
@@ -258,6 +261,10 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
 
     assert_eq!(gasto_2.concepto, "Transporte rústico");
     assert_eq!(gasto_2.monto, dec!(60.00));
+    // Verificar que gasto_2.divisiones también retorne los porcentajes
+    for div in &gasto_2.divisiones {
+        assert!(div.porcentaje.is_some(), "Las divisiones por porcentaje deben retornar el porcentaje asignado");
+    }
 
     // =========================================================================
     // PASO 7: Balances de Grupo e Invariante de Suma Cero (INV-08, RF-COM-08)

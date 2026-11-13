@@ -1,4 +1,4 @@
-use dominio::{catalogo_categorias_base, CategoriaCreada, ErrorDominio, EventoLibro};
+use dominio::{catalogo_categorias_base, CategoriaCreada, ErrorDominio, EventoLibro, TipoCategoria};
 
 use crate::dtos::{CategoriaDto, CrearCategoriaDto};
 use crate::errores::ErrorAplicacion;
@@ -22,6 +22,7 @@ impl<'a, R: RepositorioLibro> ListarCategoriasUseCase<'a, R> {
                 id: c.id,
                 nombre: c.nombre,
                 es_personalizada: c.es_personalizada,
+                tipo: c.tipo.as_str().to_string(),
             })
             .collect();
 
@@ -32,6 +33,7 @@ impl<'a, R: RepositorioLibro> ListarCategoriasUseCase<'a, R> {
                     id: cat.id.to_string(),
                     nombre: cat.nombre,
                     es_personalizada: true,
+                    tipo: cat.tipo.as_str().to_string(),
                 });
             }
         }
@@ -42,11 +44,15 @@ impl<'a, R: RepositorioLibro> ListarCategoriasUseCase<'a, R> {
 
 pub struct CrearCategoriaCmd {
     pub nombre: String,
+    pub tipo: String,
 }
 
 impl From<CrearCategoriaDto> for CrearCategoriaCmd {
     fn from(dto: CrearCategoriaDto) -> Self {
-        Self { nombre: dto.nombre }
+        Self {
+            nombre: dto.nombre,
+            tipo: dto.tipo,
+        }
     }
 }
 
@@ -79,6 +85,20 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a
         if nombre_trim.is_empty() {
             return Err(ErrorDominio::NombreVacio { campo: "nombre" }.into());
         }
+
+        let tipo = match cmd.tipo.trim().to_lowercase().as_str() {
+            "" | "gasto" => TipoCategoria::Gasto,
+            "ingreso" => TipoCategoria::Ingreso,
+            otro => {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "tipo",
+                    mensaje: format!(
+                        "El tipo de categoría '{}' no es válido. Debe ser 'ingreso' o 'gasto'.",
+                        otro
+                    ),
+                })
+            }
+        };
 
         // 1. Validar contra el catálogo base
         for cat in catalogo_categorias_base() {
@@ -116,6 +136,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a
         let evento = EventoLibro::CategoriaCreada(CategoriaCreada {
             id,
             nombre: nombre_trim.to_string(),
+            tipo,
             timestamp,
             dispositivo_origen: self.dispositivo.clone(),
         });
@@ -126,6 +147,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a
             id: id.to_string(),
             nombre: nombre_trim.to_string(),
             es_personalizada: true,
+            tipo: tipo.as_str().to_string(),
         })
     }
 }

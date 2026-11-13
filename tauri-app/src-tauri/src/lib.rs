@@ -412,7 +412,7 @@ async fn obtener_sesion_activa(
 /// Elimina el token de acceso del almacén de secretos del sistema operativo.
 #[tauri::command]
 async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
-    borrar_token_seguro().map_err(|e| error_sistema(e))?;
+    borrar_token_seguro().map_err(error_sistema)?;
     Ok(())
 }
 

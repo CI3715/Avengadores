@@ -88,7 +88,7 @@ impl ClienteServidor {
             .json(payload)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status.is_success() {
@@ -114,7 +114,7 @@ impl ClienteServidor {
             .json(payload)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status.is_success() {
@@ -140,7 +140,7 @@ impl ClienteServidor {
             .bearer_auth(token)
             .send()
             .await
-            .map_err(|e| Self::manejar_error_red(e))?;
+            .map_err(Self::manejar_error_red)?;
 
         let status = resp.status();
         if status == StatusCode::OK {

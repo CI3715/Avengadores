@@ -4,6 +4,7 @@ use crate::dtos::{
 };
 use crate::errores::ErrorAplicacion;
 use crate::puertos::RepositorioLibro;
+use crate::soporte_entrega4::catalogo;
 use dominio::{calcular_saldo_cuenta, Cuenta, EventoLibro, Monto};
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, HashSet};
@@ -24,33 +25,34 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
         let mut vistos = HashSet::new();
         let mut cuentas = BTreeMap::new();
         let eventos = self.repo.listar_eventos()?;
+
+        // Asegura que las monedas personalizadas estén registradas en memoria con su símbolo y decimales reales
+        let _ = catalogo(self.repo);
+
         for evento in &eventos {
             // Aplicar dos veces el mismo evento no duplica cuentas ni saldos (INV-13).
             if !vistos.insert(evento.id()) {
                 continue;
             }
-            match evento {
-                EventoLibro::CuentaCreada(e) => {
-                    Monto::nuevo(e.saldo_inicial, e.moneda)?;
-                    let cuenta = Cuenta::nueva(
-                        e.cuenta_id,
-                        e.nombre.clone(),
-                        e.tipo,
-                        e.moneda,
-                        e.saldo_inicial,
-                    )?;
-                    if let Some(anterior) = cuentas.get(&cuenta.id) {
-                        if anterior != &cuenta {
-                            return Err(ErrorAplicacion::Repositorio(
-                                "El libro contiene creaciones incompatibles de una misma cuenta"
-                                    .into(),
-                            ));
-                        }
-                    } else {
-                        cuentas.insert(cuenta.id, cuenta);
+            if let EventoLibro::CuentaCreada(e) = evento {
+                Monto::nuevo(e.saldo_inicial, e.moneda)?;
+                let cuenta = Cuenta::nueva(
+                    e.cuenta_id,
+                    e.nombre.clone(),
+                    e.tipo,
+                    e.moneda,
+                    e.saldo_inicial,
+                )?;
+                if let Some(anterior) = cuentas.get(&cuenta.id) {
+                    if anterior != &cuenta {
+                        return Err(ErrorAplicacion::Repositorio(
+                            "El libro contiene creaciones incompatibles de una misma cuenta"
+                                .into(),
+                        ));
                     }
+                } else {
+                    cuentas.insert(cuenta.id, cuenta);
                 }
-                _ => {}
             }
         }
 
@@ -81,7 +83,7 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
             }
         }
         let mut distribucion = Vec::new();
-        for (codigo, _total_monto) in &totales {
+        for codigo in totales.keys() {
             let cuentas_positivas: Vec<(&Cuenta, Decimal)> = cuentas
                 .iter()
                 .filter(|c| c.moneda.as_str() == codigo && c.saldo_actual > Decimal::ZERO)

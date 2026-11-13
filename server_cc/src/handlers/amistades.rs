@@ -47,7 +47,16 @@ pub async fn invitar_amigo(
         ));
     }
 
-    // Validación 2: Consultar si existe un vínculo previo activo o solicitud pendiente
+    // Validación 2: Verificar que el receptor exista en la base de datos (Entrega 6 §2.6)
+    let receptor_existe = db::buscar_por_id(&state.pool, receptor_id)
+        .map_err(|_| ApiError::interno())?
+        .is_some();
+
+    if !receptor_existe {
+        return Err(ApiError::no_encontrado("Usuario no encontrado"));
+    }
+
+    // Validación 3: Consultar si existe un vínculo previo activo o solicitud pendiente
     // en cualquiera de los dos sentidos (bilateralidad de la relación)
     if let Some((_id, estado)) = db::consultar_estado_amistad(&state.pool, emisor_id, receptor_id)? {
         if estado == "ACEPTADA" {

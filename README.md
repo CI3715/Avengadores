@@ -15,10 +15,30 @@ la guia completa: https://v2.tauri.app/es/start/prerequisites/
 
 # ejecucicon en modo developer:
 
-para prender el servidor nos colocamos dentro del directorio "server_cc" y ejecutamos "cargo run".
-esto va a dejar esa terminal pensando.
+Para prender el servidor nos colocamos dentro del directorio `server_cc` y ejecutamos `cargo run`.
+Esto iniciará el servidor en `http://127.0.0.1:3000`.
 
-en otra terminal, colocarse dentro de "tauri-app" y ejecutar "npm run tauri dev"
+En otra terminal, colocarse dentro de `tauri-app` y ejecutar `npm run tauri dev`.
+
+---
+
+## Configuración y Variables de Entorno (`server_cc`)
+
+El servidor central colaborativo (`server_cc`) se configura mediante variables de entorno (soportando archivos `.env` en la raíz de `server_cc/` a través de `dotenvy`). Se incluye una plantilla de referencia en `server_cc/.env.example`.
+
+| Variable | Tipo / Valor por defecto | Descripción |
+|---|---|---|
+| `SERVER_HOST` | `127.0.0.1` | Dirección IP de enlace de la interfaz de red del servidor Axum. |
+| `SERVER_PORT` | `3000` | Puerto TCP en el que el servidor escucha peticiones HTTP. |
+| `DATABASE_URL` | `server_cc.db` | Ruta al archivo de base de datos SQLite del servidor (aislado de los libros personales, INV-16). |
+| `JWT_SECRET` | **Obligatorio** (sin default) | Secreto criptográfico para firma HMAC-SHA256 de tokens de sesión JWT (RES-07). Debe tener al menos 32 caracteres aleatorios. **El servidor falla de inmediato en el arranque si esta variable no está definida.** |
+| `JWT_EXPIRACION_MINUTOS` | `60` | Tiempo de vida de los tokens JWT de sesión en minutos (usar `1` para demostraciones de expiración). |
+
+### Variables de Entorno en el Frontend (`tauri-app`)
+
+| Variable | Tipo / Valor por defecto | Descripción |
+|---|---|---|
+| `SERVER_URL` / `VITE_SERVER_URL` | `http://127.0.0.1:3000` | URL base del servidor `server_cc` consumida por el cliente Tauri para autenticación, amistades y grupos colaborativos. |
 
 ---
 
@@ -74,10 +94,16 @@ Ejecución:
 cargo test -p infraestructura
 ```
 
-### 4. Ejecución conjunta de todas las pruebas del Backend
-Para ejecutar la totalidad de pruebas automatizadas del proyecto (35 pruebas unitarias e integradas):
+### 4. Pruebas del Servidor Colaborativo (`server_cc`)
+Valida la API REST, autenticación JWT con Argon2id, amistades bilaterales, grupos y partición determinista de gastos compartidos:
 ```bash
-cargo test -p dominio -p aplicacion -p infraestructura
+cargo test -p server_cc
+```
+
+### 5. Ejecución conjunta de todas las pruebas del Backend
+Para ejecutar la totalidad de pruebas automatizadas del proyecto (libros personales y servidor central):
+```bash
+cargo test --workspace
 ```
 
 ---
@@ -91,7 +117,9 @@ Para reproducir automáticamente y de forma fidedigna el ejemplo ilustrativo de 
 cargo test -p infraestructura --test the_exchange_flow_test -- --nocapture
 ```
 
-### Opción B: Ejecutable E2E Offline de Stefano (en `../pruebas_stefano`)
+### Opción B: Ejecutable E2E Offline de Stefano (Suite externa de verificación)
+> **Nota:** `pruebas_stefano` es una suite de verificación end-to-end externa desarrollada como arnés complementario durante el laboratorio, ubicada en un directorio paralelo (`../pruebas_stefano`) fuera del árbol principal del repositorio. Si no se dispone de este directorio externo, utilice la **Opción A**, la cual ejecuta exactamente las mismas verificaciones de integración dentro del workspace.
+
 ```bash
 cd ../pruebas_stefano
 cargo run --bin verificar_entrega_4

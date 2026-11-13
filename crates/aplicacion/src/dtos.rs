@@ -92,6 +92,9 @@ pub struct CorregirMovimientoDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrearCategoriaDto {
     pub nombre: String,
+    /// "ingreso" o "gasto"
+    #[serde(default)]
+    pub tipo: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +102,8 @@ pub struct CategoriaDto {
     pub id: String,
     pub nombre: String,
     pub es_personalizada: bool,
+    /// "ingreso" o "gasto"
+    pub tipo: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,19 +153,8 @@ pub struct DetalleCuentaDto {
 }
 
 /// Formato local sin convertir dinero a coma flotante ni redondear valores inválidos.
-pub(crate) fn formatear_monto(cantidad: Decimal, moneda: dominio::CodigoMoneda) -> String {
-    let mut exacto = cantidad;
-    exacto.rescale(u32::from(moneda.decimales()));
-    let texto = exacto.to_string();
-    let (entero, fraccion) = texto.split_once('.').unwrap_or((&texto, "00"));
-    let mut agrupado = String::new();
-    for (i, caracter) in entero.chars().enumerate() {
-        if i > 0 && (entero.len() - i) % 3 == 0 {
-            agrupado.push('.');
-        }
-        agrupado.push(caracter);
-    }
-    format!("{} {},{}", moneda.simbolo(), agrupado, fraccion)
+pub fn formatear_monto(cantidad: Decimal, moneda: dominio::CodigoMoneda) -> String {
+    crate::soporte_entrega4::formatear(cantidad, moneda.simbolo(), moneda.decimales())
 }
 
 pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {

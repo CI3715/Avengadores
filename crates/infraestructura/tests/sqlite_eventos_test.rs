@@ -2,7 +2,7 @@ use aplicacion::puertos::RepositorioLibro;
 use chrono::{NaiveDate, Utc};
 use dominio::{
     CategoriaCreada, CodigoMoneda, CuentaCreada, EventoLibro, Monto,
-    MovimientoCorregido, MovimientoRegistrado, TipoCuenta, TipoMovimiento,
+    MovimientoCorregido, MovimientoRegistrado, TipoCategoria, TipoCuenta, TipoMovimiento,
 };
 use infraestructura::RepositorioSqlite;
 use rust_decimal::Decimal;
@@ -61,6 +61,7 @@ fn test_persistencia_todos_los_tipos_de_eventos() {
     let evento_cat = EventoLibro::CategoriaCreada(CategoriaCreada {
         id: Uuid::new_v4(),
         nombre: "Mascotas y Veterinaria".into(),
+        tipo: TipoCategoria::Gasto,
         timestamp: Utc::now(),
         dispositivo_origen: "desktop-stefano".into(),
     });
@@ -158,6 +159,7 @@ fn test_persistencia_local_archivo_sqlite_inv_16_rnf_01() {
         let evento = EventoLibro::CategoriaCreada(CategoriaCreada {
             id: Uuid::new_v4(),
             nombre: "Categoría Local Dispositivo".into(),
+            tipo: TipoCategoria::Gasto,
             timestamp: Utc::now(),
             dispositivo_origen: "desktop-offline".into(),
         });

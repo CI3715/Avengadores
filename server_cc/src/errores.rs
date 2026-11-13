@@ -29,12 +29,12 @@ impl ApiError {
     }
 
     pub fn duplicado(campo: &str) -> Self {
-        Self::nuevo(
-            StatusCode::CONFLICT,
-            "DUPLICADO",
-            "Ya existe un usuario con ese valor.",
-            Some(campo),
-        )
+        let mensaje = match campo {
+            "correo" => "Ese correo ya está registrado.",
+            "nombre_de_usuario" => "Ese nombre de usuario ya está en uso.",
+            _ => "Ya existe un registro con ese valor.",
+        };
+        Self::nuevo(StatusCode::CONFLICT, "DUPLICADO", mensaje, Some(campo))
     }
 
     pub fn credenciales() -> Self {

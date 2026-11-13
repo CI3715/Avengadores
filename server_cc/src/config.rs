@@ -25,10 +25,12 @@ impl Config {
 
         let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| "server_cc.db".to_string());
 
-        // Secreto para firma de tokens JWT (RES-07).
-        // En desarrollo local provee un fallback seguro si no fue configurado.
-        let jwt_secret = env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "super_secreto_cuentas_claras_lab_2026_default".to_string());
+        // Secreto para firma de tokens JWT (RES-07, Entrega 5 §2.2).
+        // JWT_SECRET es obligatorio: si no está definido, el arranque debe fallar inmediatamente.
+        let jwt_secret = env::var("JWT_SECRET").expect(
+            "La variable de entorno JWT_SECRET es obligatoria para iniciar el servidor. \
+             Configure JWT_SECRET con una clave segura de al menos 32 caracteres.",
+        );
 
         let jwt_expiracion_minutos = env::var("JWT_EXPIRACION_MINUTOS")
             .ok()

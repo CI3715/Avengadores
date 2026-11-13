@@ -80,6 +80,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> GestionarMonedasUseCase<
                 dispositivo_origen: self.dispositivo.clone(),
             }))?;
 
+        dominio::moneda::registrar_moneda_personalizada(&dto.codigo, &simbolo, dto.decimales);
+
         Ok(MonedaDto {
             codigo: dto.codigo,
             nombre,

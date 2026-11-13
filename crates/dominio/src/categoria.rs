@@ -2,27 +2,53 @@ use serde::{Deserialize, Serialize};
 
 use crate::errores::ErrorDominio;
 
+/// Tipo de categoría según el SRS (Entrega 3)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TipoCategoria {
+    Ingreso,
+    Gasto,
+}
+
+impl TipoCategoria {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TipoCategoria::Ingreso => "ingreso",
+            TipoCategoria::Gasto => "gasto",
+        }
+    }
+}
+
+impl std::fmt::Display for TipoCategoria {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Categoria {
     pub id: String,
     pub nombre: String,
     pub es_personalizada: bool,
+    pub tipo: TipoCategoria,
 }
 
 impl Categoria {
-    pub fn nueva_base(id: &'static str, nombre: &'static str) -> Self {
+    pub fn nueva_base(id: &'static str, nombre: &'static str, tipo: TipoCategoria) -> Self {
         Self {
             id: id.to_string(),
             nombre: nombre.to_string(),
             es_personalizada: false,
+            tipo,
         }
     }
 
-    pub fn nueva_personalizada(id: String, nombre: String) -> Self {
+    pub fn nueva_personalizada(id: String, nombre: String, tipo: TipoCategoria) -> Self {
         Self {
             id,
             nombre,
             es_personalizada: true,
+            tipo,
         }
     }
 
@@ -53,17 +79,17 @@ impl Categoria {
 /// Catálogo base inmutable de 11 categorías de fábrica del SRS (Sección 2.1).
 pub fn catalogo_categorias_base() -> Vec<Categoria> {
     vec![
-        Categoria::nueva_base("cat-alim", "Alimentación"),
-        Categoria::nueva_base("cat-trans", "Transporte"),
-        Categoria::nueva_base("cat-viv", "Vivienda"),
-        Categoria::nueva_base("cat-serv", "Servicios"),
-        Categoria::nueva_base("cat-salud", "Salud"),
-        Categoria::nueva_base("cat-educ", "Educación"),
-        Categoria::nueva_base("cat-entre", "Entretenimiento"),
-        Categoria::nueva_base("cat-ropa", "Ropa"),
-        Categoria::nueva_base("cat-salario", "Salario / Ingresos Laborales"),
-        Categoria::nueva_base("cat-inv", "Inversiones"),
-        Categoria::nueva_base("cat-otros", "Otros"),
+        Categoria::nueva_base("cat-alim", "Alimentación", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-trans", "Transporte", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-viv", "Vivienda", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-serv", "Servicios", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-salud", "Salud", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-educ", "Educación", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-entre", "Entretenimiento", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-ropa", "Ropa", TipoCategoria::Gasto),
+        Categoria::nueva_base("cat-salario", "Salario / Ingresos Laborales", TipoCategoria::Ingreso),
+        Categoria::nueva_base("cat-inv", "Inversiones", TipoCategoria::Ingreso),
+        Categoria::nueva_base("cat-otros", "Otros", TipoCategoria::Gasto),
     ]
 }
 
