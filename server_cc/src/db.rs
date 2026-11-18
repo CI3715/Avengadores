@@ -7,10 +7,10 @@ use uuid::Uuid;
 use crate::{
     division::{self, GastoParaBalance, ReglaDivision},
     dtos::{
-        AmigoItemDto, AmistadResponseDto, BalanceMiembroDto, GastoDivisionItemDto, GastoResponseDto,
-        GrupoDetalleResponseDto, GrupoResponseDto, InvitacionAmistadItemDto, InvitacionGrupoItemDto,
-        ListadoAmistadesResponseDto, ListadoMisGruposResponseDto, MiembroGrupoResponseDto,
-        UsuarioPerfilPublicoDto,
+        AmigoItemDto, AmistadResponseDto, BalanceMiembroDto, CambioEventoDto, GastoDivisionItemDto,
+        GastoResponseDto, GrupoDetalleResponseDto, GrupoResponseDto, InvitacionAmistadItemDto,
+        InvitacionGrupoItemDto, ListadoAmistadesResponseDto, ListadoMisGruposResponseDto,
+        MiembroGrupoResponseDto, UsuarioPerfilPublicoDto,
     },
     errores::ApiError,
 };
@@ -85,6 +85,34 @@ pub struct GrupoDb {
     pub creado_en: String,
 }
 
+/// Registro en base de datos de un cambio asignado a un usuario para sincronización (Entrega 7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsuarioCambioDb {
+    pub id: String,
+    pub usuario_id: String,
+    pub posicion: i64,
+    pub grupo_id: String,
+    pub gasto_id: String,
+    pub concepto: String,
+    pub monto_cuota: String,
+    pub moneda: String,
+    pub fecha: String,
+    pub incluye_redondeo: bool,
+    pub creado_en: String,
+}
+
+/// Registro en base de datos de una clave de idempotencia procesada (Entrega 7 - RNF-17).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdempotenciaClaveDb {
+    pub clave: String,
+    pub usuario_id: String,
+    pub ruta: String,
+    pub request_hash: String,
+    pub response_status: u16,
+    pub response_body: String,
+    pub creado_en: String,
+}
+
 /// Inicializa la base de datos de SQLite para el servidor central y aplica el DDL completo.
 pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
     let conn = Connection::open(ruta)?;
@@ -152,6 +180,34 @@ pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
              porcentaje TEXT,
              incluye_redondeo INTEGER NOT NULL DEFAULT 0,
              UNIQUE(gasto_id, usuario_id)
+         );
+
+         CREATE TABLE IF NOT EXISTS usuario_cambios (
+             id TEXT PRIMARY KEY,
+             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
+             posicion INTEGER NOT NULL,
+             grupo_id TEXT NOT NULL REFERENCES grupos(id),
+             gasto_id TEXT NOT NULL REFERENCES grupo_gastos(id),
+             concepto TEXT NOT NULL,
+             monto_cuota TEXT NOT NULL,
+             moneda TEXT NOT NULL,
+             fecha TEXT NOT NULL,
+             incluye_redondeo INTEGER NOT NULL DEFAULT 0,
+             creado_en TEXT NOT NULL,
+             UNIQUE(usuario_id, posicion)
+         );
+
+         CREATE INDEX IF NOT EXISTS idx_usuario_cambios_cursor
+         ON usuario_cambios(usuario_id, posicion);
+
+         CREATE TABLE IF NOT EXISTS idempotencia_claves (
+             clave TEXT PRIMARY KEY,
+             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
+             ruta TEXT NOT NULL,
+             request_hash TEXT NOT NULL,
+             response_status INTEGER NOT NULL,
+             response_body TEXT NOT NULL,
+             creado_en TEXT NOT NULL
          );",
     )?;
 
@@ -1083,4 +1139,139 @@ pub fn obtener_detalle_grupo_con_balances(
         balances,
         invitaciones_pendientes,
     })
+}
+
+// =========================================================================
+// Consultas de Sincronización y Registro de Cambios (Entrega 7)
+// =========================================================================
+
+pub fn consultar_cambios_usuario(
+    pool: &DbPool,
+    usuario_id: &str,
+    desde: i64,
+    limite: usize,
+) -> std::result::Result<(Vec<CambioEventoDto>, i64, bool), ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+
+    // Solicitamos limite + 1 para comprobar si quedan_mas sin consultas adicionales
+    let query_limit = (limite + 1) as i64;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, posicion, grupo_id, gasto_id, concepto, monto_cuota, moneda, fecha, incluye_redondeo, creado_en
+             FROM usuario_cambios
+             WHERE usuario_id = ?1 AND posicion > ?2
+             ORDER BY posicion ASC
+             LIMIT ?3",
+        )
+        .map_err(|_| ApiError::interno())?;
+
+    let filas = stmt
+        .query_map(params![usuario_id, desde, query_limit], |row| {
+            let incluye_redondeo_int: i32 = row.get(8)?;
+            Ok(UsuarioCambioDb {
+                id: row.get(0)?,
+                usuario_id: usuario_id.to_string(),
+                posicion: row.get(1)?,
+                grupo_id: row.get(2)?,
+                gasto_id: row.get(3)?,
+                concepto: row.get(4)?,
+                monto_cuota: row.get(5)?,
+                moneda: row.get(6)?,
+                fecha: row.get(7)?,
+                incluye_redondeo: incluye_redondeo_int != 0,
+                creado_en: row.get(9)?,
+            })
+        })
+        .map_err(|_| ApiError::interno())?;
+
+    let mut cambios_db = Vec::new();
+    for fila in filas {
+        cambios_db.push(fila.map_err(|_| ApiError::interno())?);
+    }
+
+    let quedan_mas = cambios_db.len() > limite;
+    if quedan_mas {
+        cambios_db.truncate(limite);
+    }
+
+    let nuevo_cursor = cambios_db
+        .last()
+        .map(|c| c.posicion)
+        .unwrap_or(desde);
+
+    let eventos = cambios_db
+        .into_iter()
+        .map(|c| {
+            let monto = c
+                .monto_cuota
+                .parse::<Decimal>()
+                .unwrap_or(Decimal::ZERO);
+            CambioEventoDto {
+                id: c.id,
+                posicion: c.posicion,
+                grupo_id: c.grupo_id,
+                gasto_id: c.gasto_id,
+                concepto: c.concepto,
+                monto,
+                moneda: c.moneda,
+                fecha: c.fecha,
+                incluye_redondeo: c.incluye_redondeo,
+                creado_en: c.creado_en,
+            }
+        })
+        .collect();
+
+    Ok((eventos, nuevo_cursor, quedan_mas))
+}
+
+pub fn buscar_idempotencia_clave(
+    pool: &DbPool,
+    clave: &str,
+    usuario_id: &str,
+) -> std::result::Result<Option<IdempotenciaClaveDb>, ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en
+             FROM idempotencia_claves
+             WHERE clave = ?1 AND usuario_id = ?2",
+        )
+        .map_err(|_| ApiError::interno())?;
+
+    stmt.query_row(params![clave, usuario_id], |row| {
+        let status_int: i32 = row.get(4)?;
+        Ok(IdempotenciaClaveDb {
+            clave: row.get(0)?,
+            usuario_id: row.get(1)?,
+            ruta: row.get(2)?,
+            request_hash: row.get(3)?,
+            response_status: status_int as u16,
+            response_body: row.get(5)?,
+            creado_en: row.get(6)?,
+        })
+    })
+    .optional()
+    .map_err(|_| ApiError::interno())
+}
+
+pub fn guardar_idempotencia_clave(
+    pool: &DbPool,
+    registro: &IdempotenciaClaveDb,
+) -> std::result::Result<(), ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    conn.execute(
+        "INSERT INTO idempotencia_claves (clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            registro.clave,
+            registro.usuario_id,
+            registro.ruta,
+            registro.request_hash,
+            registro.response_status as i32,
+            registro.response_body,
+            registro.creado_en
+        ],
+    )
+    .map_err(|_| ApiError::interno())?;
+    Ok(())
 }

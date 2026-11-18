@@ -232,3 +232,33 @@ pub struct GrupoDetalleResponseDto {
     pub invitaciones_pendientes: Vec<InvitacionGrupoItemDto>,
 }
 
+// =========================================================================
+// DTOs de Sincronización y Registro de Cambios (Entrega 7 - RF-COM-10, RNF-17)
+// =========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CambioEventoDto {
+    pub id: String,
+    pub posicion: i64,
+    pub grupo_id: String,
+    pub gasto_id: String,
+    pub concepto: String,
+    pub monto: Decimal,
+    pub moneda: String,
+    pub fecha: String,
+    pub incluye_redondeo: bool,
+    pub creado_en: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CambiosResponseDto {
+    pub eventos: Vec<CambioEventoDto>,
+    pub nuevo_cursor: i64,
+    pub quedan_mas: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CursorParamsDto {
+    pub desde: Option<i64>,
+}
+
