@@ -75,6 +75,11 @@ pub fn router(state: AppState) -> Router {
         .merge(handlers::grupos::rutas())
         .merge(handlers::gastos::rutas())
 
+        // =====================================================================
+        // Sincronización y Log de Cambios (Entrega 7 - ADR-15, RF-COM-10)
+        // =====================================================================
+        .merge(handlers::cambios::rutas())
+
         // Capa de CORS permisiva y asociación de estado global compartido
         .layer(CorsLayer::permissive())
         .with_state(state)

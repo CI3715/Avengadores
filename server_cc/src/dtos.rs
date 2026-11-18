@@ -260,5 +260,6 @@ pub struct CambiosResponseDto {
 #[derive(Debug, Deserialize)]
 pub struct CursorParamsDto {
     pub desde: Option<i64>,
+    pub limite: Option<usize>,
 }
 

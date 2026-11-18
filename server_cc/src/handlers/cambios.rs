@@ -1,0 +1,37 @@
+//! Handler para la sincronización de cambios del usuario (ADR-15, RF-COM-10).
+
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
+
+use crate::{
+    AppState,
+    auth::AuthUser,
+    db,
+    dtos::{CambiosResponseDto, CursorParamsDto},
+    errores::ApiError,
+};
+
+pub fn rutas() -> Router<AppState> {
+    Router::new().route("/cambios", get(obtener_cambios))
+}
+
+pub async fn obtener_cambios(
+    AuthUser(claims): AuthUser,
+    State(state): State<AppState>,
+    Query(params): Query<CursorParamsDto>,
+) -> Result<Json<CambiosResponseDto>, ApiError> {
+    let desde = params.desde.unwrap_or(0);
+    let limite = params.limite.unwrap_or(100).clamp(1, 100);
+
+    let (eventos, nuevo_cursor, quedan_mas) =
+        db::consultar_cambios_usuario(&state.pool, &claims.sub, desde, limite)?;
+
+    Ok(Json(CambiosResponseDto {
+        eventos,
+        nuevo_cursor,
+        quedan_mas,
+    }))
+}
