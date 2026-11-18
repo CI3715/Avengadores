@@ -181,7 +181,7 @@ pub struct ListadoMisGruposResponseDto {
 // DTOs de Gastos Compartidos y Balances (Entrega 6 - RF-COM-04, 05, 08)
 // =========================================================================
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegistrarGastoRequestDto {
     pub concepto: String,
     pub monto: Decimal,

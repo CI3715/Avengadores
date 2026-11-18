@@ -48,10 +48,26 @@ async fn solicitar(
     token: &str,
     datos: Option<Value>,
 ) -> (StatusCode, Value) {
+    solicitar_con_header(app, metodo, ruta, token, datos, None, None).await
+}
+
+async fn solicitar_con_header(
+    app: &Router,
+    metodo: &str,
+    ruta: &str,
+    token: &str,
+    datos: Option<Value>,
+    header_nombre: Option<&str>,
+    header_valor: Option<&str>,
+) -> (StatusCode, Value) {
     let mut solicitud = Request::builder()
         .method(metodo)
         .uri(ruta)
         .header("authorization", format!("Bearer {token}"));
+
+    if let (Some(n), Some(v)) = (header_nombre, header_valor) {
+        solicitud = solicitud.header(n, v);
+    }
 
     let body = match datos {
         Some(datos) => {
@@ -229,4 +245,109 @@ async fn test_crear_grupo_valida_actividad_vacia() {
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     assert_eq!(error["codigo"], "VALIDACION");
     assert_eq!(error["campo"], "actividad");
+}
+
+#[tokio::test]
+async fn test_idempotencia_gastos_201_200_409() {
+    let (app, state) = preparar();
+    let ana_id = "00000000-0000-4000-8000-000000000001";
+    let beto_id = "00000000-0000-4000-8000-000000000002";
+
+    let ana = crear_usuario(&state, ana_id, "ana");
+    let beto = crear_usuario(&state, beto_id, "beto");
+
+    let (_, grupo) = solicitar(&app, "POST", "/grupos", &ana, Some(json!({
+        "nombre": "Grupo Idempotencia",
+        "moneda": "USD"
+    }))).await;
+    let grupo_id = grupo["id"].as_str().unwrap();
+
+    // Hacemos amigos a Ana y Beto para poder invitarlo
+    let amistad = db::crear_invitacion_amistad(&state.pool, ana_id, beto_id).unwrap();
+    db::responder_invitacion_amistad(&state.pool, &amistad.id, true).unwrap();
+
+    // Invitar y aceptar a beto
+    let (estado_inv, invitacion) = solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros"), &ana, Some(json!({
+        "usuario_id": beto_id
+    }))).await;
+    assert_eq!(estado_inv, StatusCode::CREATED, "{invitacion}");
+
+    let (estado_resp, miembro) = solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros/yo/respuesta"),
+        &beto,
+        Some(json!({"aceptar": true})),
+    ).await;
+    assert_eq!(estado_resp, StatusCode::OK, "{miembro}");
+
+    let payload_gasto = json!({
+        "concepto": "Cena Compartida",
+        "monto": 60.00,
+        "fecha": "2026-11-18",
+        "pagado_por": ana_id,
+        "regla": "PARTES_IGUALES",
+        "participantes": [
+            { "usuario_id": ana_id },
+            { "usuario_id": beto_id }
+        ]
+    });
+
+    let header_key = "Idempotency-Key";
+    let idempotency_val = "uuid-test-clave-12345";
+
+    // 1. Primer envío con Idempotency-Key: debe retornar 201 Created
+    let (status1, resp1) = solicitar_con_header(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/gastos"),
+        &ana,
+        Some(payload_gasto.clone()),
+        Some(header_key),
+        Some(idempotency_val),
+    ).await;
+    assert_eq!(status1, StatusCode::CREATED, "{resp1}");
+    let gasto_id = resp1["id"].as_str().unwrap();
+    assert_eq!(resp1["concepto"], "Cena Compartida");
+
+    // 2. Reintento con idéntica Idempotency-Key y payload: debe retornar 200 OK con el mismo cuerpo
+    let (status2, resp2) = solicitar_con_header(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/gastos"),
+        &ana,
+        Some(payload_gasto.clone()),
+        Some(header_key),
+        Some(idempotency_val),
+    ).await;
+    assert_eq!(status2, StatusCode::OK, "{resp2}");
+    assert_eq!(resp2["id"].as_str().unwrap(), gasto_id);
+
+    // Verificar que en base de datos solo existe 1 gasto registrado (no duplicado)
+    let (_, detalle) = solicitar(&app, "GET", &format!("/grupos/{grupo_id}"), &ana, None).await;
+    assert_eq!(detalle["gastos"].as_array().unwrap().len(), 1);
+
+    // 3. Envío con misma Idempotency-Key pero payload discrepante (monto modificado): debe retornar 409 Conflict
+    let payload_modificado = json!({
+        "concepto": "Cena Compartida",
+        "monto": 90.00,
+        "fecha": "2026-11-18",
+        "pagado_por": ana_id,
+        "regla": "PARTES_IGUALES",
+        "participantes": [
+            { "usuario_id": ana_id },
+            { "usuario_id": beto_id }
+        ]
+    });
+    let (status3, resp3) = solicitar_con_header(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/gastos"),
+        &ana,
+        Some(payload_modificado),
+        Some(header_key),
+        Some(idempotency_val),
+    ).await;
+    assert_eq!(status3, StatusCode::CONFLICT, "{resp3}");
+    assert_eq!(resp3["codigo"], "CONFLICTO");
 }
