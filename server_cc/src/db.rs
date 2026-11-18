@@ -882,6 +882,17 @@ pub fn insertar_gasto_con_divisiones(
     )
     .map_err(|_| ApiError::interno())?;
 
+    let (grupo_nombre, grupo_moneda): (String, String) = tx
+        .query_row(
+            "SELECT nombre, moneda FROM grupos WHERE id = ?1",
+            params![params.grupo_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|_| ApiError::interno())?;
+
+    let concepto_cambio =
+        crate::sincronizacion_helpers::formatear_concepto_cambio(&grupo_nombre, params.concepto);
+
     let mut divisiones_dto = Vec::with_capacity(params.cuotas.len());
 
     for cuota in params.cuotas {
@@ -897,6 +908,36 @@ pub fn insertar_gasto_con_divisiones(
                 cuota.monto.to_string(),
                 pct_str,
                 if cuota.incluye_redondeo { 1 } else { 0 }
+            ],
+        )
+        .map_err(|_| ApiError::interno())?;
+
+        // Emisión atómica de cambio al stream del participante (ADR-15, INV-17)
+        let proxima_posicion: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(posicion), 0) + 1 FROM usuario_cambios WHERE usuario_id = ?1",
+                params![cuota.usuario_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| ApiError::interno())?;
+
+        let cambio_id = Uuid::new_v4().to_string();
+        tx.execute(
+            "INSERT INTO usuario_cambios (
+                id, usuario_id, posicion, grupo_id, gasto_id, concepto, monto_cuota, moneda, fecha, incluye_redondeo, creado_en
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                cambio_id,
+                cuota.usuario_id,
+                proxima_posicion,
+                params.grupo_id,
+                gasto_id,
+                concepto_cambio,
+                cuota.monto.to_string(),
+                grupo_moneda,
+                params.fecha,
+                if cuota.incluye_redondeo { 1 } else { 0 },
+                ahora
             ],
         )
         .map_err(|_| ApiError::interno())?;

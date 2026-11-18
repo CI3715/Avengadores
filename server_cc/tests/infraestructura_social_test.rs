@@ -153,6 +153,23 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
     // Suma de balances = exactamente 0.00 (INV-08)
     let suma_balances: rust_decimal::Decimal = detalle.balances.iter().map(|b| b.balance).sum();
     assert_eq!(suma_balances, dec!(0.00));
+
+    // Verificar emisión atómica de eventos en usuario_cambios (ADR-15, Entrega 7)
+    let (cambios_ana, cursor_ana, mas_ana) = db::consultar_cambios_usuario(&pool, &ana.id, 0, 10).unwrap();
+    assert_eq!(cambios_ana.len(), 1);
+    assert_eq!(cursor_ana, 1);
+    assert!(!mas_ana);
+    assert_eq!(cambios_ana[0].posicion, 1);
+    assert_eq!(cambios_ana[0].concepto, "Gasto en Viaje: Almuerzo Mérida");
+    assert_eq!(cambios_ana[0].monto, dec!(33.34));
+    assert!(cambios_ana[0].incluye_redondeo);
+
+    let (cambios_beto, cursor_beto, mas_beto) = db::consultar_cambios_usuario(&pool, &beto.id, 0, 10).unwrap();
+    assert_eq!(cambios_beto.len(), 1);
+    assert_eq!(cursor_beto, 1);
+    assert!(!mas_beto);
+    assert_eq!(cambios_beto[0].monto, dec!(33.33));
+    assert!(!cambios_beto[0].incluye_redondeo);
 }
 
 #[test]
