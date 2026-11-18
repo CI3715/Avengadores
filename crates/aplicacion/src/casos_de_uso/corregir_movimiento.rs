@@ -70,6 +70,12 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
             }
         })?;
 
+        if self.repo.es_movimiento_de_grupo(&mov_orig_id)? {
+            return Err(ErrorAplicacion::Dominio(
+                dominio::ErrorDominio::MovimientoDeGrupoNoEditable,
+            ));
+        }
+
         // 1. Validar que el nuevo monto no sea negativo (permite 0 si se compensa por completo)
         if cmd.nuevo_monto < Decimal::ZERO {
             return Err(ErrorAplicacion::Validacion {

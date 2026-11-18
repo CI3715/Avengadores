@@ -3,6 +3,18 @@ use dominio::EventoLibro;
 use crate::errores::ErrorAplicacion;
 
 pub trait RepositorioLibro: Send + Sync {
+    fn es_movimiento_de_grupo(
+        &self,
+        movimiento_id: &uuid::Uuid,
+    ) -> Result<bool, ErrorAplicacion> {
+        Ok(self.listar_eventos()?.iter().any(|evento| {
+            matches!(
+                evento,
+                EventoLibro::GastoDeGrupoAplicado(gasto)
+                    if gasto.id == *movimiento_id
+            )
+        }))
+    }
     fn guardar_evento(&mut self, evento: &EventoLibro) -> Result<(), ErrorAplicacion>;
 
     fn listar_eventos(&self) -> Result<Vec<EventoLibro>, ErrorAplicacion>;

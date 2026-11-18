@@ -99,6 +99,28 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
 
                     movimientos_map.insert(m.id, dto);
                 }
+                EventoLibro::GastoDeGrupoAplicado(gasto) if gasto.cuenta_id == cuenta_id => {
+                    let dto = MovimientoDetalleDto {
+                        id: gasto.id.to_string(),
+                        cuenta_id: gasto.cuenta_id.to_string(),
+                        tipo: "Gasto".to_string(),
+                        monto_vigente: gasto.monto.cantidad,
+                        monto_formateado: formatear_monto(
+                            gasto.monto.cantidad,
+                            gasto.monto.moneda,
+                        ),
+                        monto_vigente_formateado: None,
+                        categoria_id: "gasto_de_grupo".to_string(),
+                        categoria_nombre: "Gasto de grupo".to_string(),
+                        descripcion: gasto.descripcion.clone(),
+                        fecha: gasto.fecha,
+                        corregido: false,
+                        fecha_registro: gasto.timestamp.to_rfc3339(),
+                        movimiento_original_id: None,
+                    };
+
+                    movimientos_map.insert(gasto.id, dto);
+                }
                 EventoLibro::MovimientoCorregido(c) if c.cuenta_id == cuenta_id => {
                     let mut cat_nombre_ajuste = "Movimiento".to_string();
                     let mut fecha_ajuste = c.timestamp.date_naive();

@@ -27,3 +27,9 @@ pub use gestionar_moneda_base::GestionarMonedaBaseUseCase;
 pub use gestionar_monedas::GestionarMonedasUseCase;
 pub use listar_tasas::ListarTasasUseCase;
 pub use registrar_tasa::RegistrarTasaUseCase;
+
+pub mod aplicar_cuota_de_grupo;
+pub use aplicar_cuota_de_grupo::{
+    AplicarCuotaDeGrupoDto,
+    AplicarCuotaDeGrupoUseCase,
+};

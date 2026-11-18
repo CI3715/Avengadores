@@ -6,6 +6,8 @@ use thiserror::Error;
 /// sin exponer nombres internos de variables, columnas o trazas técnicas.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ErrorDominio {
+    #[error("Los gastos de grupo no se pueden corregir desde el libro personal.")]
+    MovimientoDeGrupoNoEditable,
     #[error("Escribe un nombre para la cuenta.")]
     NombreVacio { campo: &'static str },
 
@@ -93,6 +95,7 @@ impl ErrorDominio {
             ErrorDominio::MonedasDistintas { .. } => "moneda",
             ErrorDominio::MonedaInmutable => "moneda",
             ErrorDominio::MovimientoInmutable => "movimiento",
+            ErrorDominio::MovimientoDeGrupoNoEditable => "movimiento",
             ErrorDominio::CategoriaBaseInmutable => "categoria",
             ErrorDominio::TasaInvalida { campo, .. } => campo,
             ErrorDominio::MonedaInvalida { campo, .. } => campo,

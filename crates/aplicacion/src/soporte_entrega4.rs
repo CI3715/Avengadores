@@ -56,6 +56,13 @@ pub(crate) fn saldos_cuentas_a_fecha(
                 movimientos.insert(e.id, (e.cuenta_id, e.tipo, e.monto, e.fecha));
             }
 
+            EventoLibro::GastoDeGrupoAplicado(e) => {
+                movimientos.insert(
+                    e.id,
+                    (e.cuenta_id, TipoMovimiento::Gasto, e.monto, e.fecha),
+                );
+            }
+
             EventoLibro::MovimientoCorregido(e) => {
                 let movimiento = movimientos
                     .get_mut(&e.movimiento_original_id)

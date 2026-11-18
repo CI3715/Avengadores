@@ -26,3 +26,5 @@ pub use moneda::{
 pub use monto::Monto;
 pub use movimiento::{Movimiento, TipoMovimiento};
 pub use tasa::{HistorialTasas, TasaAplicada, TasaCambio};
+
+pub use evento::GastoDeGrupoAplicado;
