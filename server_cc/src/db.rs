@@ -201,13 +201,14 @@ pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
          ON usuario_cambios(usuario_id, posicion);
 
          CREATE TABLE IF NOT EXISTS idempotencia_claves (
-             clave TEXT PRIMARY KEY,
+             clave TEXT NOT NULL,
              usuario_id TEXT NOT NULL REFERENCES usuarios(id),
              ruta TEXT NOT NULL,
              request_hash TEXT NOT NULL,
              response_status INTEGER NOT NULL,
              response_body TEXT NOT NULL,
-             creado_en TEXT NOT NULL
+             creado_en TEXT NOT NULL,
+             PRIMARY KEY(clave, usuario_id)
          );",
     )?;
 

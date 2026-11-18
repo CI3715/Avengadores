@@ -459,6 +459,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Clave de idempotencia única generada por el cliente para prevenir duplicados (ADR-16, RNF-17)
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -466,6 +472,12 @@ paths:
             schema:
               $ref: '#/components/schemas/RegistrarGastoRequest'
       responses:
+        '200':
+          description: Respuesta cacheada por reintento idempotente idéntico (ADR-16)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GastoResponse'
         '201':
           description: Gasto y cuotas registrados atómicamente
           content:
@@ -478,6 +490,49 @@ paths:
           $ref: '#/components/responses/NoAutorizado'
         '404':
           $ref: '#/components/responses/NoEncontrado'
+        '409':
+          description: Conflicto por reintento con la misma clave pero diferente carga útil (RNF-17)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+
+  /cambios:
+    get:
+      summary: Obtener cambios y eventos del usuario para sincronización
+      operationId: obtenerCambiosUsuario
+      description: >
+        Retorna el flujo ordenado de cambios y eventos de gastos compartidos correspondientes
+        al usuario autenticado mediante un cursor secuencial numérico (ADR-15, RF-COM-10).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: desde
+          in: query
+          required: false
+          description: Posición previa del cursor (retorna eventos con posicion > desde). Por defecto 0.
+          schema:
+            type: integer
+            format: int64
+            default: 0
+        - name: limite
+          in: query
+          required: false
+          description: Cantidad máxima de eventos por página (entre 1 y 100). Por defecto 100.
+          schema:
+            type: integer
+            default: 100
+      responses:
+        '200':
+          description: Lote de cambios obtenido exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CambiosResponse'
+        '401':
+          $ref: '#/components/responses/NoAutorizado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
 
@@ -954,3 +1009,47 @@ components:
         campo:
           type: string
           nullable: true
+
+    CambioEvento:
+      type: object
+      required: [id, posicion, grupo_id, gasto_id, concepto, monto, moneda, fecha, incluye_redondeo, creado_en]
+      properties:
+        id:
+          type: string
+          format: uuid
+        posicion:
+          type: integer
+          format: int64
+        grupo_id:
+          type: string
+          format: uuid
+        gasto_id:
+          type: string
+          format: uuid
+        concepto:
+          type: string
+        monto:
+          type: string
+        moneda:
+          type: string
+        fecha:
+          type: string
+        incluye_redondeo:
+          type: boolean
+        creado_en:
+          type: string
+          format: date-time
+
+    CambiosResponse:
+      type: object
+      required: [eventos, nuevo_cursor, quedan_mas]
+      properties:
+        eventos:
+          type: array
+          items:
+            $ref: '#/components/schemas/CambioEvento'
+        nuevo_cursor:
+          type: integer
+          format: int64
+        quedan_mas:
+          type: boolean
