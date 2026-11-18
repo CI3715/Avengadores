@@ -5,6 +5,7 @@ pub mod division;
 pub mod dtos;
 pub mod errores;
 pub mod handlers;
+pub mod sincronizacion_helpers;
 pub mod validaciones;
 pub mod validaciones_grupos;
 
