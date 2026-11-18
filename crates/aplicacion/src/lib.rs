@@ -1,3 +1,4 @@
+pub mod soporte_sync;
 pub mod casos_de_uso;
 pub mod dtos;
 pub mod errores;
@@ -11,3 +12,4 @@ pub use dtos::{
 pub use errores::ErrorAplicacion;
 
 mod soporte_entrega4;
+

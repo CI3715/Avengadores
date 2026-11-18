@@ -134,6 +134,15 @@ pub fn calcular_composicion_cuenta(
                     TipoMovimiento::Gasto => total_gastos += m.monto.cantidad,
                 }
             }
+            EventoLibro::GastoDeGrupoAplicado(gasto) if gasto.cuenta_id == cuenta_id => {
+                if gasto.monto.moneda != moneda {
+                    return Err(ErrorDominio::MonedasDistintas {
+                        de: gasto.monto.moneda.as_str().to_string(),
+                        a: moneda.as_str().to_string(),
+                    });
+                }
+                total_gastos += gasto.monto.cantidad;
+            }
             EventoLibro::MovimientoCorregido(c) if c.cuenta_id == cuenta_id => {
                 if c.monto_ajuste.moneda != moneda {
                     return Err(ErrorDominio::MonedasDistintas {

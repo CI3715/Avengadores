@@ -118,6 +118,7 @@ pub struct MonedaBaseCambiada {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "tipo_evento", content = "datos")]
 pub enum EventoLibro {
+    GastoDeGrupoAplicado(GastoDeGrupoAplicado),
     CuentaCreada(CuentaCreada),
     MovimientoRegistrado(MovimientoRegistrado),
     MovimientoCorregido(MovimientoCorregido),
@@ -131,6 +132,7 @@ pub enum EventoLibro {
 impl EventoLibro {
     pub fn id(&self) -> Uuid {
         match self {
+            EventoLibro::GastoDeGrupoAplicado(e) => e.id,
             EventoLibro::CuentaCreada(e) => e.id,
             EventoLibro::MovimientoRegistrado(e) => e.id,
             EventoLibro::MovimientoCorregido(e) => e.id,
@@ -144,6 +146,7 @@ impl EventoLibro {
 
     pub fn timestamp(&self) -> DateTime<Utc> {
         match self {
+            EventoLibro::GastoDeGrupoAplicado(e) => e.timestamp,
             EventoLibro::CuentaCreada(e) => e.timestamp,
             EventoLibro::MovimientoRegistrado(e) => e.timestamp,
             EventoLibro::MovimientoCorregido(e) => e.timestamp,
@@ -157,6 +160,7 @@ impl EventoLibro {
 
     pub fn dispositivo_origen(&self) -> &str {
         match self {
+            EventoLibro::GastoDeGrupoAplicado(e) => &e.dispositivo_origen,
             EventoLibro::CuentaCreada(e) => &e.dispositivo_origen,
             EventoLibro::MovimientoRegistrado(e) => &e.dispositivo_origen,
             EventoLibro::MovimientoCorregido(e) => &e.dispositivo_origen,
@@ -170,6 +174,7 @@ impl EventoLibro {
 
     pub fn tipo_str(&self) -> &'static str {
         match self {
+            EventoLibro::GastoDeGrupoAplicado(_) => "GastoDeGrupoAplicado",
             EventoLibro::CuentaCreada(_) => "CuentaCreada",
             EventoLibro::MovimientoRegistrado(_) => "MovimientoRegistrado",
             EventoLibro::MovimientoCorregido(_) => "MovimientoCorregido",
@@ -180,4 +185,21 @@ impl EventoLibro {
             EventoLibro::MonedaBaseCambiada(_) => "MonedaBaseCambiada",
         }
     }
+}
+
+/// Cuota de grupo aplicada al libro personal.
+/// Conserva el identificador del servidor para detectar reintentos.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GastoDeGrupoAplicado {
+    pub id: Uuid,
+    pub evento_servidor_id: String,
+    pub grupo_id: String,
+    pub gasto_id: String,
+    pub cuenta_id: Uuid,
+    pub monto: Monto,
+    pub descripcion: String,
+    pub fecha: NaiveDate,
+    pub incluye_redondeo: bool,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
 }
