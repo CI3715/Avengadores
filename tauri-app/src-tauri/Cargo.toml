@@ -30,5 +30,6 @@ uuid = { version = "1.10", features = ["v4"] }
 chrono = { version = "0.4" }
 reqwest = { version = "0.13", features = ["json"] }
 keyring = "2"
+rusqlite = { version = "0.35.0", features = ["bundled"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

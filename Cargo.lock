@@ -4814,6 +4814,7 @@ dependencies = [
  "infraestructura",
  "keyring",
  "reqwest",
+ "rusqlite",
  "rust_decimal",
  "serde",
  "serde_json",

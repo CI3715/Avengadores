@@ -76,6 +76,11 @@ impl RepositorioSqlite {
         Ok(())
     }
 
+    /// Retorna una referencia al mutex de la conexión SQLite subyacente.
+    pub fn conexion_mutex(&self) -> &Mutex<Connection> {
+        &self.conn
+    }
+
     /// Recupera las tasas de cambio activas, descartando aquellas anuladas
     /// mediante eventos TasaEliminada (INV-13, RF-CAM-03, RF-CAM-06).
     pub fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
