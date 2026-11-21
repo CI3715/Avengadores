@@ -2,8 +2,10 @@ use std::fs;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+pub mod cola_offline;
 pub mod servicios_remotos;
 pub mod sesion;
+pub mod sincronizacion;
 pub mod vista_grupos;
 
 use aplicacion::casos_de_uso::{
@@ -678,6 +680,104 @@ fn previsualizar_division(payload: VistaPreviaPayload) -> VistaPreviaDivisionDto
     vista_grupos::previsualizar_division(&payload)
 }
 
+/// Asocia localmente un grupo a una cuenta personal activa en su misma moneda (INV-18).
+/// Si existían partes pendientes retenidas para este grupo, se aplican reactivamente (RF-COM-10).
+#[tauri::command]
+async fn asociar_cuenta_grupo(
+    state: State<'_, AppState>,
+    grupo_id: String,
+    cuenta_id: String,
+) -> Result<usize, String> {
+    {
+        let repo = state.repo.lock().unwrap();
+        let conn = repo.conexion_mutex().lock().unwrap();
+        sincronizacion::asociar_cuenta_a_grupo(&conn, &grupo_id, &cuenta_id)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let usuario_id = match recuperar_token_seguro() {
+        Some(token) => match state.cliente_servidor.obtener_perfil(&token).await {
+            Ok(u) => u.id,
+            Err(_) => "usuario_local".to_string(),
+        },
+        None => "usuario_local".to_string(),
+    };
+
+    let mut repo = state.repo.lock().unwrap();
+    sincronizacion::despachar_partes_pendientes_grupo(
+        &mut repo,
+        &state.reloj,
+        &state.generador_id,
+        &state.dispositivo,
+        &usuario_id,
+        &grupo_id,
+        &cuenta_id,
+    )
+}
+
+/// Consulta la cuenta personal asociada a un grupo en este dispositivo (INV-18).
+#[tauri::command]
+fn obtener_cuenta_grupo(
+    state: State<'_, AppState>,
+    grupo_id: String,
+) -> Result<Option<String>, String> {
+    let repo = state.repo.lock().unwrap();
+    let conn = repo.conexion_mutex().lock().unwrap();
+    sincronizacion::obtener_cuenta_de_grupo(&conn, &grupo_id).map_err(|e| e.to_string())
+}
+
+/// Lista las cuotas retenidas pendientes de aplicar por falta de cuenta asignada (RF-COM-10).
+#[tauri::command]
+fn listar_partes_pendientes(
+    state: State<'_, AppState>,
+) -> Result<Vec<sincronizacion::PartePendienteLocal>, String> {
+    let repo = state.repo.lock().unwrap();
+    let conn = repo.conexion_mutex().lock().unwrap();
+    sincronizacion::listar_partes_pendientes(&conn).map_err(|e| e.to_string())
+}
+
+/// Ejecuta la sincronización completa: despacha la cola offline y aplica cambios remotos (ESC-05).
+#[tauri::command]
+async fn sincronizar_ahora(
+    state: State<'_, AppState>,
+) -> Result<sincronizacion::SincronizacionResultadoDto, String> {
+    let token = token_de_sesion().map_err(|e| e.mensaje)?;
+    let usuario = state
+        .cliente_servidor
+        .obtener_perfil(&token)
+        .await
+        .map_err(|e| e.mensaje)?;
+
+    sincronizacion::sincronizar_todo(
+        &state.repo,
+        &state.cliente_servidor,
+        &token,
+        &state.reloj,
+        &state.generador_id,
+        &state.dispositivo,
+        &usuario.id,
+    )
+    .await
+}
+
+/// Encola un gasto de grupo cuando no hay conexión disponible (RNF-17, ESC-09).
+#[tauri::command]
+fn registrar_gasto_grupo_offline(
+    state: State<'_, AppState>,
+    grupo_id: String,
+    payload: serde_json::Value,
+) -> Result<String, String> {
+    let key = cola_offline::despachador::generar_clave_idempotencia();
+    let repo = state.repo.lock().unwrap();
+    let conn = repo.conexion_mutex().lock().unwrap();
+    let payload_str = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+
+    sincronizacion::guardar_en_cola_offline(&conn, &key, &grupo_id, &payload_str)
+        .map_err(|e| e.to_string())?;
+
+    Ok(key)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -694,6 +794,12 @@ pub fn run() {
 
             let repo = RepositorioSqlite::abrir_en_archivo(db_path)
                 .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
+
+            {
+                let conn = repo.conexion_mutex().lock().unwrap();
+                sincronizacion::inicializar_tablas_locales(&conn)
+                    .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
+            }
 
             app.manage(AppState {
                 repo: Mutex::new(repo),
@@ -736,7 +842,12 @@ pub fn run() {
             responder_invitacion_grupo,
             obtener_grupo,
             registrar_gasto,
-            previsualizar_division
+            previsualizar_division,
+            asociar_cuenta_grupo,
+            obtener_cuenta_grupo,
+            listar_partes_pendientes,
+            sincronizar_ahora,
+            registrar_gasto_grupo_offline
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
