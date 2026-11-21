@@ -2,8 +2,9 @@ pub mod cliente;
 pub mod grupos;
 
 pub use cliente::{
-    AmigoRemoto, AmistadRemota, ClienteServidor, InvitacionAmistadRemota, ListadoAmistadesRemoto,
-    LoginPayload, LoginRespuestaRemota, RegistroPayload, UsuarioPublicoRemoto, UsuarioRemoto,
+    AmigoRemoto, AmistadRemota, CambioEventoRemoto, CambiosResponseRemoto, ClienteServidor,
+    InvitacionAmistadRemota, ListadoAmistadesRemoto, LoginPayload, LoginRespuestaRemota,
+    RegistroPayload, UsuarioPublicoRemoto, UsuarioRemoto,
 };
 pub use grupos::{
     BalanceRemoto, CrearGrupoRemoto, DivisionGastoRemota, GastoRemoto, GrupoDetalleRemoto,

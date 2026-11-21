@@ -182,6 +182,23 @@ impl ClienteServidor {
         Self::leer_json(resp).await
     }
 
+    /// POST /grupos/{id}/gastos: registra un gasto con soporte opcional de clave de idempotencia (RNF-17, ESC-09).
+    pub async fn registrar_gasto_con_idempotencia(
+        &self,
+        token: &str,
+        grupo_id: &str,
+        gasto: &RegistrarGastoRemoto,
+        idempotency_key: Option<&str>,
+    ) -> Result<GastoRemoto, ErrorValidacionDto> {
+        let url = format!("{}/grupos/{}/gastos", self.url_base, Self::segmento_seguro(grupo_id)?);
+        let mut peticion = self.http.post(&url).json(gasto);
+        if let Some(key) = idempotency_key {
+            peticion = peticion.header("Idempotency-Key", key);
+        }
+        let resp = self.enviar_protegido(peticion, token).await?;
+        Self::leer_json(resp).await
+    }
+
     /// POST /grupos/{id}/gastos: registra un gasto; el servidor valida y calcula la división que se guarda (RF-COM-04, RF-COM-05).
     pub async fn registrar_gasto(
         &self,
@@ -189,9 +206,7 @@ impl ClienteServidor {
         grupo_id: &str,
         gasto: &RegistrarGastoRemoto,
     ) -> Result<GastoRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos/{}/gastos", self.url_base, Self::segmento_seguro(grupo_id)?);
-        let resp = self.enviar_protegido(self.http.post(&url).json(gasto), token).await?;
-        Self::leer_json(resp).await
+        self.registrar_gasto_con_idempotencia(token, grupo_id, gasto, None).await
     }
 }
 

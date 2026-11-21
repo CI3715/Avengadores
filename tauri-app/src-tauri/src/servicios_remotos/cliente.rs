@@ -1,4 +1,5 @@
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
+use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::Duration;
 
@@ -88,6 +89,29 @@ pub struct AmistadRemota {
     pub estado: String,
     pub creado_en: String,
     pub respondido_en: Option<String>,
+}
+
+/// Evento individual del registro de cambios retornado por el servidor central (Entrega 7).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CambioEventoRemoto {
+    pub id: String,
+    pub posicion: i64,
+    pub grupo_id: String,
+    pub gasto_id: String,
+    pub concepto: String,
+    pub monto: Decimal,
+    pub moneda: String,
+    pub fecha: String,
+    pub incluye_redondeo: bool,
+    pub creado_en: String,
+}
+
+/// Respuesta paginada del endpoint GET /cambios.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CambiosResponseRemoto {
+    pub eventos: Vec<CambioEventoRemoto>,
+    pub nuevo_cursor: i64,
+    pub quedan_mas: bool,
 }
 
 /// Estructura de error del servidor central (server_cc).
@@ -262,6 +286,21 @@ impl ClienteServidor {
         let url = format!("{}/amistades/{}", self.url_base, Self::segmento_seguro(amistad_id)?);
         self.enviar_protegido(self.http.delete(&url), token).await?;
         Ok(())
+    }
+
+    /// GET /cambios?desde=<posicion>: consulta el registro de cambios secuencial del usuario (RF-COM-10, Entrega 7).
+    pub async fn obtener_cambios(
+        &self,
+        token: &str,
+        desde: i64,
+    ) -> Result<CambiosResponseRemoto, ErrorValidacionDto> {
+        let url = Url::parse_with_params(
+            &format!("{}/cambios", self.url_base),
+            &[("desde", desde.to_string().as_str()), ("limite", "100")],
+        )
+        .map_err(|_| Self::error_url())?;
+        let resp = self.enviar_protegido(self.http.get(url), token).await?;
+        Self::leer_json(resp).await
     }
 
     // -----------------------------------------------------------------------
