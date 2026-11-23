@@ -186,6 +186,21 @@ button:disabled {
   color: var(--color-texto-suave);
 }
 
+/* "Gasto de grupo" con su ícono: tu parte de un gasto compartido en el libro (Entrega 7).
+   Se usa en el detalle de la cuenta y en "Actividad reciente" */
+.etiqueta-gasto-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Tarjeta blanca genérica */
 .tarjeta {
   background-color: var(--color-superficie);

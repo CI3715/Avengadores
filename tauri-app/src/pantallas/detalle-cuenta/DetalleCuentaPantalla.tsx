@@ -1,7 +1,9 @@
 // DetalleCuentaPantalla.tsx — Pantalla de detalle de una cuenta (Entrega 3): botón para volver, nombre, "Tipo · Moneda", saldo actual,
 // botón "Registrar movimiento" y lista de movimientos, cada uno con su botón "Corregir".
+// Entrega 7: tu parte de los gastos de grupo aparece como "Gasto de grupo", sin "Corregir". Con sesión, se piden tus grupos
+// para ofrecer "Ver en el grupo" solo en los que todavía eres miembro.
 // Los datos vienen del núcleo con useDetalleCuenta; aquí no se calcula ningún monto.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
@@ -10,16 +12,28 @@ import FormularioMovimiento from "./FormularioMovimiento";
 import FormularioCorreccion from "./FormularioCorreccion";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
 import { useDetalleCuenta } from "../../hooks/useDetalleCuenta";
+import { useGrupos } from "../../hooks/useGrupos";
+import { useSesion } from "../../hooks/useSesion";
 import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 import "./detalleCuenta.css";
 
 interface DetalleCuentaPantallaProps {
   cuentaId: string;      // cuenta que se eligió en "Mis cuentas"
   onVolver: () => void;  // regresa a la lista de cuentas
+  onAbrirGrupo: (grupoId: string) => void; // "Ver en el grupo" de un gasto de grupo
 }
 
-function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProps) {
+function DetalleCuentaPantalla({ cuentaId, onVolver, onAbrirGrupo }: DetalleCuentaPantallaProps) {
   const { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento } = useDetalleCuenta(cuentaId);
+
+  // Solo si hay gastos de grupo y sesión se preguntan tus grupos (sin conexión simplemente no aparece "Ver en el grupo")
+  const { estado: estadoSesion } = useSesion();
+  const hayGastosDeGrupo = detalle?.movimientos.some((m) => m.es_de_grupo) ?? false;
+  const grupos = useGrupos(estadoSesion === "activa" && hayGastosDeGrupo);
+  const gruposAccesibles = useMemo(
+    () => new Set(grupos.listado?.grupos.map((g) => g.id) ?? []),
+    [grupos.listado],
+  );
   // true mientras está abierta la ventana "Registrar movimiento"
   const [formularioAbierto, setFormularioAbierto] = useState(false);
   // Movimiento que se está corrigiendo (null si la ventana de corrección está cerrada)
@@ -71,6 +85,8 @@ function DetalleCuentaPantalla({ cuentaId, onVolver }: DetalleCuentaPantallaProp
               saldoInicialFormateado={detalle.saldo_inicial_formateado}
               fechaCreacion={detalle.fecha_creacion}
               onCorregir={setMovimientoACorregir}
+              gruposAccesibles={gruposAccesibles}
+              onVerGrupo={onAbrirGrupo}
             />
           </section>
         )}

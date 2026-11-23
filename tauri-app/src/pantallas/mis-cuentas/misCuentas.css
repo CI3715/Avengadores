@@ -236,16 +236,24 @@
   color: var(--color-exito);
 }
 
+/* Tu parte de un gasto de grupo: azul de la marca (Entrega 7) */
+.actividad-icono--grupo {
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
 /* Categoría y, debajo, nota · fecha · cuenta (se corta con "…" si no cabe) */
 .actividad-datos {
   flex: 1;
   min-width: 0;
 }
 
+/* Si el título y sus etiquetas no caben en una línea, las etiquetas bajan */
 .actividad-categoria {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   font-size: 13px;
   font-weight: 760;
 }

@@ -1,4 +1,5 @@
 // ListaMovimientos.tsx — Lista de movimientos de una cuenta, del más reciente al más antiguo (el orden lo entrega el núcleo), concluyendo con el saldo inicial de apertura.
+// Los gastos de grupo solo ofrecen "Ver en el grupo" si el grupo está entre los que todavía puedes ver (sin enlaces rotos).
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import FilaMovimiento from "./FilaMovimiento";
 import { formatearFecha } from "../../utilidades/fechas";
@@ -9,6 +10,8 @@ interface ListaMovimientosProps {
   saldoInicialFormateado?: string;
   fechaCreacion?: string;
   onCorregir: (movimiento: MovimientoDetalleDto) => void; // se pasa a cada fila para su botón "Corregir"
+  gruposAccesibles?: Set<string>;                         // grupos de los que todavía eres miembro
+  onVerGrupo?: (grupoId: string) => void;
 }
 
 function ListaMovimientos({
@@ -16,6 +19,8 @@ function ListaMovimientos({
   saldoInicialFormateado,
   fechaCreacion,
   onCorregir,
+  gruposAccesibles,
+  onVerGrupo,
 }: ListaMovimientosProps) {
   // Si no hay movimientos ni saldo inicial
   if (movimientos.length === 0 && !saldoInicialFormateado) {
@@ -29,9 +34,17 @@ function ListaMovimientos({
 
   return (
     <ul className="lista-movimientos">
-      {movimientos.map((movimiento) => (
-        <FilaMovimiento key={movimiento.id} movimiento={movimiento} onCorregir={onCorregir} />
-      ))}
+      {movimientos.map((movimiento) => {
+        const puedeVerGrupo = Boolean(movimiento.grupo_id && gruposAccesibles?.has(movimiento.grupo_id));
+        return (
+          <FilaMovimiento
+            key={movimiento.id}
+            movimiento={movimiento}
+            onCorregir={onCorregir}
+            onVerGrupo={puedeVerGrupo ? onVerGrupo : undefined}
+          />
+        );
+      })}
 
       {saldoInicialFormateado && (
         <li className="movimiento movimiento--saldo-inicial">

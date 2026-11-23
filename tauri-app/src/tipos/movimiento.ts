@@ -40,4 +40,10 @@ export interface MovimientoDetalleDto {
   corregido: boolean;       // true si el movimiento tiene al menos un ajuste
   fecha_registro: string;   // momento en que se anotó (formato ISO)
   movimiento_original_id?: string | null; // presente si es un ajuste contable
+
+  // Entrega 7: true si es tu parte de un gasto de grupo que llegó al sincronizar (evento GastoDeGrupoAplicado).
+  // No se puede corregir: la interfaz no ofrece "Corregir" y el núcleo rechaza cualquier intento.
+  // En ese caso descripcion trae "Nombre del grupo · Concepto del gasto" y monto_formateado es solo tu parte.
+  es_de_grupo: boolean;
+  grupo_id: string | null; // grupo del gasto; null si no es de grupo
 }

@@ -93,7 +93,11 @@ function App() {
               />
             )}
             {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
-              <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
+              <DetalleCuentaPantalla
+                cuentaId={cuentaAbiertaId}
+                onVolver={() => navegar("mis-cuentas")}
+                onAbrirGrupo={abrirGrupoCompartido}
+              />
             )}
             {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
             {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
