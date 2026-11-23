@@ -5,9 +5,10 @@
 // Entrega 7 (RNF-17, ESC-09):
 //  - Si el servidor no responde, Rust devuelve la última copia guardada del grupo (es_copia_local) o, si no hay copia,
 //    un error { campo: "servidor" }.
-//  - Registrar un gasto con el grupo en copia local, o cuando el envío falla por falta de conexión, lo guarda en la cola
-//    de este dispositivo ("Pendiente de envío"); Rust crea su clave una sola vez y lo envía cuando vuelve la conexión.
-//    El balance del grupo no cambia hasta que el servidor lo confirme.
+//  - Registrar un gasto con el grupo en copia local lo guarda en la cola de este dispositivo ("Pendiente de envío").
+//    Si el grupo está en vivo pero el envío falla por falta de conexión, Rust ya lo guarda en la cola por su cuenta, con la
+//    misma clave del intento: aquí NO se vuelve a guardar (quedaría dos veces), solo se revisa que haya quedado.
+//    Se envía cuando vuelve la conexión y el balance del grupo no cambia hasta que el servidor lo confirme.
 //  - Con conexión, después de registrar se sincroniza para traer tu parte al libro.
 //  - El grupo se vuelve a pedir cuando la sincronización envía la cola o trae cambios, y cuando vuelve la conexión.
 import { useCallback, useEffect, useState } from "react";
@@ -40,12 +41,16 @@ export function useGrupo(grupoId: string, activo: boolean) {
     [marcarSesionVencida],
   );
 
-  const recargarCola = useCallback(async () => {
+  // Lee de la cola los gastos de este grupo y los muestra. Devuelve null si no se pudo leer:
+  // el grupo se sigue mostrando igual y la cola completa está en "Sincronización"
+  const recargarCola = useCallback(async (): Promise<GastoEnColaDto[] | null> => {
     try {
       const todos = await listarColaOffline();
-      setCola(todos.filter((gasto) => gasto.grupo_id === grupoId));
+      const delGrupo = todos.filter((gasto) => gasto.grupo_id === grupoId);
+      setCola(delGrupo);
+      return delGrupo;
     } catch {
-      // Si no se pudo leer la cola, el grupo se sigue mostrando; la cola completa está en "Sincronización"
+      return null;
     }
   }, [grupoId]);
 
@@ -95,7 +100,8 @@ export function useGrupo(grupoId: string, activo: boolean) {
     [grupoId, revisarError],
   );
 
-  // Guarda el gasto en la cola de este dispositivo (nombre y moneda del grupo son solo para mostrar la cola)
+  // Guarda el gasto en la cola de este dispositivo, solo cuando el grupo es la copia guardada
+  // (nombre y moneda del grupo son solo para mostrar la cola)
   const encolar = useCallback(
     async (payload: RegistrarGastoPayload): Promise<ResultadoRegistroGasto> => {
       if (!detalle) {
@@ -125,20 +131,37 @@ export function useGrupo(grupoId: string, activo: boolean) {
       // Con la copia guardada ya se sabe que no hay conexión: va directo a la cola
       if (detalle?.es_copia_local) return encolar(payload);
 
+      // Qué había en la cola antes de enviar, para reconocer el gasto si Rust tiene que guardarlo
+      const colaAntes = await recargarCola();
       try {
         await registrarGastoServicio(payload);
       } catch (e) {
         const errorApp = revisarError(e);
-        // Sin conexión no se pierde: se guarda para enviarlo después
-        if (errorApp.campo === "servidor") return encolar(payload);
-        throw errorApp;
+        if (errorApp.campo !== "servidor") throw errorApp;
+
+        // Sin conexión: Rust ya lo guardó en la cola. Solo se comprueba que aparezca uno nuevo
+        const colaDespues = await recargarCola();
+        await refrescarEstado();
+        const quedoEnCola =
+          colaAntes !== null &&
+          colaDespues !== null &&
+          colaDespues.some((gasto) => !colaAntes.some((anterior) => anterior.id === gasto.id));
+        if (quedoEnCola) return "en-cola";
+
+        // No se puede asegurar que quedó guardado: se avisa para que no se registre dos veces
+        const sinConfirmar: ErrorApp = {
+          campo: null,
+          mensaje:
+            "No hay conexión y no se pudo confirmar que el gasto quedara guardado. Revisa los gastos pendientes de envío en Sincronización antes de volver a intentarlo.",
+        };
+        throw sinConfirmar;
       }
       await recargar();
       // Trae tu parte de este gasto al libro personal (sin esperar: el estado se ve en la cabecera)
       sincronizar();
       return "registrado";
     },
-    [detalle, encolar, recargar, revisarError, sincronizar],
+    [detalle, encolar, recargar, recargarCola, refrescarEstado, revisarError, sincronizar],
   );
 
   return { detalle, cargando, error, cola, recargar, invitar, registrarGasto };
