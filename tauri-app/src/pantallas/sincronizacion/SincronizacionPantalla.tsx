@@ -1,8 +1,8 @@
 // SincronizacionPantalla.tsx — Pantalla "Sincronización" del espacio compartido (Entrega 7, RF-COM-10, RNF-17, ESC-09).
 // Arriba: el estado ("Al día", "Sincronizando…", "Sin conexión"…), la última sincronización exitosa, el cursor
 // y el botón "Sincronizar ahora". Debajo, tres cifras: gastos de grupo ya en tu libro, partes por asignar y gastos por enviar.
-// Columna principal: partes pendientes de aplicar, la cuenta de cada grupo, gastos pendientes de envío y envíos rechazados.
-// Lateral: la ayuda de privacidad, cómo funciona y la prueba de idempotencia (solo para la demostración).
+// Luego, en una sola columna: partes pendientes de aplicar, la cuenta de cada grupo, gastos pendientes de envío,
+// envíos rechazados y, al final, la prueba de idempotencia (solo para la demostración).
 // Sin conexión se sigue viendo lo guardado en este dispositivo (partes pendientes y cola).
 // Rust decide todo (qué cuentas sirven, aplicar cada parte una sola vez, la cola y el cursor); aquí solo se muestra.
 import { useEffect, useState } from "react";
@@ -151,77 +151,45 @@ function SincronizacionPantalla({ onAbrirGrupo, onIrAMisCuentas }: Sincronizacio
           </div>
         </div>
 
-        <div className="sincronizacion-columnas">
-          <div className="amigos-columna">
-            {bandeja.partes && (
-              <PartesPendientes
-                partes={bandeja.partes}
-                vinculos={bandeja.vinculos}
-                onAbrirGrupo={onAbrirGrupo}
-                onIrAMisCuentas={onIrAMisCuentas}
-              />
-            )}
-
-            <CuentasVinculadas
+        {/* Bandeja en una sola columna a todo el ancho */}
+        <div className="amigos-columna">
+          {bandeja.partes && (
+            <PartesPendientes
+              partes={bandeja.partes}
               vinculos={bandeja.vinculos}
-              errorCarga={bandeja.errorGrupos}
-              sinConexion={!conSesion || bandeja.errorGrupos?.campo === "servidor"}
-              onAsociar={bandeja.asociar}
-              onAsociada={(grupo, cuenta, aplicadas) =>
-                setAviso(
-                  aplicadas > 0
-                    ? `Listo: ${aplicadas} ${aplicadas === 1 ? "parte pendiente se aplicó" : "partes pendientes se aplicaron"} en ${cuenta.nombre}.`
-                    : `Las partes de «${grupo.nombre}» se registrarán en ${cuenta.nombre} desde ahora.`,
-                )
-              }
-              onReintentar={bandeja.recargar}
+              onAbrirGrupo={onAbrirGrupo}
               onIrAMisCuentas={onIrAMisCuentas}
             />
+          )}
 
-            {bandeja.cola && <GastosPorEnviar gastos={porEnviar} />}
+          <CuentasVinculadas
+            vinculos={bandeja.vinculos}
+            errorCarga={bandeja.errorGrupos}
+            sinConexion={!conSesion || bandeja.errorGrupos?.campo === "servidor"}
+            onAsociar={bandeja.asociar}
+            onAsociada={(grupo, cuenta, aplicadas) =>
+              setAviso(
+                aplicadas > 0
+                  ? `Listo: ${aplicadas} ${aplicadas === 1 ? "parte pendiente se aplicó" : "partes pendientes se aplicaron"} en ${cuenta.nombre}.`
+                  : `Las partes de «${grupo.nombre}» se registrarán en ${cuenta.nombre} desde ahora.`,
+              )
+            }
+            onReintentar={bandeja.recargar}
+            onIrAMisCuentas={onIrAMisCuentas}
+          />
 
-            {rechazados.length > 0 && (
-              <EnviosRechazados
-                gastos={rechazados}
-                onDescartar={bandeja.descartar}
-                onDescartado={(gasto) => setAviso(`Se descartó «${gasto.concepto}». Los demás envíos siguen igual.`)}
-              />
-            )}
-          </div>
+          {bandeja.cola && <GastosPorEnviar gastos={porEnviar} />}
 
-          {/* Lateral: privacidad, cómo funciona y la prueba para la demostración */}
-          <aside className="amigos-columna">
-            <div className="nota-privacidad-grupo">
-              <Icono nombre="escudo" tamano={23} />
-              <h3>Tu privacidad no viaja</h3>
-              <p>
-                El servidor solo te entrega tu parte de cada gasto compartido. Tus cuentas, saldos, tasas y la cuenta que
-                eliges para cada grupo se quedan en este dispositivo.
-              </p>
-            </div>
+          {rechazados.length > 0 && (
+            <EnviosRechazados
+              gastos={rechazados}
+              onDescartar={bandeja.descartar}
+              onDescartado={(gasto) => setAviso(`Se descartó «${gasto.concepto}». Los demás envíos siguen igual.`)}
+            />
+          )}
 
-            <section className="tarjeta tarjeta-amigos">
-              <header className="tarjeta-encabezado">
-                <h2 className="tarjeta-encabezado-titulo">¿Cómo funciona?</h2>
-              </header>
-              <ol className="pasos-sincronizacion">
-                <li>
-                  <b>01</b>
-                  <p>Alguien registra un gasto en el grupo y el servidor prepara tu parte.</p>
-                </li>
-                <li>
-                  <b>02</b>
-                  <p>La app la recibe al sincronizar, desde donde quedó la última vez.</p>
-                </li>
-                <li>
-                  <b>03</b>
-                  <p>Si el grupo tiene cuenta elegida, se registra un gasto que no se puede corregir; si no, queda pendiente.</p>
-                </li>
-              </ol>
-            </section>
-
-            <PruebaIdempotencia deshabilitada={!conSesion || sincronizando || sinConexion} />
-          </aside>
+          {/* Al final, cerrada, la prueba para la demostración */}
+          <PruebaIdempotencia deshabilitada={!conSesion || sincronizando || sinConexion} />
         </div>
       </>
     );

@@ -6,6 +6,7 @@
   --color-marca-hover: #233A4F;
   --color-marca-acento: #9ccbeb;   /* azul claro que resalta sobre la barra lateral (ej. "claras" en el nombre) */
   --color-borde-sobre-marca: rgba(255, 255, 255, 0.16); /* bordes finos sobre la barra lateral */
+  --color-superficie-sobre-marca: rgba(255, 255, 255, 0.1); /* cuadros translúcidos sobre el azul (ícono, moneda, cursor) */
   --color-primario: #2D4760;       /* botones principales */
   --color-primario-hover: #233A4F;
   --color-primario-suave: #e7ebf0; /* fondo de íconos, distintivos y selección */
@@ -63,5 +64,6 @@
   --radio: 10px;
   --radio-grande: 14px;
   --sombra-modal: 0 20px 50px rgba(0, 0, 0, 0.25);
+  --sombra-tarjeta-hover: 0 12px 25px rgba(27, 45, 62, 0.08); /* tarjeta que se puede abrir, al pasar el ratón (ej. un grupo) */
   --ancho-sidebar: 240px;
 }

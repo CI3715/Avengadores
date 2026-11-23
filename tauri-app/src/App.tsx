@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { SesionProvider } from "./hooks/useSesion";
 import { SincronizacionProvider } from "./hooks/useSincronizacion";
+import { usePantallaCompleta } from "./hooks/usePantallaCompleta";
 import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
@@ -33,6 +34,9 @@ export type Pantalla =
   | "sincronizacion";
 
 function App() {
+  // F11 alterna la pantalla completa; Escape sale de ella (si no hay una ventana emergente abierta)
+  usePantallaCompleta();
+
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
   // id de la cuenta que se está viendo en el detalle (null si no hay ninguna abierta)
   const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);

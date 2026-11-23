@@ -160,7 +160,7 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
                   <Icono nombre="grupo" tamano={34} />
                 </span>
               </div>
-              <div className="grupos-resumen-tarjeta grupos-resumen-tarjeta--clara">
+              <div className="grupos-resumen-tarjeta">
                 <div>
                   <small>Invitaciones por responder</small>
                   <strong>{dosCifras(invitaciones.length)}</strong>
@@ -244,10 +244,10 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
               <div className="grupos-grilla">
                 {misGrupos.map((grupo) => (
                   <button key={grupo.id} type="button" className="tarjeta-grupo" onClick={() => onAbrirGrupo(grupo.id)}>
-                    {/* Portada azul con el ícono y la moneda del grupo */}
+                    {/* Franja azul de 1 cm con el ícono (pequeño) y la moneda del grupo */}
                     <span className="tarjeta-grupo-portada">
                       <span className="tarjeta-grupo-icono">
-                        <Icono nombre="grupo" tamano={22} />
+                        <Icono nombre="grupo" tamano={15} />
                       </span>
                       <span className="tarjeta-grupo-moneda">{grupo.moneda}</span>
                     </span>
