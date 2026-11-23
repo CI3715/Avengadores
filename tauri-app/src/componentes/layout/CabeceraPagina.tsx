@@ -1,7 +1,9 @@
-// CabeceraPagina.tsx — Franja blanca superior de cada pantalla: título y subtítulo a la izquierda, y el menú de usuario a la derecha.
+// CabeceraPagina.tsx — Franja blanca superior de cada pantalla: título y subtítulo a la izquierda; a la derecha el botón
+// "Sincronizar" (Entrega 7, solo con sesión) y el menú de usuario.
 // Si la sesión venció, debajo aparece el aviso "Tu sesión venció, inicia sesión de nuevo" (Entrega 5); lo personal sigue funcionando.
 import Icono from "../comunes/Icono";
 import MenuUsuario from "./MenuUsuario";
+import BotonSincronizar from "./BotonSincronizar";
 import { useSesion } from "../../hooks/useSesion";
 
 interface CabeceraPaginaProps {
@@ -20,8 +22,9 @@ function CabeceraPagina({ titulo, subtitulo }: CabeceraPaginaProps) {
           <h1>{titulo}</h1>
           {subtitulo && <p className="cabecera-subtitulo">{subtitulo}</p>}
         </div>
-        {/* Derecha: el usuario (iniciar sesión, crear cuenta, mi perfil, cerrar sesión) */}
+        {/* Derecha: sincronizar y el usuario (iniciar sesión, crear cuenta, mi perfil, cerrar sesión) */}
         <div className="cabecera-extras">
+          <BotonSincronizar />
           <MenuUsuario />
         </div>
       </header>

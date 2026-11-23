@@ -265,6 +265,104 @@
   color: var(--color-texto-suave);
 }
 
+/* ---------- Botón "Sincronizar" (Entrega 7) ---------- */
+
+/* Píldora blanca con borde: ícono, estado y última sincronización, y el contador de pendientes */
+.boton-sincronizar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--color-borde);
+  border-radius: 999px;
+  background-color: var(--color-superficie);
+  text-align: left;
+}
+
+.boton-sincronizar:hover:not(:disabled) {
+  background-color: var(--color-hover);
+}
+
+.boton-sincronizar:disabled {
+  cursor: progress;
+}
+
+/* Círculo del ícono; su color cambia con el estado (el texto siempre lo dice también) */
+.boton-sincronizar-icono {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--color-primario-suave);
+  color: var(--color-primario);
+}
+
+.boton-sincronizar--al-dia .boton-sincronizar-icono {
+  background-color: var(--color-exito-suave);
+  color: var(--color-exito);
+}
+
+.boton-sincronizar--sin-conexion .boton-sincronizar-icono,
+.boton-sincronizar--sesion-vencida .boton-sincronizar-icono {
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+}
+
+.boton-sincronizar--error .boton-sincronizar-icono {
+  background-color: var(--color-error-suave);
+  color: var(--color-error);
+}
+
+/* Mientras sincroniza, el ícono gira (salvo que la persona pida menos movimiento) */
+.boton-sincronizar--sincronizando .boton-sincronizar-icono svg {
+  animation: girar 1s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton-sincronizar--sincronizando .boton-sincronizar-icono svg {
+    animation: none;
+  }
+}
+
+.boton-sincronizar-textos strong,
+.boton-sincronizar-textos small {
+  display: block;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.boton-sincronizar-textos strong {
+  font-size: 12px;
+}
+
+.boton-sincronizar-textos small {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--color-texto-suave);
+}
+
+/* Número de pendientes por revisar */
+.boton-sincronizar-contador {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background-color: var(--color-advertencia-texto);
+  color: var(--color-texto-sobre-marca);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* Desplegable blanco debajo del botón, alineado a la derecha */
 .menu-usuario-desplegable {
   position: absolute;
@@ -385,10 +483,15 @@
   background-color: var(--color-hover);
 }
 
-/* En pantallas medianas solo queda el avatar en la cabecera */
+/* En pantallas medianas solo quedan el avatar y el ícono de sincronizar (con su contador) en la cabecera */
 @media (max-width: 820px) {
-  .menu-usuario-nombres {
+  .menu-usuario-nombres,
+  .boton-sincronizar-textos {
     display: none;
+  }
+
+  .boton-sincronizar {
+    padding: 5px;
   }
 }
 
