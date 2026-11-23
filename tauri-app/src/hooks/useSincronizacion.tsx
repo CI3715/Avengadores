@@ -1,0 +1,208 @@
+// useSincronizacion.tsx — Estado de la sincronización compartido por toda la app (Entrega 7, RF-COM-10, RNF-17).
+// <SincronizacionProvider> va dentro de <SesionProvider> y se encarga de:
+//  - sincronizar al abrir la app con sesión vigente, cada 5 minutos mientras está abierta y al volver la conexión
+//    (las pantallas también llaman a sincronizar() después de registrar un gasto de grupo);
+//  - no lanzar nunca dos sincronizaciones a la vez: si ya hay una en curso, se devuelve esa misma;
+//  - mostrar un estado claro: "Sincronizando…", "Al día", "Sin conexión" o "Tu sesión venció, inicia sesión de nuevo";
+//  - conservar la fecha de la última sincronización exitosa aunque un intento falle;
+//  - avisar a las pantallas del libro (Mis cuentas, detalle de cuenta, Patrimonio) que se recarguen cuando llegan movimientos.
+// Toda la lógica (cola, cursor, aplicar cada parte una sola vez) la hace Rust; aquí solo se llama y se muestra el resultado.
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { obtenerEstadoSincronizacion, sincronizarAhora } from "../servicios/sincronizacionServicio";
+import { useSesion } from "./useSesion";
+import type { EstadoSincronizacionDto, ResultadoSincronizacionDto } from "../tipos/sincronizacion";
+import type { ErrorApp } from "../tipos/errores";
+
+// Cada cuánto se sincroniza sola mientras la app está abierta (Entrega 7 §2.4)
+const CADA_CINCO_MINUTOS = 5 * 60 * 1000;
+
+export type EstadoSincronizacion =
+  | "inactiva"        // sin sesión: no se sincroniza
+  | "sincronizando"
+  | "al-dia"
+  | "sin-conexion"
+  | "sesion-vencida"
+  | "error";          // el servidor respondió con otro problema; el mensaje está en mensajeError
+
+// Texto para mostrar de cada estado
+export const TEXTO_ESTADO_SINCRONIZACION: Record<EstadoSincronizacion, string> = {
+  inactiva: "Sin sesión",
+  sincronizando: "Sincronizando…",
+  "al-dia": "Al día",
+  "sin-conexion": "Sin conexión",
+  "sesion-vencida": "Tu sesión venció, inicia sesión de nuevo",
+  error: "No se pudo sincronizar",
+};
+
+interface ValorSincronizacion {
+  estado: EstadoSincronizacion;
+  ultimaSincronizacion: string | null; // fecha y hora ISO de la última sincronización exitosa
+  partesPendientes: number;            // partes recibidas que esperan una cuenta
+  gastosEnCola: number;                // gastos sin conexión esperando envío
+  gastosRechazados: number;            // gastos que el servidor rechazó
+  mensajeError: string | null;
+  ultimoResultado: ResultadoSincronizacionDto | null;
+  version: number;                     // cambia cuando el libro recibió movimientos: las pantallas se recargan
+  sincronizar: () => Promise<ResultadoSincronizacionDto | null>;
+  refrescarEstado: () => Promise<void>; // vuelve a leer contadores y última fecha (sin llamar al servidor)
+  avisarCambioLocal: () => void;        // el libro cambió por una acción local (ej. elegir la cuenta de un grupo)
+}
+
+const ContextoSincronizacion = createContext<ValorSincronizacion | null>(null);
+
+export function SincronizacionProvider({ children }: { children: ReactNode }) {
+  const { estado: estadoSesion, sesionVencida, marcarSesionVencida, comprobarSesion } = useSesion();
+  const conSesion = estadoSesion === "activa";
+
+  const [estado, setEstado] = useState<EstadoSincronizacion>("inactiva");
+  const [resumen, setResumen] = useState<EstadoSincronizacionDto | null>(null);
+  const [mensajeError, setMensajeError] = useState<string | null>(null);
+  const [ultimoResultado, setUltimoResultado] = useState<ResultadoSincronizacionDto | null>(null);
+  const [version, setVersion] = useState(0);
+
+  // Sincronización en curso (para no lanzar otra en paralelo) y si hay sesión, sin rehacer las funciones
+  const enCurso = useRef<Promise<ResultadoSincronizacionDto | null> | null>(null);
+  const conSesionActual = useRef(conSesion);
+  conSesionActual.current = conSesion;
+
+  const refrescarEstado = useCallback(async () => {
+    try {
+      setResumen(await obtenerEstadoSincronizacion());
+    } catch {
+      // Si no se pudo leer, se conservan los contadores anteriores (el detalle queda en la consola)
+    }
+  }, []);
+
+  const avisarCambioLocal = useCallback(() => setVersion((actual) => actual + 1), []);
+
+  const sincronizar = useCallback((): Promise<ResultadoSincronizacionDto | null> => {
+    if (enCurso.current) return enCurso.current;
+    if (!conSesionActual.current) return Promise.resolve(null);
+
+    const tarea = (async () => {
+      setEstado("sincronizando");
+      setMensajeError(null);
+      try {
+        const resultado = await sincronizarAhora();
+        setUltimoResultado(resultado);
+        setEstado("al-dia");
+        // Si llegaron partes o se envió la cola, el libro o el grupo pudieron cambiar: las pantallas se recargan
+        if (
+          resultado.eventos_procesados > 0 ||
+          resultado.movimientos_nuevos > 0 ||
+          resultado.gastos_despachados_offline > 0 ||
+          resultado.descartados > 0
+        ) {
+          setVersion((actual) => actual + 1);
+        }
+        await refrescarEstado();
+        return resultado;
+      } catch (e) {
+        const error = e as ErrorApp;
+        if (error.campo === "sesion") {
+          // Se detiene lo compartido; las finanzas personales siguen disponibles
+          setEstado("sesion-vencida");
+          marcarSesionVencida();
+        } else if (error.campo === "servidor") {
+          setEstado("sin-conexion");
+        } else {
+          setEstado("error");
+          setMensajeError(error.mensaje);
+        }
+        return null;
+      } finally {
+        enCurso.current = null;
+      }
+    })();
+
+    enCurso.current = tarea;
+    return tarea;
+  }, [refrescarEstado, marcarSesionVencida]);
+
+  // Al tener sesión (al abrir la app o al iniciar sesión) se leen los contadores y se sincroniza.
+  // Al cerrar sesión se olvidan los datos del usuario anterior.
+  useEffect(() => {
+    if (conSesion) {
+      refrescarEstado();
+      sincronizar();
+    } else {
+      setResumen(null);
+      setUltimoResultado(null);
+      setMensajeError(null);
+      setEstado("inactiva");
+    }
+  }, [conSesion, refrescarEstado, sincronizar]);
+
+  // Cada 5 minutos mientras la app está abierta y hay sesión
+  useEffect(() => {
+    if (!conSesion) return;
+    const temporizador = window.setInterval(() => {
+      sincronizar();
+    }, CADA_CINCO_MINUTOS);
+    return () => window.clearInterval(temporizador);
+  }, [conSesion, sincronizar]);
+
+  // Al volver la conexión: si la sesión no se pudo comprobar, primero se comprueba; si ya está activa, se sincroniza
+  useEffect(() => {
+    function alVolverLaConexion() {
+      if (estadoSesion === "sin-conexion") {
+        comprobarSesion();
+      } else if (estadoSesion === "activa") {
+        sincronizar();
+      }
+    }
+    window.addEventListener("online", alVolverLaConexion);
+    return () => window.removeEventListener("online", alVolverLaConexion);
+  }, [estadoSesion, comprobarSesion, sincronizar]);
+
+  // Estado que se muestra: sin sesión manda lo que diga la sesión (vencida, sin conexión o simplemente sin sesión)
+  const estadoVisible: EstadoSincronizacion = conSesion
+    ? estado
+    : sesionVencida
+      ? "sesion-vencida"
+      : estadoSesion === "sin-conexion"
+        ? "sin-conexion"
+        : "inactiva";
+
+  return (
+    <ContextoSincronizacion.Provider
+      value={{
+        estado: estadoVisible,
+        ultimaSincronizacion: ultimoResultado?.ultima_sincronizacion ?? resumen?.ultima_sincronizacion ?? null,
+        partesPendientes: resumen?.partes_pendientes ?? ultimoResultado?.partes_pendientes ?? 0,
+        gastosEnCola: resumen?.gastos_en_cola ?? 0,
+        gastosRechazados: resumen?.gastos_rechazados ?? 0,
+        mensajeError,
+        ultimoResultado,
+        version,
+        sincronizar,
+        refrescarEstado,
+        avisarCambioLocal,
+      }}
+    >
+      {children}
+    </ContextoSincronizacion.Provider>
+  );
+}
+
+// Devuelve el estado de la sincronización; solo funciona dentro de <SincronizacionProvider>
+export function useSincronizacion(): ValorSincronizacion {
+  const valor = useContext(ContextoSincronizacion);
+  if (!valor) {
+    throw new Error("useSincronizacion debe usarse dentro de <SincronizacionProvider>");
+  }
+  return valor;
+}
+
+// Ejecuta `accion` (ej. recargar) cada vez que el libro recibe movimientos nuevos, sin ejecutarla al montar.
+// La usan los hooks de Mis cuentas, del detalle de cuenta y de Patrimonio para mostrar los saldos al día.
+export function useAlCambiarLibro(accion: () => void) {
+  const { version } = useSincronizacion();
+  const versionVista = useRef(version);
+  useEffect(() => {
+    if (version !== versionVista.current) {
+      versionVista.current = version;
+      accion();
+    }
+  }, [version, accion]);
+}

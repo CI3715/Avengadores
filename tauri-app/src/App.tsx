@@ -1,7 +1,9 @@
 // App.tsx — Componente raíz: arma el layout (SideBar + área principal) y decide qué pantalla mostrar con estado local (sin Redux/Zustand, RES-06). La app abre directamente en "Mis cuentas" (sin login, RF-SOC-03).
-// Todo va dentro de <SesionProvider>, que recuerda la sesión del servidor central (Entrega 5) para cualquier pantalla que la necesite.
+// Todo va dentro de <SesionProvider>, que recuerda la sesión del servidor central (Entrega 5) para cualquier pantalla que la necesite,
+// y de <SincronizacionProvider>, que trae al libro las partes de los gastos de grupo y envía la cola sin conexión (Entrega 7).
 import { useState } from "react";
 import { SesionProvider } from "./hooks/useSesion";
+import { SincronizacionProvider } from "./hooks/useSincronizacion";
 import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
@@ -76,48 +78,50 @@ function App() {
 
   return (
     <SesionProvider>
-      <div className="contenedores">
-        <SideBar pantallaActiva={pantallaEnBarra} onNavegar={navegar} />
+      <SincronizacionProvider>
+        <div className="contenedores">
+          <SideBar pantallaActiva={pantallaEnBarra} onNavegar={navegar} />
 
-        <MainPage>
-          {pantalla === "mis-cuentas" && (
-            <MisCuentasPantalla
-              onAbrirCuenta={abrirCuenta}
-              onIrAPatrimonio={() => navegar("patrimonio")}
-              onIrAAmigos={() => navegar("amigos")}
-            />
-          )}
-          {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
-            <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
-          )}
-          {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
-          {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
-          {pantalla === "historial-tasa" && grupoAbierto && (
-            <HistorialTasaPantalla
-              origen={grupoAbierto.origen}
-              destino={grupoAbierto.destino}
-              fuente={grupoAbierto.fuente}
-              onVolver={() => navegar("tasas")}
-            />
-          )}
-          {pantalla === "patrimonio" && <PatrimonioPantalla />}
-          {pantalla === "amigos" && <AmigosPantalla onIrAMisCuentas={() => navegar("mis-cuentas")} />}
-          {pantalla === "grupos" && (
-            <GruposPantalla onAbrirGrupo={abrirGrupoCompartido} onIrAMisCuentas={() => navegar("mis-cuentas")} />
-          )}
-          {pantalla === "detalle-grupo" && grupoCompartidoId && (
-            <DetalleGrupoPantalla
-              key={grupoCompartidoId}
-              grupoId={grupoCompartidoId}
-              onVolver={() => navegar("grupos")}
-              onIrAMisCuentas={() => navegar("mis-cuentas")}
-            />
-          )}
-        </MainPage>
-      </div>
+          <MainPage>
+            {pantalla === "mis-cuentas" && (
+              <MisCuentasPantalla
+                onAbrirCuenta={abrirCuenta}
+                onIrAPatrimonio={() => navegar("patrimonio")}
+                onIrAAmigos={() => navegar("amigos")}
+              />
+            )}
+            {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
+              <DetalleCuentaPantalla cuentaId={cuentaAbiertaId} onVolver={() => navegar("mis-cuentas")} />
+            )}
+            {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
+            {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
+            {pantalla === "historial-tasa" && grupoAbierto && (
+              <HistorialTasaPantalla
+                origen={grupoAbierto.origen}
+                destino={grupoAbierto.destino}
+                fuente={grupoAbierto.fuente}
+                onVolver={() => navegar("tasas")}
+              />
+            )}
+            {pantalla === "patrimonio" && <PatrimonioPantalla />}
+            {pantalla === "amigos" && <AmigosPantalla onIrAMisCuentas={() => navegar("mis-cuentas")} />}
+            {pantalla === "grupos" && (
+              <GruposPantalla onAbrirGrupo={abrirGrupoCompartido} onIrAMisCuentas={() => navegar("mis-cuentas")} />
+            )}
+            {pantalla === "detalle-grupo" && grupoCompartidoId && (
+              <DetalleGrupoPantalla
+                key={grupoCompartidoId}
+                grupoId={grupoCompartidoId}
+                onVolver={() => navegar("grupos")}
+                onIrAMisCuentas={() => navegar("mis-cuentas")}
+              />
+            )}
+          </MainPage>
+        </div>
 
-      {/* Ventanas "Iniciar sesión", "Crear cuenta" y "Mi perfil" (se abren desde el menú de usuario u otras pantallas) */}
-      <VentanasSesion />
+        {/* Ventanas "Iniciar sesión", "Crear cuenta" y "Mi perfil" (se abren desde el menú de usuario u otras pantallas) */}
+        <VentanasSesion />
+      </SincronizacionProvider>
     </SesionProvider>
   );
 }

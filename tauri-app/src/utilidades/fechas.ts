@@ -19,3 +19,12 @@ export function formatearFecha(fechaIso: string): string {
   if (!anio || !mes || !dia) return fechaIso;
   return `${dia}/${mes}/${anio}`;
 }
+
+// Convierte un momento ISO (ej. "2026-11-22T23:15:00Z") en "22/11/2026 19:15", con la hora del dispositivo.
+// Se usa para "Última sincronización".
+export function formatearFechaHora(momentoIso: string): string {
+  const momento = new Date(momentoIso);
+  if (Number.isNaN(momento.getTime())) return momentoIso;
+  const fecha = `${dosDigitos(momento.getDate())}/${dosDigitos(momento.getMonth() + 1)}/${momento.getFullYear()}`;
+  return `${fecha} ${dosDigitos(momento.getHours())}:${dosDigitos(momento.getMinutes())}`;
+}

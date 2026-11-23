@@ -1,6 +1,8 @@
 // useCuentas.ts — Hook de la pantalla "Mis cuentas": carga ResumenCuentasDto (cuentas + subtotales) al montar y expone { cuentas, subtotales, cargando, error, recargar, crearCuenta }. Tras crear una cuenta vuelve a pedir la lista al núcleo.
+// También se recarga sola cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { crearCuenta as crearCuentaServicio, listarCuentas } from "../servicios/cuentasServicio";
+import { useAlCambiarLibro } from "./useSincronizacion";
 import type { CrearCuentaPayload, CuentaDto, ResumenCuentasDto } from "../tipos/cuenta";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -29,6 +31,9 @@ export function useCuentas() {
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  // Vuelve a pedirla cuando la sincronización aplicó gastos de grupo (cambian los saldos)
+  useAlCambiarLibro(recargar);
 
   /**
    * Crea la cuenta y recarga la lista. Si el núcleo rechaza los datos, lanza el ErrorApp
