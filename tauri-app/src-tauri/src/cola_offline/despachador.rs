@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use crate::servicios_remotos::{ClienteServidor, RegistrarGastoRemoto};
 use crate::sincronizacion::persistencia_local::{
-    eliminar_gasto_offline, listar_gastos_offline_pendientes,
+    eliminar_gasto_offline, listar_gastos_offline_pendientes, marcar_gasto_offline_fallido,
 };
 
 ///funcion creada con la IA pi
@@ -71,7 +71,8 @@ pub async fn vaciar_cola_offline(
             Err(e) => {
                 let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
                 let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
-                let _ = eliminar_gasto_offline(&conn, &op.id);
+                let motivo = format!("Formato de payload inválido: {}", e);
+                let _ = marcar_gasto_offline_fallido(&conn, &op.id, &motivo);
                 reporte.descartados += 1;
                 reporte.avisos.push(format!(
                     "Gasto {} descartado por formato inválido: {}",
@@ -98,13 +99,20 @@ pub async fn vaciar_cola_offline(
                 reporte.exitosos += 1;
             }
             Err(err) => {
-                if err.campo == "servidor" && err.mensaje.contains("No se pudo conectar") {
+                let es_error_servidor = err.campo == "servidor";
+                let (reintentar, _motivo) = if es_error_servidor {
+                    (true, "Error servidor")
+                } else {
+                    evaluar_reintento_cola(400) // Rechazo definitivo de cliente/negocio
+                };
+
+                if reintentar {
                     reporte.errores_transitorios = true;
                     break;
                 } else {
                     let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
                     let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
-                    let _ = eliminar_gasto_offline(&conn, &op.id);
+                    let _ = marcar_gasto_offline_fallido(&conn, &op.id, &err.mensaje);
                     reporte.descartados += 1;
                     reporte.avisos.push(format!(
                         "Gasto en grupo {} rechazado: {}",

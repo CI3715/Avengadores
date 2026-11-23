@@ -6,8 +6,14 @@ pub use orquestador::{
     SincronizacionResultadoDto,
 };
 pub use persistencia_local::{
-    asociar_cuenta_a_grupo, eliminar_de_cola, eliminar_parte_pendiente,
-    guardar_en_cola_offline, guardar_parte_pendiente, inicializar_tablas_locales,
-    listar_cola_offline, listar_partes_pendientes, obtener_cuenta_de_grupo,
-    ElementoColaOffline, PartePendienteLocal,
+    asociar_cuenta_a_grupo, asociar_grupo_cuenta, descartar_gasto_fallido,
+    eliminar_copia_grupo, eliminar_de_cola, eliminar_gasto_offline,
+    eliminar_parte_pendiente, guardar_copia_grupo, guardar_copia_listado_grupos,
+    guardar_en_cola_offline, guardar_parte_pendiente, guardar_ultima_sincronizacion,
+    inicializar_tablas_locales, listar_cola_offline, listar_cola_offline_dtos,
+    listar_partes_pendientes, listar_partes_pendientes_dtos, obtener_copia_grupo,
+    obtener_copia_listado_grupos, obtener_cuenta_de_grupo, obtener_cuenta_grupo,
+    obtener_estado_sincronizacion, obtener_ultima_sincronizacion, reiniciar_cursor_local,
+    ElementoColaOffline, EstadoSincronizacionDto, GastoColaOfflineDto,
+    PartePendienteDto, PartePendienteLocal,
 };

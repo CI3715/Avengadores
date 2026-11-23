@@ -36,6 +36,17 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
             estado TEXT NOT NULL CHECK(estado IN ('PENDIENTE', 'FALLIDO')),
             error_mensaje TEXT,
             creado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sincronizacion_metadatos (
+            clave TEXT PRIMARY KEY,
+            valor TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS grupos_cache_local (
+            id TEXT PRIMARY KEY,
+            payload_json TEXT NOT NULL,
+            actualizado_en TEXT NOT NULL
         );",
     )
 }
@@ -333,6 +344,360 @@ pub fn guardar_en_cola_offline(
     encolar_gasto_offline(conn, &id, idempotency_key, grupo_id, payload_json)
 }
 
+// =========================================================================
+// 4. Metadatos de Sincronización y Métricas (Entrega 7)
+// =========================================================================
+
+pub fn guardar_ultima_sincronizacion(
+    conn: &Connection,
+    timestamp_iso: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO sincronizacion_metadatos (clave, valor)
+         VALUES ('ultima_sincronizacion', ?1)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+        params![timestamp_iso],
+    )?;
+    Ok(())
+}
+
+pub fn obtener_ultima_sincronizacion(
+    conn: &Connection,
+) -> Result<Option<String>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT valor FROM sincronizacion_metadatos WHERE clave = 'ultima_sincronizacion'",
+        [],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+pub fn reiniciar_cursor_local(
+    conn: &Connection,
+    usuario_id: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sync_cursores (
+            usuario_id TEXT PRIMARY KEY,
+            cursor INTEGER NOT NULL CHECK (cursor >= 0)
+        );",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO sync_cursores (usuario_id, cursor) VALUES (?1, 0)
+         ON CONFLICT(usuario_id) DO UPDATE SET cursor = 0",
+        params![usuario_id],
+    )?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EstadoSincronizacionDto {
+    pub ultima_sincronizacion: Option<String>,
+    pub cursor: i64,
+    pub movimientos_aplicados: usize,
+    pub partes_pendientes: usize,
+    pub gastos_en_cola: usize,
+    pub gastos_rechazados: usize,
+}
+
+pub fn obtener_estado_sincronizacion(
+    conn: &Connection,
+    usuario_id: &str,
+) -> Result<EstadoSincronizacionDto, rusqlite::Error> {
+    let ultima_sincronizacion = obtener_ultima_sincronizacion(conn)?;
+
+    let cursor: i64 = conn
+        .query_row(
+            "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
+            params![usuario_id],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    let movimientos_aplicados: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM eventos_libro WHERE tipo = 'GastoDeGrupoAplicado'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    let partes_pendientes: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM partes_pendientes",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    let gastos_en_cola: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM cola_gastos_offline WHERE estado = 'PENDIENTE'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    let gastos_rechazados: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM cola_gastos_offline WHERE estado = 'FALLIDO'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    Ok(EstadoSincronizacionDto {
+        ultima_sincronizacion,
+        cursor,
+        movimientos_aplicados: movimientos_aplicados as usize,
+        partes_pendientes: partes_pendientes as usize,
+        gastos_en_cola: gastos_en_cola as usize,
+        gastos_rechazados: gastos_rechazados as usize,
+    })
+}
+
+// =========================================================================
+// 5. Copia local de grupos para uso sin conexión (Punto 13)
+// =========================================================================
+
+pub fn guardar_copia_grupo(
+    conn: &Connection,
+    grupo_id: &str,
+    payload_json: &str,
+    actualizado_en: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO grupos_cache_local (id, payload_json, actualizado_en)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(id) DO UPDATE SET
+            payload_json = excluded.payload_json,
+            actualizado_en = excluded.actualizado_en",
+        params![grupo_id, payload_json, actualizado_en],
+    )?;
+    Ok(())
+}
+
+pub fn obtener_copia_grupo(
+    conn: &Connection,
+    grupo_id: &str,
+) -> Result<Option<(String, String)>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT payload_json, actualizado_en FROM grupos_cache_local WHERE id = ?1",
+        params![grupo_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+}
+
+pub fn eliminar_copia_grupo(
+    conn: &Connection,
+    grupo_id: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM grupos_cache_local WHERE id = ?1",
+        params![grupo_id],
+    )?;
+    Ok(())
+}
+
+pub fn guardar_copia_listado_grupos(
+    conn: &Connection,
+    payload_json: &str,
+    actualizado_en: &str,
+) -> Result<(), rusqlite::Error> {
+    guardar_copia_grupo(conn, "__listado_grupos__", payload_json, actualizado_en)
+}
+
+pub fn obtener_copia_listado_grupos(
+    conn: &Connection,
+) -> Result<Option<(String, String)>, rusqlite::Error> {
+    obtener_copia_grupo(conn, "__listado_grupos__")
+}
+
+// =========================================================================
+// 6. DTOs de Cola Offline y Partes Pendientes
+// =========================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GastoColaOfflineDto {
+    pub id: String,
+    pub grupo_id: String,
+    pub nombre_grupo: String,
+    pub concepto: String,
+    pub fecha: String,
+    pub moneda: String,
+    pub monto_formateado: String,
+    pub estado: String,
+    pub error_mensaje: Option<String>,
+}
+
+pub fn listar_cola_offline_dtos(
+    conn: &Connection,
+) -> Result<Vec<GastoColaOfflineDto>, rusqlite::Error> {
+    let mut stmt = conn.prepare(
+        "SELECT id, grupo_id, payload_json, estado, error_mensaje
+         FROM cola_gastos_offline
+         ORDER BY creado_en ASC",
+    )?;
+    let filas = stmt.query_map([], |row| {
+        let id: String = row.get(0)?;
+        let grupo_id: String = row.get(1)?;
+        let payload_json: String = row.get(2)?;
+        let estado: String = row.get(3)?;
+        let error_mensaje: Option<String> = row.get(4)?;
+
+        let val: serde_json::Value = serde_json::from_str(&payload_json).unwrap_or_default();
+        let nombre_grupo = val["nombre_grupo"]
+            .as_str()
+            .unwrap_or("Grupo")
+            .to_string();
+        let concepto = val["concepto"]
+            .as_str()
+            .unwrap_or("Gasto")
+            .to_string();
+        let fecha = val["fecha"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let moneda = val["moneda"]
+            .as_str()
+            .unwrap_or("USD")
+            .to_string();
+
+        let monto_raw = if let Some(s) = val["monto"].as_str() {
+            s.to_string()
+        } else if let Some(n) = val["monto"].as_f64() {
+            format!("{:.2}", n)
+        } else {
+            "0.00".to_string()
+        };
+        let monto_dec = monto_raw.parse::<rust_decimal::Decimal>().unwrap_or_default();
+        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+
+        Ok(GastoColaOfflineDto {
+            id,
+            grupo_id,
+            nombre_grupo,
+            concepto,
+            fecha,
+            moneda,
+            monto_formateado,
+            estado,
+            error_mensaje,
+        })
+    })?;
+
+    let mut lista = Vec::new();
+    for f in filas {
+        lista.push(f?);
+    }
+    Ok(lista)
+}
+
+pub fn descartar_gasto_fallido(
+    conn: &Connection,
+    id: &str,
+) -> Result<(), (String, String)> {
+    let estado_opt: Option<String> = conn
+        .query_row(
+            "SELECT estado FROM cola_gastos_offline WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| ("sistema".into(), format!("Error en base de datos: {}", e)))?;
+
+    match estado_opt {
+        Some(estado) if estado == "FALLIDO" => {
+            conn.execute(
+                "DELETE FROM cola_gastos_offline WHERE id = ?1",
+                params![id],
+            )
+            .map_err(|e| ("sistema".into(), format!("Error al eliminar de cola: {}", e)))?;
+            Ok(())
+        }
+        Some(_) => Err((
+            "id".into(),
+            "Solo se pueden descartar gastos en estado FALLIDO".into(),
+        )),
+        None => Err((
+            "id".into(),
+            "No se encontró el gasto en la cola offline".into(),
+        )),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PartePendienteDto {
+    pub id: String,
+    pub grupo_id: String,
+    pub nombre_grupo: String,
+    pub concepto: String,
+    pub fecha: String,
+    pub moneda: String,
+    pub monto_formateado: String,
+    pub incluye_redondeo: bool,
+}
+
+pub fn listar_partes_pendientes_dtos(
+    conn: &Connection,
+) -> Result<Vec<PartePendienteDto>, rusqlite::Error> {
+    let mut stmt = conn.prepare(
+        "SELECT id, grupo_id, evento_json FROM partes_pendientes ORDER BY recibido_en ASC",
+    )?;
+    let filas = stmt.query_map([], |row| {
+        let id: String = row.get(0)?;
+        let grupo_id: String = row.get(1)?;
+        let evento_json: String = row.get(2)?;
+
+        let val: serde_json::Value = serde_json::from_str(&evento_json).unwrap_or_default();
+        let nombre_grupo = val["nombre_grupo"]
+            .as_str()
+            .unwrap_or("Grupo")
+            .to_string();
+        let concepto = val["concepto"]
+            .as_str()
+            .unwrap_or("Gasto")
+            .to_string();
+        let fecha = val["fecha"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let moneda = val["moneda"]
+            .as_str()
+            .unwrap_or("USD")
+            .to_string();
+
+        let monto_dec = if let Some(m) = val["monto"].as_str() {
+            m.parse::<rust_decimal::Decimal>().unwrap_or_default()
+        } else if let Some(m) = val["monto"].as_f64() {
+            rust_decimal::Decimal::try_from(m).unwrap_or_default()
+        } else {
+            rust_decimal::Decimal::ZERO
+        };
+        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+        let incluye_redondeo = val["incluye_redondeo"].as_bool().unwrap_or(false);
+
+        Ok(PartePendienteDto {
+            id,
+            grupo_id,
+            nombre_grupo,
+            concepto,
+            fecha,
+            moneda,
+            monto_formateado,
+            incluye_redondeo,
+        })
+    })?;
+
+    let mut resultado = Vec::new();
+    for f in filas {
+        resultado.push(f?);
+    }
+    Ok(resultado)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,5 +805,66 @@ mod tests {
         // 5. Marcar op_2 como fallida
         marcar_gasto_offline_fallido(&conn, "op_2", "Regla de porcentajes inválida").unwrap();
         assert_eq!(contar_gastos_offline_pendientes(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn test_metadatos_sincronizacion_y_estado_metricas() {
+        let conn = conn_memoria();
+
+        assert_eq!(obtener_ultima_sincronizacion(&conn).unwrap(), None);
+        guardar_ultima_sincronizacion(&conn, "2026-11-23T00:00:00Z").unwrap();
+        assert_eq!(
+            obtener_ultima_sincronizacion(&conn).unwrap(),
+            Some("2026-11-23T00:00:00Z".to_string())
+        );
+
+        let estado = obtener_estado_sincronizacion(&conn, "usuario_1").unwrap();
+        assert_eq!(estado.cursor, 0);
+        assert_eq!(estado.gastos_en_cola, 0);
+        assert_eq!(estado.gastos_rechazados, 0);
+        assert_eq!(estado.partes_pendientes, 0);
+    }
+
+    #[test]
+    fn test_copia_local_grupos_ciclo() {
+        let conn = conn_memoria();
+
+        guardar_copia_grupo(&conn, "g1", r#"{"nombre":"Viaje"}"#, "2026-11-23T01:00:00Z").unwrap();
+        let (payload, fecha) = obtener_copia_grupo(&conn, "g1").unwrap().unwrap();
+        assert_eq!(payload, r#"{"nombre":"Viaje"}"#);
+        assert_eq!(fecha, "2026-11-23T01:00:00Z");
+
+        eliminar_copia_grupo(&conn, "g1").unwrap();
+        assert_eq!(obtener_copia_grupo(&conn, "g1").unwrap(), None);
+    }
+
+    #[test]
+    fn test_descartar_gasto_fallido_reglas() {
+        let conn = conn_memoria();
+
+        encolar_gasto_offline(
+            &conn,
+            "op_p",
+            "k_p",
+            "g1",
+            r#"{"nombre_grupo":"Viaje","concepto":"Hotel","monto":"50.00","moneda":"USD","fecha":"2026-11-23"}"#,
+        )
+        .unwrap();
+
+        // Intento de descartar pendiente debe fallar
+        let err_pendiente = descartar_gasto_fallido(&conn, "op_p");
+        assert!(err_pendiente.is_err());
+        assert_eq!(err_pendiente.unwrap_err().0, "id");
+
+        // Marcar fallido y descartar
+        marcar_gasto_offline_fallido(&conn, "op_p", "Error 400").unwrap();
+        let dtos = listar_cola_offline_dtos(&conn).unwrap();
+        assert_eq!(dtos.len(), 1);
+        assert_eq!(dtos[0].estado, "FALLIDO");
+        assert_eq!(dtos[0].monto_formateado, "50,00");
+        assert_eq!(dtos[0].nombre_grupo, "Viaje");
+
+        assert!(descartar_gasto_fallido(&conn, "op_p").is_ok());
+        assert_eq!(listar_cola_offline_dtos(&conn).unwrap().len(), 0);
     }
 }
