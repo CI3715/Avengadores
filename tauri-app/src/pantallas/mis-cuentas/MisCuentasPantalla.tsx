@@ -5,6 +5,8 @@
 // y a la derecha la tarjeta "Tu dinero por moneda" con los subtotales. Al final, "Actividad reciente" con los últimos movimientos
 // y, a su lado, la tarjeta "Amigos conectados" que lleva a la pantalla Amigos.
 // EstadoVacio si no hay cuentas o MensajeError si la carga falla. Todos los datos vienen del núcleo en Rust.
+// Entrega 7: arriba de todo, si hay partes de gastos de grupo por asignar o gastos por enviar, el aviso
+// "Hay movimientos compartidos por revisar" con el botón "Ver pendientes" (lleva a Sincronización).
 import { useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
@@ -17,6 +19,7 @@ import BannerPatrimonio from "./BannerPatrimonio";
 import DineroPorMoneda from "./DineroPorMoneda";
 import ActividadReciente from "./ActividadReciente";
 import AmigosConectados from "./AmigosConectados";
+import AvisoPendientesCompartidos from "./AvisoPendientesCompartidos";
 import FormularioMovimiento from "../detalle-cuenta/FormularioMovimiento";
 import { useCuentas } from "../../hooks/useCuentas";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
@@ -36,9 +39,10 @@ interface MisCuentasPantallaProps {
   onAbrirCuenta: (cuentaId: string) => void; // avisa a App qué cuenta abrir en el detalle
   onIrAPatrimonio: () => void;               // abre la pantalla "Patrimonio" desde el banner
   onIrAAmigos: () => void;                   // abre la pantalla "Amigos" desde la tarjeta "Amigos conectados"
+  onIrASincronizacion: () => void;           // abre "Sincronización" desde el aviso de pendientes compartidos
 }
 
-function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos }: MisCuentasPantallaProps) {
+function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrASincronizacion }: MisCuentasPantallaProps) {
   const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
   // Patrimonio de hoy para el banner (lo calcula el núcleo)
   const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
@@ -98,6 +102,9 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos }: Mis
 
       <div className="page-contenido">
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
+
+        {/* Partes de grupo por asignar o gastos por enviar (también se ve si todavía no hay cuentas) */}
+        <AvisoPendientesCompartidos onIrASincronizacion={onIrASincronizacion} />
 
         {cargaInicial && <p className="mis-cuentas-cargando">Cargando cuentas…</p>}
 

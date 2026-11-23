@@ -90,6 +90,7 @@ function App() {
                 onAbrirCuenta={abrirCuenta}
                 onIrAPatrimonio={() => navegar("patrimonio")}
                 onIrAAmigos={() => navegar("amigos")}
+                onIrASincronizacion={() => navegar("sincronizacion")}
               />
             )}
             {pantalla === "detalle-cuenta" && cuentaAbiertaId && (
