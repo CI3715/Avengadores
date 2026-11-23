@@ -1,6 +1,7 @@
 // DetalleGrupoPantalla.tsx — Detalle de un grupo (Entrega 6, RF-COM-02, RF-COM-04, RF-COM-05, RF-COM-08):
 // total gastado, balances de cada miembro (positivo le deben, negativo debe; suman exactamente 0,00), gastos compartidos con
 // su división (y la parte que lleva redondeo), integrantes y, si eres administrador, "Invitar amigo".
+// Entrega 7: arriba de los balances va "Mi cuenta para este grupo", donde eliges la cuenta personal que recibe tu parte.
 // Solo un miembro ve el grupo (INV-17): si no lo eres, el servidor responde igual que si el grupo no existiera (ESC-08).
 // Todo lo calcula el servidor (y Rust lo deja con formato); aquí solo se muestra.
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import Avatar from "../../componentes/comunes/Avatar";
 import Icono from "../../componentes/comunes/Icono";
 import FormularioGasto from "./FormularioGasto";
 import InvitarAlGrupo from "./InvitarAlGrupo";
+import MiCuentaDelGrupo from "./MiCuentaDelGrupo";
 import { useSesion } from "../../hooks/useSesion";
 import { useGrupo } from "../../hooks/useGrupo";
 import { useAmistades } from "../../hooks/useAmistades";
@@ -30,9 +32,10 @@ interface DetalleGrupoPantallaProps {
   grupoId: string;
   onVolver: () => void;        // regresa a "Grupos"
   onIrAMisCuentas: () => void;
+  onIrASincronizacion: () => void;
 }
 
-function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas }: DetalleGrupoPantallaProps) {
+function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincronizacion }: DetalleGrupoPantallaProps) {
   const { estado, usuario, sesionVencida, abrirVentana, comprobarSesion } = useSesion();
   const conSesion = estado === "activa" && usuario !== null;
   const { detalle, cargando, error, recargar, invitar, registrarGasto } = useGrupo(grupoId, conSesion);
@@ -144,6 +147,16 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas }: DetalleGru
 
         <div className="grupo-columnas">
           <div className="amigos-columna">
+            {/* Cuenta personal donde se registra tu parte (solo en este dispositivo) */}
+            <MiCuentaDelGrupo
+              grupoId={detalle.grupo.id}
+              nombreGrupo={detalle.grupo.nombre}
+              moneda={detalle.grupo.moneda}
+              onAviso={setAviso}
+              onIrAMisCuentas={onIrAMisCuentas}
+              onIrASincronizacion={onIrASincronizacion}
+            />
+
             {/* Balances */}
             <section className="tarjeta tarjeta-amigos">
               <header className="tarjeta-encabezado">

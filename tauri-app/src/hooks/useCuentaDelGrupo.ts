@@ -1,0 +1,70 @@
+// useCuentaDelGrupo.ts — Hook de la tarjeta "Mi cuenta para este grupo" del detalle de un grupo (Entrega 7, RF-COM-10).
+// Carga desde este dispositivo:
+//  - las cuentas que sirven para el grupo (activas y de su misma moneda; ese filtro lo hace Rust),
+//  - la cuenta elegida para el grupo (null si todavía no se eligió),
+//  - las partes de este grupo que ya llegaron y esperan una cuenta.
+// Expone elegir la cuenta: Rust la guarda solo aquí (el servidor nunca la conoce) y aplica en ese momento las partes pendientes.
+// Se recarga sola cuando la sincronización trae partes nuevas.
+import { useCallback, useEffect, useState } from "react";
+import {
+  asociarCuentaGrupo,
+  cuentasParaGrupo,
+  listarPartesPendientes,
+  obtenerCuentaGrupo,
+} from "../servicios/sincronizacionServicio";
+import { useAlCambiarLibro, useSincronizacion } from "./useSincronizacion";
+import type { CuentaDto } from "../tipos/cuenta";
+import type { PartePendienteDto } from "../tipos/sincronizacion";
+import type { ErrorApp } from "../tipos/errores";
+
+// moneda: la del grupo; null mientras el grupo todavía no se cargó
+export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
+  const { avisarCambioLocal, refrescarEstado } = useSincronizacion();
+  const [cuentas, setCuentas] = useState<CuentaDto[] | null>(null);
+  const [cuentaId, setCuentaId] = useState<string | null>(null);
+  const [partes, setPartes] = useState<PartePendienteDto[]>([]);
+  const [error, setError] = useState<ErrorApp | null>(null);
+
+  const recargar = useCallback(async () => {
+    if (!moneda) return;
+    setError(null);
+    try {
+      const [disponibles, elegida, pendientes] = await Promise.all([
+        cuentasParaGrupo(moneda),
+        obtenerCuentaGrupo(grupoId),
+        listarPartesPendientes(),
+      ]);
+      setCuentas(disponibles);
+      setCuentaId(elegida);
+      // De la bandeja general solo se muestran las partes de este grupo
+      setPartes(pendientes.filter((parte) => parte.grupo_id === grupoId));
+    } catch (e) {
+      setError(e as ErrorApp);
+    }
+  }, [grupoId, moneda]);
+
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+
+  // Si la sincronización trajo partes de este grupo, se actualiza el aviso
+  useAlCambiarLibro(recargar);
+
+  // Elige o cambia la cuenta. Devuelve cuántas partes pendientes se aplicaron en ese momento.
+  // Lanza ErrorApp si Rust no acepta la cuenta (por ejemplo, de otra moneda).
+  const elegir = useCallback(
+    async (nuevaCuentaId: string): Promise<number> => {
+      const aplicadas = await asociarCuentaGrupo(grupoId, nuevaCuentaId);
+      setCuentaId(nuevaCuentaId);
+      if (aplicadas > 0) {
+        // Llegaron movimientos al libro: se recargan Mis cuentas, el detalle, Patrimonio y este aviso
+        avisarCambioLocal();
+      }
+      await refrescarEstado();
+      return aplicadas;
+    },
+    [grupoId, avisarCambioLocal, refrescarEstado],
+  );
+
+  return { cuentas, cuentaId, partes, error, recargar, elegir };
+}

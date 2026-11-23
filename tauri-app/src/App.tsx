@@ -116,6 +116,7 @@ function App() {
                 grupoId={grupoCompartidoId}
                 onVolver={() => navegar("grupos")}
                 onIrAMisCuentas={() => navegar("mis-cuentas")}
+                onIrASincronizacion={() => navegar("sincronizacion")}
               />
             )}
             {pantalla === "sincronizacion" && (
