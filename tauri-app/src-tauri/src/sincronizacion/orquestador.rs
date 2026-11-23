@@ -22,9 +22,13 @@ pub fn formatear_aviso_pendientes(cantidad: usize, grupo: &str) -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SincronizacionResultadoDto {
     pub gastos_despachados_offline: usize,
+    pub descartados: usize,
     pub eventos_procesados: usize,
-    pub nuevo_cursor: i64,
+    pub movimientos_nuevos: usize,
+    pub duplicados_ignorados: usize,
     pub partes_pendientes: usize,
+    pub nuevo_cursor: i64,
+    pub ultima_sincronizacion: String,
 }
 
 /// Ejecuta el ciclo completo de sincronización bidireccional (ESC-05, ESC-09, RF-COM-10, INV-18):
@@ -51,6 +55,8 @@ pub async fn sincronizar_todo(
         repo.obtener_cursor(usuario_id).unwrap_or(0)
     };
     let mut total_eventos = 0;
+    let mut movimientos_nuevos = 0;
+    let mut duplicados_ignorados = 0;
 
     loop {
         let resp = cliente
@@ -71,17 +77,22 @@ pub async fn sincronizar_todo(
                         .map_err(|e| format!("Error en persistencia local de grupo: {}", e))?
                 };
 
-                if let Some(cuenta_id_str) = cuenta_opt {
+                let fecha_parsed = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d");
+
+                if let (Some(cuenta_id_str), Ok(fecha)) = (cuenta_opt, fecha_parsed) {
                     if let Ok(cuenta_uuid) = uuid::Uuid::parse_str(&cuenta_id_str) {
-                        let fecha = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d")
-                            .unwrap_or_else(|_| chrono::Utc::now().date_naive());
+                        let nombre_grupo = if ev.nombre_grupo.trim().is_empty() {
+                            "Grupo".to_string()
+                        } else {
+                            ev.nombre_grupo.clone()
+                        };
 
                         let cuota_dto = AplicarCuotaDeGrupoDto {
                             evento_servidor_id: ev.id.clone(),
                             usuario_id: usuario_id.to_string(),
                             grupo_id: ev.grupo_id.clone(),
                             gasto_id: ev.gasto_id.clone(),
-                            nombre_grupo: "Grupo".to_string(),
+                            nombre_grupo,
                             concepto: ev.concepto.clone(),
                             cuenta_id: cuenta_uuid,
                             moneda: ev.moneda.clone(),
@@ -92,21 +103,37 @@ pub async fn sincronizar_todo(
 
                         let mut caso_uso =
                             AplicarCuotaDeGrupoUseCase::nuevo(&mut *repo, reloj, generador_id, dispositivo);
-                        let _ = caso_uso.ejecutar(usuario_id, cursor_actual, ev.posicion, &[cuota_dto]);
+                        let reporte_cuota = caso_uso
+                            .ejecutar_con_metricas(usuario_id, cursor_actual, ev.posicion, &[cuota_dto])
+                            .map_err(|e| format!("Error al aplicar cuota al libro: {}", e))?;
+
+                        movimientos_nuevos += reporte_cuota.aplicados;
+                        duplicados_ignorados += reporte_cuota.duplicados_ignorados;
+                    } else {
+                        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+                        persistencia_local::guardar_parte_pendiente(
+                            &conn,
+                            &ev.id,
+                            &ev.grupo_id,
+                            &serde_json::to_string(ev).unwrap_or_default(),
+                        )
+                        .map_err(|e| format!("Error al guardar parte pendiente: {}", e))?;
                     }
                 } else {
                     let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
-                    let _ = persistencia_local::guardar_parte_pendiente(
+                    persistencia_local::guardar_parte_pendiente(
                         &conn,
                         &ev.id,
                         &ev.grupo_id,
                         &serde_json::to_string(ev).unwrap_or_default(),
-                    );
+                    )
+                    .map_err(|e| format!("Error al guardar parte pendiente: {}", e))?;
                 }
                 total_eventos += 1;
             }
 
-            let _ = repo.guardar_lote_con_cursor(usuario_id, cursor_actual, resp.nuevo_cursor, &[]);
+            repo.guardar_lote_con_cursor(usuario_id, cursor_actual, resp.nuevo_cursor, &[])
+                .map_err(|e| format!("Error al avanzar cursor de sincronización: {}", e))?;
         }
 
         cursor_actual = resp.nuevo_cursor;
@@ -114,6 +141,16 @@ pub async fn sincronizar_todo(
         if !resp.quedan_mas {
             break;
         }
+    }
+
+    let ahora_iso = chrono::Utc::now().to_rfc3339();
+
+    // Guardar timestamp de última sincronización exitosa
+    {
+        let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
+        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+        persistencia_local::guardar_ultima_sincronizacion(&conn, &ahora_iso)
+            .map_err(|e| format!("Error al registrar timestamp de sincronización: {}", e))?;
     }
 
     let pendientes = {
@@ -126,9 +163,13 @@ pub async fn sincronizar_todo(
 
     Ok(SincronizacionResultadoDto {
         gastos_despachados_offline: despachados.exitosos,
+        descartados: despachados.descartados,
         eventos_procesados: total_eventos,
-        nuevo_cursor: cursor_actual,
+        movimientos_nuevos,
+        duplicados_ignorados,
         partes_pendientes: pendientes,
+        nuevo_cursor: cursor_actual,
+        ultima_sincronizacion: ahora_iso,
     })
 }
 
@@ -156,31 +197,36 @@ pub fn despachar_partes_pendientes_grupo(
     for p in pendientes {
         if p.grupo_id == grupo_id {
             if let Ok(ev) = serde_json::from_str::<CambioEventoRemoto>(&p.evento_json) {
-                let fecha = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d")
-                    .unwrap_or_else(|_| chrono::Utc::now().date_naive());
+                if let Ok(fecha) = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d") {
+                    let nombre_grupo = if ev.nombre_grupo.trim().is_empty() {
+                        "Grupo".to_string()
+                    } else {
+                        ev.nombre_grupo.clone()
+                    };
 
-                let cuota_dto = AplicarCuotaDeGrupoDto {
-                    evento_servidor_id: ev.id.clone(),
-                    usuario_id: usuario_id.to_string(),
-                    grupo_id: ev.grupo_id.clone(),
-                    gasto_id: ev.gasto_id.clone(),
-                    nombre_grupo: "Grupo".to_string(),
-                    concepto: ev.concepto.clone(),
-                    cuenta_id: cuenta_uuid,
-                    moneda: ev.moneda.clone(),
-                    monto: ev.monto,
-                    fecha,
-                    incluye_redondeo: ev.incluye_redondeo,
-                };
+                    let cuota_dto = AplicarCuotaDeGrupoDto {
+                        evento_servidor_id: ev.id.clone(),
+                        usuario_id: usuario_id.to_string(),
+                        grupo_id: ev.grupo_id.clone(),
+                        gasto_id: ev.gasto_id.clone(),
+                        nombre_grupo,
+                        concepto: ev.concepto.clone(),
+                        cuenta_id: cuenta_uuid,
+                        moneda: ev.moneda.clone(),
+                        monto: ev.monto,
+                        fecha,
+                        incluye_redondeo: ev.incluye_redondeo,
+                    };
 
-                let cursor = repo.obtener_cursor(usuario_id).unwrap_or(0);
-                let mut caso_uso =
-                    AplicarCuotaDeGrupoUseCase::nuevo(repo, reloj, generador_id, dispositivo);
+                    let cursor = repo.obtener_cursor(usuario_id).unwrap_or(0);
+                    let mut caso_uso =
+                        AplicarCuotaDeGrupoUseCase::nuevo(repo, reloj, generador_id, dispositivo);
 
-                if caso_uso.ejecutar(usuario_id, cursor, cursor, &[cuota_dto]).is_ok() {
-                    let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
-                    let _ = persistencia_local::eliminar_parte_pendiente(&conn, &p.id);
-                    aplicadas += 1;
+                    if caso_uso.ejecutar(usuario_id, cursor, cursor, &[cuota_dto]).is_ok() {
+                        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+                        let _ = persistencia_local::eliminar_parte_pendiente(&conn, &p.id);
+                        aplicadas += 1;
+                    }
                 }
             }
         }
