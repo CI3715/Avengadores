@@ -3,6 +3,8 @@
 // Mientras se escribe, muestra EN VIVO cuánto le toca a cada participante y cuál parte lleva residuo; si los porcentajes
 // o montos no cuadran, muestra la diferencia exacta y no deja guardar. Ese cálculo lo hace Rust con decimales exactos
 // (previsualizar_division); al guardar, el servidor vuelve a validar y calcular, y lo que se guarda es lo del servidor.
+// Entrega 7: sin conexión (grupo en copia guardada) funciona igual, pero avisa que el gasto se guardará en este dispositivo
+// y se enviará cuando vuelva la conexión. Decidir si va a la cola lo hace useGrupo, no esta ventana.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
@@ -34,12 +36,13 @@ function paraRust(texto: string): string | null {
 
 interface FormularioGastoProps {
   grupo: GrupoDetalleDto;
-  miUsuario: string; // @usuario con sesión: es quien pagó por defecto
+  miUsuario: string; // @usuario con sesión: es quien pagó por defecto (vacío si todavía no se sabe)
+  sinConexion?: boolean; // el grupo es la copia guardada: el gasto quedará pendiente de envío
   onRegistrar: (payload: RegistrarGastoPayload) => Promise<unknown>;
   onCerrar: () => void;
 }
 
-function FormularioGasto({ grupo, miUsuario, onRegistrar, onCerrar }: FormularioGastoProps) {
+function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, onCerrar }: FormularioGastoProps) {
   const miembros = grupo.miembros;
   const moneda = grupo.grupo.moneda;
   const yo = miembros.find((m) => m.username === miUsuario);
@@ -151,7 +154,7 @@ function FormularioGasto({ grupo, miUsuario, onRegistrar, onCerrar }: Formulario
         className="boton boton--primario"
         disabled={guardando || !vistaPrevia?.valida}
       >
-        {guardando ? "Guardando…" : "Guardar gasto compartido"}
+        {guardando ? "Guardando…" : sinConexion ? "Guardar para enviar después" : "Guardar gasto compartido"}
         {!guardando && <Icono nombre="siguiente" tamano={16} />}
       </button>
     </>
@@ -168,6 +171,15 @@ function FormularioGasto({ grupo, miUsuario, onRegistrar, onCerrar }: Formulario
       bloqueado={guardando}
     >
       <form id={ID_FORMULARIO} className="formulario-sesion" onSubmit={enviar} noValidate>
+        {sinConexion && (
+          <p className="aviso-formulario-sin-conexion">
+            <Icono nombre="sin-conexion" tamano={17} />
+            <span>
+              <strong>Sin conexión.</strong> El gasto se guardará en este dispositivo y se enviará cuando vuelva la conexión.
+              El balance del grupo no cambia hasta que el servidor lo confirme.
+            </span>
+          </p>
+        )}
         {errorGeneral && <MensajeError mensaje={errorGeneral} />}
 
         <CampoFormulario etiqueta="Concepto" htmlFor="gasto-concepto" error={errores.concepto}>

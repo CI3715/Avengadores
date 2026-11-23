@@ -2,6 +2,9 @@
 // total gastado, balances de cada miembro (positivo le deben, negativo debe; suman exactamente 0,00), gastos compartidos con
 // su división (y la parte que lleva redondeo), integrantes y, si eres administrador, "Invitar amigo".
 // Entrega 7: arriba de los balances va "Mi cuenta para este grupo", donde eliges la cuenta personal que recibe tu parte.
+// Sin conexión se muestra la última copia guardada del grupo con la franja "Sin conexión: mostrando datos guardados";
+// los gastos nuevos quedan "Pendiente de envío" (con borde punteado) y no cambian el balance hasta que el servidor los confirme.
+// Si no hay copia guardada, se explica que hace falta conexión. Invitar sigue necesitando conexión.
 // Solo un miembro ve el grupo (INV-17): si no lo eres, el servidor responde igual que si el grupo no existiera (ESC-08).
 // Todo lo calcula el servidor (y Rust lo deja con formato); aquí solo se muestra.
 import { useEffect, useState } from "react";
@@ -14,12 +17,14 @@ import Icono from "../../componentes/comunes/Icono";
 import FormularioGasto from "./FormularioGasto";
 import InvitarAlGrupo from "./InvitarAlGrupo";
 import MiCuentaDelGrupo from "./MiCuentaDelGrupo";
+import AvisoCopiaLocal from "./AvisoCopiaLocal";
 import { useSesion } from "../../hooks/useSesion";
 import { useGrupo } from "../../hooks/useGrupo";
 import { useAmistades } from "../../hooks/useAmistades";
 import { formatearFecha } from "../../utilidades/fechas";
 import type { ReglaDivision } from "../../tipos/grupo";
 import "../amigos/amigos.css";
+import "../sincronizacion/sincronizacion.css";
 import "./grupos.css";
 
 const NOMBRE_REGLA: Record<ReglaDivision, string> = {
@@ -38,7 +43,9 @@ interface DetalleGrupoPantallaProps {
 function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincronizacion }: DetalleGrupoPantallaProps) {
   const { estado, usuario, sesionVencida, abrirVentana, comprobarSesion } = useSesion();
   const conSesion = estado === "activa" && usuario !== null;
-  const { detalle, cargando, error, recargar, invitar, registrarGasto } = useGrupo(grupoId, conSesion);
+  // Con la sesión guardada pero sin conexión, igual se intenta abrir la copia guardada del grupo
+  const verGrupo = conSesion || estado === "sin-conexion";
+  const { detalle, cargando, error, cola, recargar, invitar, registrarGasto } = useGrupo(grupoId, verGrupo);
   const amistades = useAmistades(conSesion); // amigos para invitar (solo el administrador)
 
   const [nuevoGasto, setNuevoGasto] = useState(false);
@@ -51,8 +58,21 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
     return () => window.clearTimeout(temporizador);
   }, [aviso]);
 
-  const sinConexion = estado === "sin-conexion" || error?.campo === "servidor";
+  // El servidor no respondió y no hay copia guardada de este grupo
+  const sinCopia = !detalle && error?.campo === "servidor";
   const noEncontrado = error?.campo === "no_encontrado";
+  // Se está mostrando la última copia guardada (no son datos en tiempo real)
+  const esCopia = detalle?.es_copia_local ?? false;
+
+  // Gastos de este grupo en la cola del dispositivo
+  const porEnviar = cola.filter((gasto) => gasto.estado === "PENDIENTE");
+  const rechazados = cola.filter((gasto) => gasto.estado === "FALLIDO");
+
+  // "Reintentar": si la sesión no se pudo comprobar, se comprueba de nuevo; y se vuelve a pedir el grupo
+  function reintentar() {
+    if (estado === "sin-conexion") comprobarSesion();
+    recargar();
+  }
 
   // Datos de la cabecera
   const admin = detalle?.miembros.find((m) => m.es_admin);
@@ -71,18 +91,7 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
   let contenido;
   if (estado === "comprobando") {
     contenido = <p className="amigos-cargando">Comprobando tu sesión…</p>;
-  } else if (sinConexion) {
-    contenido = (
-      <AccesoCompartido
-        tipo="sin-conexion"
-        titulo=""
-        descripcion=""
-        onIniciarSesion={() => abrirVentana("iniciar-sesion")}
-        onReintentar={estado === "sin-conexion" ? comprobarSesion : recargar}
-        onIrAMisCuentas={onIrAMisCuentas}
-      />
-    );
-  } else if (!conSesion) {
+  } else if (!verGrupo) {
     contenido = (
       <AccesoCompartido
         tipo={sesionVencida ? "vencida" : "sin-sesion"}
@@ -90,6 +99,18 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
         descripcion="Necesitas una sesión para ver los datos compartidos."
         onIniciarSesion={() => abrirVentana("iniciar-sesion")}
         onReintentar={comprobarSesion}
+        onIrAMisCuentas={onIrAMisCuentas}
+      />
+    );
+  } else if (sinCopia) {
+    // Sin conexión y sin copia: no se inventan datos
+    contenido = (
+      <AccesoCompartido
+        tipo="sin-conexion"
+        titulo="Este grupo no está guardado en este dispositivo"
+        descripcion="Para verlo sin conexión, ábrelo antes con conexión y así quedará una copia guardada. Tus cuentas, movimientos y tasas siguen disponibles."
+        onIniciarSesion={() => abrirVentana("iniciar-sesion")}
+        onReintentar={reintentar}
         onIrAMisCuentas={onIrAMisCuentas}
       />
     );
@@ -125,6 +146,13 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
           </p>
         )}
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
+        {esCopia && (
+          <AvisoCopiaLocal
+            actualizadoEn={detalle.actualizado_en}
+            texto="Los gastos nuevos quedarán pendientes de envío. El balance del grupo se actualizará cuando el servidor los confirme."
+            onReintentar={reintentar}
+          />
+        )}
 
         {/* Total gastado en el grupo, con los integrantes a la derecha */}
         <section className="grupo-total">
@@ -209,7 +237,42 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
                 </button>
               </header>
 
-              {detalle.gastos.length === 0 ? (
+              {/* Gastos de este grupo que el servidor rechazó: se revisan en Sincronización */}
+              {rechazados.length > 0 && (
+                <div className="aviso-partes-grupo">
+                  <Icono nombre="alerta" tamano={17} />
+                  <p>
+                    <strong>
+                      {rechazados.length === 1
+                        ? "1 gasto de este grupo no se pudo enviar."
+                        : `${rechazados.length} gastos de este grupo no se pudieron enviar.`}
+                    </strong>{" "}
+                    Revisa el motivo en Sincronización.
+                  </p>
+                  <button type="button" className="boton boton--secundario boton-chico" onClick={onIrASincronizacion}>
+                    Ver en Sincronización
+                  </button>
+                </div>
+              )}
+
+              {/* Gastos guardados sin conexión: punteados, todavía no cuentan en el balance */}
+              {porEnviar.map((gasto) => (
+                <div key={gasto.id} className="gasto-en-cola">
+                  <span className="gasto-icono">
+                    <Icono nombre="recargar" tamano={18} />
+                  </span>
+                  <span className="gasto-titulo">
+                    <strong>{gasto.concepto}</strong>
+                    <small>{formatearFecha(gasto.fecha)} · Se enviará cuando vuelva la conexión</small>
+                  </span>
+                  <span className="etiqueta-bandeja etiqueta-bandeja--envio">Pendiente de envío</span>
+                  <strong className="gasto-total monto">
+                    {gasto.monto_formateado} {gasto.moneda}
+                  </strong>
+                </div>
+              ))}
+
+              {detalle.gastos.length === 0 && porEnviar.length === 0 ? (
                 <EstadoVacio
                   titulo="Aún no hay gastos"
                   descripcion="Registra el primer gasto compartido de este grupo."
@@ -284,10 +347,16 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
                   </li>
                 ))}
               </ul>
+              {/* Invitar no se guarda para después: sin conexión queda desactivado */}
               {soyAdmin && (
-                <button type="button" className="boton boton--secundario boton-chico boton-bloque" onClick={() => setInvitando(true)}>
+                <button
+                  type="button"
+                  className="boton boton--secundario boton-chico boton-bloque"
+                  onClick={() => setInvitando(true)}
+                  disabled={esCopia}
+                >
                   <Icono nombre="mas" tamano={15} />
-                  Invitar amigo
+                  {esCopia ? "Invitar requiere conexión" : "Invitar amigo"}
                 </button>
               )}
             </section>
@@ -314,7 +383,7 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
             <Icono nombre="volver" />
             Volver a grupos
           </button>
-          {detalle && conSesion && (
+          {detalle && verGrupo && (
             <button type="button" className="boton boton--primario" onClick={() => setNuevoGasto(true)}>
               <Icono nombre="mas" />
               Añadir gasto
@@ -325,13 +394,18 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
         {contenido}
       </div>
 
-      {nuevoGasto && detalle && usuario && (
+      {nuevoGasto && detalle && (
         <FormularioGasto
           grupo={detalle}
-          miUsuario={usuario.nombre_de_usuario}
+          miUsuario={usuario?.nombre_de_usuario ?? ""}
+          sinConexion={esCopia}
           onRegistrar={async (payload) => {
-            await registrarGasto(payload);
-            setAviso("Gasto registrado. Las partes y los balances cuadran exactamente.");
+            const resultado = await registrarGasto(payload);
+            setAviso(
+              resultado === "en-cola"
+                ? "Gasto guardado en este dispositivo. Se enviará cuando vuelva la conexión."
+                : "Gasto registrado. Las partes y los balances cuadran exactamente.",
+            );
           }}
           onCerrar={() => setNuevoGasto(false)}
         />

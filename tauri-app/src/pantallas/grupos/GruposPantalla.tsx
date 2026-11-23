@@ -2,6 +2,8 @@
 // por responder), invitaciones pendientes con Aceptar / Rechazar, las tarjetas de "Mis grupos" y el botón "Nuevo grupo".
 // Antes de aceptar una invitación no se ven gastos ni balances (lo controla el servidor).
 // Sin sesión invita a iniciar sesión; sin conexión muestra un mensaje claro y lo personal sigue funcionando (RNF-17).
+// Entrega 7: sin conexión muestra la última copia guardada de tus grupos con la franja "Sin conexión: mostrando datos guardados",
+// para que puedas abrirlos y registrar gastos que se enviarán después. Crear grupos y responder invitaciones necesitan conexión.
 import { useEffect, useState } from "react";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import AccesoCompartido from "../../componentes/comunes/AccesoCompartido";
@@ -9,6 +11,7 @@ import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
 import FormularioGrupo from "./FormularioGrupo";
+import AvisoCopiaLocal from "./AvisoCopiaLocal";
 import { useSesion } from "../../hooks/useSesion";
 import { useGrupos } from "../../hooks/useGrupos";
 import { useAmistades } from "../../hooks/useAmistades";
@@ -31,7 +34,9 @@ function dosCifras(numero: number): string {
 function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) {
   const { estado, usuario, sesionVencida, abrirVentana, comprobarSesion } = useSesion();
   const conSesion = estado === "activa" && usuario !== null;
-  const grupos = useGrupos(conSesion);
+  // Con la sesión guardada pero sin conexión, igual se intenta mostrar la copia guardada
+  const verGrupos = conSesion || estado === "sin-conexion";
+  const grupos = useGrupos(verGrupos);
   const amistades = useAmistades(conSesion); // amigos para invitar al crear un grupo
 
   const [creando, setCreando] = useState(false);
@@ -69,23 +74,21 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
     onAbrirGrupo(grupo.id);
   }
 
-  const sinConexion = estado === "sin-conexion" || grupos.error?.campo === "servidor";
+  // El servidor no respondió y no hay copia guardada de tus grupos
+  const sinCopia = !grupos.listado && grupos.error?.campo === "servidor";
+  // Se está mostrando la última copia guardada (no son datos en tiempo real)
+  const esCopia = grupos.listado?.es_copia_local ?? false;
+
+  // "Reintentar": si la sesión no se pudo comprobar, se comprueba de nuevo; y se vuelven a pedir los grupos
+  function reintentar() {
+    if (estado === "sin-conexion") comprobarSesion();
+    grupos.recargar();
+  }
 
   let contenido;
   if (estado === "comprobando") {
     contenido = <p className="amigos-cargando">Comprobando tu sesión…</p>;
-  } else if (sinConexion) {
-    contenido = (
-      <AccesoCompartido
-        tipo="sin-conexion"
-        titulo=""
-        descripcion=""
-        onIniciarSesion={() => abrirVentana("iniciar-sesion")}
-        onReintentar={estado === "sin-conexion" ? comprobarSesion : grupos.recargar}
-        onIrAMisCuentas={onIrAMisCuentas}
-      />
-    );
-  } else if (!conSesion) {
+  } else if (!verGrupos) {
     contenido = (
       <AccesoCompartido
         tipo={sesionVencida ? "vencida" : "sin-sesion"}
@@ -96,6 +99,18 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
         onIrAMisCuentas={onIrAMisCuentas}
       />
     );
+  } else if (sinCopia) {
+    // Sin conexión y sin copia: no se inventan datos
+    contenido = (
+      <AccesoCompartido
+        tipo="sin-conexion"
+        titulo="Sin grupos guardados en este dispositivo"
+        descripcion="Abre tus grupos mientras tengas conexión para conservar una copia. Tus cuentas, movimientos y tasas siguen disponibles."
+        onIniciarSesion={() => abrirVentana("iniciar-sesion")}
+        onReintentar={reintentar}
+        onIrAMisCuentas={onIrAMisCuentas}
+      />
+    );
   } else {
     const listado = grupos.listado;
     const misGrupos = listado?.grupos ?? [];
@@ -103,13 +118,21 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
 
     contenido = (
       <>
-        {/* "Nuevo grupo" arriba a la derecha */}
+        {/* "Nuevo grupo" arriba a la derecha (necesita conexión) */}
         <div className="grupos-barra">
-          <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
+          <button type="button" className="boton boton--primario" onClick={() => setCreando(true)} disabled={esCopia}>
             <Icono nombre="mas" />
-            Nuevo grupo
+            {esCopia ? "Nuevo grupo requiere conexión" : "Nuevo grupo"}
           </button>
         </div>
+
+        {listado && esCopia && (
+          <AvisoCopiaLocal
+            actualizadoEn={listado.actualizado_en}
+            texto="Puedes abrir tus grupos y registrar gastos: quedarán pendientes de envío. Crear grupos y responder invitaciones necesitan conexión."
+            onReintentar={reintentar}
+          />
+        )}
 
         {aviso && (
           <p className="aviso-exito" role="status">
@@ -176,7 +199,8 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
                           type="button"
                           className="boton boton--primario boton-chico"
                           onClick={() => responder(invitacion, true)}
-                          disabled={respondiendo !== null}
+                          disabled={respondiendo !== null || esCopia}
+                          title={esCopia ? "Requiere conexión" : undefined}
                         >
                           Aceptar
                         </button>
@@ -184,7 +208,8 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
                           type="button"
                           className="boton boton--secundario boton-chico"
                           onClick={() => responder(invitacion, false)}
-                          disabled={respondiendo !== null}
+                          disabled={respondiendo !== null || esCopia}
+                          title={esCopia ? "Requiere conexión" : undefined}
                         >
                           Rechazar
                         </button>
@@ -209,7 +234,7 @@ function GruposPantalla({ onAbrirGrupo, onIrAMisCuentas }: GruposPantallaProps) 
                   titulo="Aún no participas en grupos"
                   descripcion="Crea uno e invita a tus amigos para comenzar."
                   accion={
-                    <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
+                    <button type="button" className="boton boton--primario" onClick={() => setCreando(true)} disabled={esCopia}>
                       Crear un grupo
                     </button>
                   }

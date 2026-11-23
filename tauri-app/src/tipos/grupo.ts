@@ -28,6 +28,9 @@ export interface InvitacionGrupoDto {
 export interface ListadoGruposDto {
   grupos: GrupoDto[];
   invitaciones_pendientes: InvitacionGrupoDto[];
+  // Entrega 7: true si el servidor no respondió y Rust devolvió la última copia guardada en este dispositivo
+  es_copia_local: boolean;
+  actualizado_en: string | null; // fecha y hora ISO de esa copia (null si no es copia)
 }
 
 // Datos que se envían a invoke('crear_grupo')
@@ -88,6 +91,10 @@ export interface GrupoDetalleDto {
   balances: BalanceDto[];
   total_gastado_formateado: string;
   suma_balances_formateada: string; // siempre "0,00" (INV-08)
+  // Entrega 7: true si el servidor no respondió y Rust devolvió la última copia guardada de este grupo.
+  // Miembros, gastos y balances son de esa copia, no en tiempo real.
+  es_copia_local: boolean;
+  actualizado_en: string | null; // fecha y hora ISO de esa copia (null si no es copia)
 }
 
 // Participante del formulario "Nuevo gasto": valor = porcentaje o monto fijo con punto decimal (null en partes iguales)
