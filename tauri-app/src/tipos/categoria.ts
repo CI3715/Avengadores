@@ -1,15 +1,20 @@
 // categoria.ts — Interfaces espejo de CategoriaDto y CrearCategoriaDto (crates/aplicacion/src/dtos.rs).
 // Las usan invoke('listar_categorias') e invoke('crear_categoria') (RF-LIB-07).
-// Pendiente de backend: el DTO aún no indica si la categoría es de gasto o de ingreso.
+// Cada categoría es de gasto o de ingreso; el núcleo rechaza un movimiento con una categoría del otro tipo.
+
+// Valores que entiende el núcleo para el tipo de una categoría
+export type TipoCategoria = "gasto" | "ingreso";
 
 // Una categoría del catálogo: las de fábrica más las que creó el usuario
 export interface CategoriaDto {
   id: string;
   nombre: string;
   es_personalizada: boolean; // true si la creó el usuario
+  tipo: TipoCategoria;
 }
 
-// Datos que se envían a invoke('crear_categoria')
+// Datos que se envían a invoke('crear_categoria'); el tipo es obligatorio
 export interface CrearCategoriaPayload {
   nombre: string;
+  tipo: TipoCategoria;
 }

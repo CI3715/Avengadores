@@ -12,7 +12,7 @@ import FormularioTasa from "./FormularioTasa";
 import InsigniaVariacion from "./InsigniaVariacion";
 import ConfirmarEliminarTasa from "./ConfirmarEliminarTasa";
 import { valorTasaParaMostrar } from "./valorTasa";
-import { claveFuente, variacionEsDeLaMismaFuente } from "./gruposTasa";
+import { claveFuente } from "./gruposTasa";
 import { useTasas } from "../../hooks/useTasas";
 import { useMonedas } from "../../hooks/useMonedas";
 import { formatearFecha } from "../../utilidades/fechas";
@@ -77,7 +77,7 @@ function HistorialTasaPantalla({ origen, destino, fuente, onVolver }: HistorialT
             <p className="tasa-vigente-valor monto">{valorTasaParaMostrar(vigente, simboloDestino)}</p>
             <p className="tasa-vigente-detalle">
               1 {origen} = {valorTasaParaMostrar(vigente, simboloDestino)} · {formatearFecha(vigente.fecha)}
-              {variacionEsDeLaMismaFuente(vigente, tasasDelPar) && <InsigniaVariacion tasa={vigente} />}
+              {vigente.variacion_formateada && <InsigniaVariacion tasa={vigente} />}
             </p>
           </section>
         )}
@@ -127,7 +127,7 @@ function HistorialTasaPantalla({ origen, destino, fuente, onVolver }: HistorialT
 
                       {/* Diferencia con la tasa anterior de esta fuente ("—" en la primera) */}
                       <td>
-                        {variacionEsDeLaMismaFuente(tasa, tasasDelPar) ? (
+                        {tasa.variacion_formateada ? (
                           <InsigniaVariacion tasa={tasa} />
                         ) : (
                           <span className="tabla-tasas-sin-dato">—</span>

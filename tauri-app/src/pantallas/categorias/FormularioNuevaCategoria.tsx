@@ -1,29 +1,30 @@
 // FormularioNuevaCategoria.tsx — Mini formulario para crear una categoría personalizada sin salir de la ventana de movimiento (RF-LIB-07).
-// Muestra un campo de nombre con los botones "Crear" y "Cancelar". El rechazo por nombre vacío o repetido lo decide el núcleo; aquí solo se muestra el mensaje.
-// Pendiente de backend: la Entrega 3 pide indicar también el tipo (gasto o ingreso), pero el núcleo hoy solo recibe el nombre.
+// Muestra un campo de nombre con los botones "Crear" y "Cancelar". La categoría se crea del mismo tipo que el movimiento
+// que se está anotando (gasto o ingreso). El rechazo por nombre vacío o repetido lo decide el núcleo; aquí solo se muestra el mensaje.
 import { useState, type KeyboardEvent } from "react";
 import Icono from "../../componentes/comunes/Icono";
-import type { CategoriaDto, CrearCategoriaPayload } from "../../tipos/categoria";
+import type { CategoriaDto, CrearCategoriaPayload, TipoCategoria } from "../../tipos/categoria";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioNuevaCategoria.css";
 
 interface FormularioNuevaCategoriaProps {
+  tipo: TipoCategoria;                         // gasto o ingreso, según el movimiento que se está anotando
   onCrear: (payload: CrearCategoriaPayload) => Promise<CategoriaDto>; // crea la categoría en el núcleo
   onCreada: (categoria: CategoriaDto) => void; // avisa la categoría creada para dejarla seleccionada
   onCancelar: () => void;                      // cierra el mini formulario sin crear nada
 }
 
-function FormularioNuevaCategoria({ onCrear, onCreada, onCancelar }: FormularioNuevaCategoriaProps) {
+function FormularioNuevaCategoria({ tipo, onCrear, onCreada, onCancelar }: FormularioNuevaCategoriaProps) {
   const [nombre, setNombre] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  // Envía el nombre al núcleo; si lo acepta, avisa la categoría creada
+  // Envía el nombre y el tipo al núcleo; si lo acepta, avisa la categoría creada
   async function crear() {
     setError(null);
     setGuardando(true);
     try {
-      const categoria = await onCrear({ nombre });
+      const categoria = await onCrear({ nombre, tipo });
       onCreada(categoria);
     } catch (e) {
       setError((e as ErrorApp).mensaje);
@@ -48,7 +49,7 @@ function FormularioNuevaCategoria({ onCrear, onCreada, onCancelar }: FormularioN
   return (
     <div className="nueva-categoria">
       <label className="campo-etiqueta" htmlFor="nueva-categoria-nombre">
-        Nombre de la nueva categoría
+        Nombre de la nueva categoría de {tipo}
       </label>
 
       {/* Campo y botones en una misma fila */}

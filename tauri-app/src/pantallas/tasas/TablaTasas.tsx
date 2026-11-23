@@ -10,7 +10,7 @@ import Icono from "../../componentes/comunes/Icono";
 import InsigniaVariacion from "./InsigniaVariacion";
 import ConfirmarEliminarTasa from "./ConfirmarEliminarTasa";
 import { valorTasaParaMostrar } from "./valorTasa";
-import { agruparTasas, claveFuente, variacionEsDeLaMismaFuente, type GrupoTasas } from "./gruposTasa";
+import { agruparTasas, claveFuente, type GrupoTasas } from "./gruposTasa";
 import { formatearFecha } from "../../utilidades/fechas";
 import type { TasaHistorialDto } from "../../tipos/tasa";
 import type { MonedaDto } from "../../tipos/moneda";
@@ -173,9 +173,9 @@ function TablaTasas({ tasas, monedas, idsUsadas, cargando, onRegistrar, onAbrirG
                         {valorTasaParaMostrar(vigente, simboloDe(grupo.destino))}
                       </td>
 
-                      {/* Diferencia con la tasa anterior de la misma fuente ("—" si no hay) */}
+                      {/* Diferencia con la tasa anterior de la misma fuente, calculada por el núcleo ("—" si no hay) */}
                       <td>
-                        {variacionEsDeLaMismaFuente(vigente, tasas) ? (
+                        {vigente.variacion_formateada ? (
                           <InsigniaVariacion tasa={vigente} />
                         ) : (
                           <span className="tabla-tasas-sin-dato">—</span>

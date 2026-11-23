@@ -3,7 +3,8 @@
 // La moneda es siempre la de la cuenta; el usuario no la elige.
 // Las validaciones (monto positivo, decimales, categoría, fecha) las hace el núcleo; aquí solo se muestra el error que devuelva.
 // Antes de un gasto que deja la cuenta en negativo se pide confirmación (RF-LIB-04).
-// Desde aquí también se puede crear una categoría nueva, que queda seleccionada al crearla.
+// La categoría se elige entre las del mismo tipo que el movimiento (gasto o ingreso), porque el núcleo rechaza las del otro tipo.
+// Desde aquí también se puede crear una categoría nueva (del mismo tipo), que queda seleccionada al crearla.
 import { useState, type FormEvent } from "react";
 import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
@@ -16,6 +17,7 @@ import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/en
 import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
+import type { TipoCategoria } from "../../tipos/categoria";
 import type { RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioMovimiento.css";
@@ -95,6 +97,12 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
   const [categoriaId, setCategoriaId] = useState("");
   const [nota, setNota] = useState("");
 
+  // Solo las categorías del tipo del movimiento: un gasto usa categorías de gasto y un ingreso, de ingreso.
+  // Si la elegida es del otro tipo (porque se cambió de Gasto a Ingreso), queda sin elegir.
+  const tipoCategoria: TipoCategoria = tipo === "Gasto" ? "gasto" : "ingreso";
+  const categoriasDelTipo = categorias.filter((c) => c.tipo === tipoCategoria);
+  const categoriaElegida = categoriasDelTipo.some((c) => c.id === categoriaId) ? categoriaId : "";
+
   // Errores y estado del envío
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
@@ -147,7 +155,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
         tipo_movimiento: tipo,
         monto: montoNucleo,
         moneda: cuentaElegida.moneda,
-        categoria_id: categoriaId,
+        categoria_id: categoriaElegida,
         descripcion: nota,
         fecha,
       });
@@ -264,7 +272,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
           <CampoFormulario etiqueta="Categoría" htmlFor="movimiento-categoria" error={errores.categoria}>
             <select
               id="movimiento-categoria"
-              value={categoriaId}
+              value={categoriaElegida}
               onChange={(e) => {
                 setCategoriaId(e.target.value);
                 limpiarError("categoria");
@@ -272,8 +280,10 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               disabled={guardando || cargandoCategorias}
             >
               {/* Sin categoría elegida se envía vacía y el núcleo la rechaza indicando el campo */}
-              <option value="">{cargandoCategorias ? "Cargando categorías…" : "Elige una categoría"}</option>
-              {categorias.map((categoria) => (
+              <option value="">
+                {cargandoCategorias ? "Cargando categorías…" : `Elige una categoría de ${tipoCategoria}`}
+              </option>
+              {categoriasDelTipo.map((categoria) => (
                 <option key={categoria.id} value={categoria.id}>
                   {categoria.nombre}
                 </option>
@@ -284,6 +294,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
           {creandoCategoria ? (
             // Mini formulario: al crear, la categoría nueva queda elegida en el selector
             <FormularioNuevaCategoria
+              tipo={tipoCategoria}
               onCrear={crearCategoria}
               onCreada={(categoria) => {
                 setCategoriaId(categoria.id);
