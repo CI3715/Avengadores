@@ -112,6 +112,10 @@ pub struct GrupoDetalleDto {
     pub balances: Vec<BalanceDto>,
     pub total_gastado_formateado: String,  // suma de los gastos del grupo
     pub suma_balances_formateada: String,  // siempre "0,00" (INV-08); se muestra como comprobación
+    #[serde(default)]
+    pub es_copia_local: bool,
+    #[serde(default)]
+    pub actualizado_en: Option<String>,
 }
 
 impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
@@ -185,6 +189,8 @@ impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
             balances,
             total_gastado_formateado: formatear_monto(total_gastado),
             suma_balances_formateada: formatear_monto(suma_balances),
+            es_copia_local: false,
+            actualizado_en: None,
         }
     }
 }

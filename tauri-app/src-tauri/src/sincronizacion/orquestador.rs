@@ -1,4 +1,5 @@
 use aplicacion::casos_de_uso::{AplicarCuotaDeGrupoDto, AplicarCuotaDeGrupoUseCase};
+use aplicacion::dtos::ErrorValidacionDto;
 use aplicacion::puertos::RepositorioSincronizacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use serde::{Deserialize, Serialize};
@@ -7,6 +8,13 @@ use std::sync::Mutex;
 use crate::cola_offline::despachador::vaciar_cola_offline;
 use crate::servicios_remotos::{CambioEventoRemoto, ClienteServidor};
 use super::persistencia_local;
+
+fn err_gral(m: impl ToString) -> ErrorValidacionDto {
+    ErrorValidacionDto {
+        campo: "general".to_string(),
+        mensaje: m.to_string(),
+    }
+}
 
 /// funcion generada con la IA pi
 /// Formatea un mensaje amigable para la interfaz de usuario según la cantidad de cuotas pendientes (ADR-17).
@@ -43,15 +51,15 @@ pub async fn sincronizar_todo(
     generador_id: &GeneradorIdUuid,
     dispositivo: &str,
     usuario_id: &str,
-) -> Result<SincronizacionResultadoDto, String> {
+) -> Result<SincronizacionResultadoDto, ErrorValidacionDto> {
     // Fase 1: Vaciado de cola offline (ESC-09)
     let despachados = vaciar_cola_offline(repo_mutex, cliente, token)
         .await
-        .map_err(|e| format!("Fallo al vaciar cola offline: {}", e))?;
+        .map_err(|e| err_gral(format!("Fallo al vaciar cola offline: {}", e)))?;
 
     // Fase 2: Descarga y aplicación de cambios remotos (RF-COM-10, INV-13, INV-15)
     let mut cursor_actual = {
-        let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
+        let repo = repo_mutex.lock().map_err(err_gral)?;
         repo.obtener_cursor(usuario_id).unwrap_or(0)
     };
     let mut total_eventos = 0;
@@ -61,20 +69,19 @@ pub async fn sincronizar_todo(
     loop {
         let resp = cliente
             .obtener_cambios(token, cursor_actual)
-            .await
-            .map_err(|e| format!("Fallo al consultar cambios remotos: {}", e.mensaje))?;
+            .await?;
 
         if resp.eventos.is_empty() {
             break;
         }
 
         {
-            let mut repo = repo_mutex.lock().map_err(|e| e.to_string())?;
+            let mut repo = repo_mutex.lock().map_err(err_gral)?;
             for ev in &resp.eventos {
                 let cuenta_opt = {
-                    let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+                    let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
                     persistencia_local::obtener_cuenta_de_grupo(&conn, &ev.grupo_id)
-                        .map_err(|e| format!("Error en persistencia local de grupo: {}", e))?
+                        .map_err(|e| err_gral(format!("Error en persistencia local de grupo: {}", e)))?
                 };
 
                 let fecha_parsed = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d");
@@ -105,35 +112,35 @@ pub async fn sincronizar_todo(
                             AplicarCuotaDeGrupoUseCase::nuevo(&mut *repo, reloj, generador_id, dispositivo);
                         let reporte_cuota = caso_uso
                             .ejecutar_con_metricas(usuario_id, cursor_actual, ev.posicion, &[cuota_dto])
-                            .map_err(|e| format!("Error al aplicar cuota al libro: {}", e))?;
+                            .map_err(|e| err_gral(format!("Error al aplicar cuota al libro: {}", e)))?;
 
                         movimientos_nuevos += reporte_cuota.aplicados;
                         duplicados_ignorados += reporte_cuota.duplicados_ignorados;
                     } else {
-                        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+                        let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
                         persistencia_local::guardar_parte_pendiente(
                             &conn,
                             &ev.id,
                             &ev.grupo_id,
                             &serde_json::to_string(ev).unwrap_or_default(),
                         )
-                        .map_err(|e| format!("Error al guardar parte pendiente: {}", e))?;
+                        .map_err(|e| err_gral(format!("Error al guardar parte pendiente: {}", e)))?;
                     }
                 } else {
-                    let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+                    let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
                     persistencia_local::guardar_parte_pendiente(
                         &conn,
                         &ev.id,
                         &ev.grupo_id,
                         &serde_json::to_string(ev).unwrap_or_default(),
                     )
-                    .map_err(|e| format!("Error al guardar parte pendiente: {}", e))?;
+                    .map_err(|e| err_gral(format!("Error al guardar parte pendiente: {}", e)))?;
                 }
                 total_eventos += 1;
             }
 
             repo.guardar_lote_con_cursor(usuario_id, cursor_actual, resp.nuevo_cursor, &[])
-                .map_err(|e| format!("Error al avanzar cursor de sincronización: {}", e))?;
+                .map_err(|e| err_gral(format!("Error al avanzar cursor de sincronización: {}", e)))?;
         }
 
         cursor_actual = resp.nuevo_cursor;
@@ -147,15 +154,15 @@ pub async fn sincronizar_todo(
 
     // Guardar timestamp de última sincronización exitosa
     {
-        let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
-        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+        let repo = repo_mutex.lock().map_err(err_gral)?;
+        let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
         persistencia_local::guardar_ultima_sincronizacion(&conn, &ahora_iso)
-            .map_err(|e| format!("Error al registrar timestamp de sincronización: {}", e))?;
+            .map_err(|e| err_gral(format!("Error al registrar timestamp de sincronización: {}", e)))?;
     }
 
     let pendientes = {
-        let repo = repo_mutex.lock().map_err(|e| e.to_string())?;
-        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+        let repo = repo_mutex.lock().map_err(err_gral)?;
+        let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
         persistencia_local::listar_partes_pendientes(&conn)
             .map(|v| v.len())
             .unwrap_or(0)

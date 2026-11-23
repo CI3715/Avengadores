@@ -23,7 +23,7 @@ use aplicacion::dtos::{
 use aplicacion::ErrorAplicacion;
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use servicios_remotos::{
-    AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoRemoto,
+    AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoDetalleRemoto, GrupoRemoto,
     ListadoAmistadesRemoto, ListadoGruposRemoto, LoginPayload, MiembroGrupoRemoto,
     ParticipanteGastoRemoto, RegistrarGastoRemoto, RegistroPayload, ReglaDivision,
     UsuarioPublicoRemoto, UsuarioRemoto,
@@ -381,6 +381,12 @@ async fn iniciar_sesion(
         eprintln!("[Sesion] Advertencia al persistir token en llavero: {}", e);
     }
 
+    if let Ok(repo) = state.repo.lock() {
+        if let Ok(conn) = repo.conexion_mutex().lock() {
+            let _ = sincronizacion::guardar_usuario_activo(&conn, &respuesta.usuario.id);
+        }
+    }
+
     Ok(SesionActivaDto {
         nombre_visible: respuesta.usuario.nombre_visible,
         nombre_de_usuario: respuesta.usuario.nombre_de_usuario,
@@ -403,17 +409,30 @@ async fn obtener_sesion_activa(
     };
 
     match state.cliente_servidor.obtener_perfil(&token).await {
-        Ok(usuario) => Ok(Some(SesionActivaDto {
-            nombre_visible: usuario.nombre_visible,
-            nombre_de_usuario: usuario.nombre_de_usuario,
-            correo: usuario.correo,
-            creado_en: usuario.creado_en,
-            expira_en: "".to_string(),
-        })),
+        Ok(usuario) => {
+            if let Ok(repo) = state.repo.lock() {
+                if let Ok(conn) = repo.conexion_mutex().lock() {
+                    let _ = sincronizacion::guardar_usuario_activo(&conn, &usuario.id);
+                }
+            }
+
+            Ok(Some(SesionActivaDto {
+                nombre_visible: usuario.nombre_visible,
+                nombre_de_usuario: usuario.nombre_de_usuario,
+                correo: usuario.correo,
+                creado_en: usuario.creado_en,
+                expira_en: "".to_string(),
+            }))
+        }
         Err(e) => {
             // Si el error es de sesión vencida (401), se purga el token del llavero
             if e.campo == "sesion" {
                 let _ = borrar_token_seguro();
+                if let Ok(repo) = state.repo.lock() {
+                    if let Ok(conn) = repo.conexion_mutex().lock() {
+                        let _ = sincronizacion::limpiar_usuario_activo(&conn);
+                    }
+                }
             }
             Err(e)
         }
@@ -423,8 +442,13 @@ async fn obtener_sesion_activa(
 /// Comando IPC para cerrar la sesión activa (RF-SOC-02).
 /// Elimina el token de acceso del almacén de secretos del sistema operativo.
 #[tauri::command]
-async fn cerrar_sesion(_state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
+async fn cerrar_sesion(state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
     borrar_token_seguro().map_err(error_sistema)?;
+    if let Ok(repo) = state.repo.lock() {
+        if let Ok(conn) = repo.conexion_mutex().lock() {
+            let _ = sincronizacion::limpiar_usuario_activo(&conn);
+        }
+    }
     Ok(())
 }
 
@@ -567,6 +591,19 @@ pub struct RegistrarGastoPayload {
     pub participantes: Vec<ParticipanteGastoPayload>,
 }
 
+/// Datos del formulario "Nuevo gasto" cuando se guarda en cola offline (Punto 11).
+#[derive(Debug, serde::Deserialize)]
+pub struct GastoGrupoOfflinePayload {
+    pub concepto: String,
+    pub monto: String,
+    pub fecha: String,
+    pub pagado_por: String,
+    pub regla: ReglaDivision,
+    pub participantes: Vec<ParticipanteGastoPayload>,
+    pub nombre_grupo: String,
+    pub moneda: String,
+}
+
 /// Convierte un texto con punto decimal en un decimal exacto; si no se puede, error en el campo indicado.
 fn decimal_de_texto(texto: &str, campo: &str, mensaje: &str) -> Result<rust_decimal::Decimal, ErrorValidacionDto> {
     texto
@@ -579,7 +616,32 @@ fn decimal_de_texto(texto: &str, campo: &str, mensaje: &str) -> Result<rust_deci
 #[tauri::command]
 async fn listar_grupos(state: State<'_, AppState>) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.listar_grupos(&token).await)
+    match state.cliente_servidor.listar_grupos(&token).await {
+        Ok(listado) => {
+            if let Ok(repo) = state.repo.lock() {
+                if let Ok(conn) = repo.conexion_mutex().lock() {
+                    let ahora = chrono::Utc::now().to_rfc3339();
+                    let json_str = serde_json::to_string(&listado).unwrap_or_default();
+                    let _ = sincronizacion::guardar_copia_listado_grupos(&conn, &json_str, &ahora);
+                }
+            }
+            Ok(listado)
+        }
+        Err(e) if e.campo == "servidor" => {
+            // Sin conexión: responder desde copia local (Punto 13)
+            let repo = state.repo.lock().map_err(error_sistema)?;
+            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+            if let Ok(Some((json_str, actualizado_en))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
+                if let Ok(mut copia) = serde_json::from_str::<ListadoGruposRemoto>(&json_str) {
+                    copia.es_copia_local = true;
+                    copia.actualizado_en = Some(actualizado_en);
+                    return Ok(copia);
+                }
+            }
+            Err(e)
+        }
+        Err(e) => purgar_si_vencida(Err(e)),
+    }
 }
 
 /// Comando IPC para crear un grupo; quien lo crea queda como administrador (RF-COM-01).
@@ -629,8 +691,42 @@ async fn obtener_grupo(
     payload: GrupoPayload,
 ) -> Result<GrupoDetalleDto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    let detalle = purgar_si_vencida(state.cliente_servidor.obtener_grupo(&token, &payload.grupo_id).await)?;
-    Ok(detalle.into())
+    match state.cliente_servidor.obtener_grupo(&token, &payload.grupo_id).await {
+        Ok(detalle) => {
+            if let Ok(repo) = state.repo.lock() {
+                if let Ok(conn) = repo.conexion_mutex().lock() {
+                    let ahora = chrono::Utc::now().to_rfc3339();
+                    let json_str = serde_json::to_string(&detalle).unwrap_or_default();
+                    let _ = sincronizacion::guardar_copia_grupo(&conn, &payload.grupo_id, &json_str, &ahora);
+                }
+            }
+            Ok(detalle.into())
+        }
+        Err(e) if e.campo == "no_encontrado" || e.mensaje.contains("404") => {
+            // Ya no es miembro: borrar copia local (Punto 13)
+            if let Ok(repo) = state.repo.lock() {
+                if let Ok(conn) = repo.conexion_mutex().lock() {
+                    let _ = sincronizacion::eliminar_copia_grupo(&conn, &payload.grupo_id);
+                }
+            }
+            Err(e)
+        }
+        Err(e) if e.campo == "servidor" => {
+            // Sin conexión: responder desde copia local (Punto 13)
+            let repo = state.repo.lock().map_err(error_sistema)?;
+            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+            if let Ok(Some((json_str, actualizado_en))) = sincronizacion::obtener_copia_grupo(&conn, &payload.grupo_id) {
+                if let Ok(detalle_remoto) = serde_json::from_str::<GrupoDetalleRemoto>(&json_str) {
+                    let mut dto: GrupoDetalleDto = detalle_remoto.into();
+                    dto.es_copia_local = true;
+                    dto.actualizado_en = Some(actualizado_en);
+                    return Ok(dto);
+                }
+            }
+            Err(e)
+        }
+        Err(e) => purgar_si_vencida(Err(e)),
+    }
 }
 
 /// Comando IPC para registrar un gasto compartido (RF-COM-04, RF-COM-05).
@@ -670,7 +766,37 @@ async fn registrar_gasto(
     };
 
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.registrar_gasto(&token, &payload.grupo_id, &gasto).await)
+    let key = cola_offline::despachador::generar_clave_idempotencia();
+
+    let resultado = state
+        .cliente_servidor
+        .registrar_gasto_con_idempotencia(&token, &payload.grupo_id, &gasto, Some(&key))
+        .await;
+
+    match resultado {
+        Ok(gasto_creado) => Ok(gasto_creado),
+        Err(e) => {
+            if e.campo == "servidor" {
+                // Riesgo de duplicado mitigado (Punto 14): compartir la misma clave en cola offline
+                if let Ok(repo) = state.repo.lock() {
+                    if let Ok(conn) = repo.conexion_mutex().lock() {
+                        let mut val = serde_json::to_value(&gasto).unwrap_or_default();
+                        if let Ok(Some((listado_json, _))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
+                            if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_json) {
+                                if let Some(g) = listado.grupos.iter().find(|g| g.id == payload.grupo_id) {
+                                    val["nombre_grupo"] = serde_json::Value::String(g.nombre.clone());
+                                    val["moneda"] = serde_json::Value::String(g.moneda.clone());
+                                }
+                            }
+                        }
+                        let payload_json = serde_json::to_string(&val).unwrap_or_default();
+                        let _ = sincronizacion::guardar_en_cola_offline(&conn, &key, &payload.grupo_id, &payload_json);
+                    }
+                }
+            }
+            purgar_si_vencida(Err(e))
+        }
+    }
 }
 
 /// Comando IPC de la vista previa en vivo de "Nuevo gasto": cuánto le toca a cada uno, qué parte lleva residuo
@@ -680,30 +806,81 @@ fn previsualizar_division(payload: VistaPreviaPayload) -> VistaPreviaDivisionDto
     vista_grupos::previsualizar_division(&payload)
 }
 
-/// Asocia localmente un grupo a una cuenta personal activa en su misma moneda (INV-18).
-/// Si existían partes pendientes retenidas para este grupo, se aplican reactivamente (RF-COM-10).
+/// Asocia localmente un grupo a una cuenta personal activa en su misma moneda (INV-18, RF-COM-10).
+/// Valida la cuenta y su compatibilidad de moneda, y despacha las cuotas retenidas pendientes.
 #[tauri::command]
 async fn asociar_cuenta_grupo(
     state: State<'_, AppState>,
     grupo_id: String,
     cuenta_id: String,
-) -> Result<usize, String> {
-    {
-        let repo = state.repo.lock().unwrap();
-        let conn = repo.conexion_mutex().lock().unwrap();
-        sincronizacion::asociar_cuenta_a_grupo(&conn, &grupo_id, &cuenta_id)
-            .map_err(|e| e.to_string())?;
-    }
+) -> Result<usize, ErrorValidacionDto> {
+    let (_cuenta_moneda, usuario_id) = {
+        let repo = state.repo.lock().map_err(error_sistema)?;
+        let use_case = ListarCuentasUseCase::nuevo(&*repo);
+        let resumen = use_case.ejecutar().map_err(a_dto)?;
+        let cuenta = resumen
+            .cuentas
+            .iter()
+            .find(|c| c.id == cuenta_id)
+            .ok_or_else(|| error_campo("cuenta_id", "La cuenta no existe o está inactiva."))?;
 
-    let usuario_id = match recuperar_token_seguro() {
-        Some(token) => match state.cliente_servidor.obtener_perfil(&token).await {
-            Ok(u) => u.id,
-            Err(_) => "usuario_local".to_string(),
-        },
-        None => "usuario_local".to_string(),
+        let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+        // Validar compatibilidad de moneda contra grupo si tenemos su información
+        if let Ok(Some((json_str, _))) = sincronizacion::obtener_copia_grupo(&conn, &grupo_id) {
+            if let Ok(grupo_remoto) = serde_json::from_str::<GrupoDetalleRemoto>(&json_str) {
+                if grupo_remoto.grupo.moneda.trim().to_uppercase() != cuenta.moneda.trim().to_uppercase() {
+                    return Err(error_campo(
+                        "cuenta_id",
+                        format!(
+                            "La moneda de la cuenta ({}) no coincide con la moneda del grupo ({}).",
+                            cuenta.moneda, grupo_remoto.grupo.moneda
+                        ),
+                    ));
+                }
+            }
+        } else if let Ok(Some((listado_str, _))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
+            if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_str) {
+                if let Some(g) = listado.grupos.iter().find(|g| g.id == grupo_id) {
+                    if g.moneda.trim().to_uppercase() != cuenta.moneda.trim().to_uppercase() {
+                        return Err(error_campo(
+                            "cuenta_id",
+                            format!(
+                                "La moneda de la cuenta ({}) no coincide con la moneda del grupo ({}).",
+                                cuenta.moneda, g.moneda
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+
+        sincronizacion::asociar_cuenta_a_grupo(&conn, &grupo_id, &cuenta_id)
+            .map_err(error_sistema)?;
+
+        let u_id = sincronizacion::obtener_usuario_activo(&conn);
+        (cuenta.moneda.clone(), u_id)
     };
 
-    let mut repo = state.repo.lock().unwrap();
+    let usuario_id = match usuario_id {
+        Some(id) if !id.trim().is_empty() => id,
+        _ => match recuperar_token_seguro() {
+            Some(token) => match state.cliente_servidor.obtener_perfil(&token).await {
+                Ok(u) => {
+                    if let Ok(repo) = state.repo.lock() {
+                        if let Ok(conn) = repo.conexion_mutex().lock() {
+                            let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
+                        }
+                    }
+                    u.id
+                }
+                Err(_) => "usuario_local".to_string(),
+            },
+            None => "usuario_local".to_string(),
+        },
+    };
+
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
     sincronizacion::despachar_partes_pendientes_grupo(
         &mut repo,
         &state.reloj,
@@ -713,6 +890,7 @@ async fn asociar_cuenta_grupo(
         &grupo_id,
         &cuenta_id,
     )
+    .map_err(|e| error_campo("cuenta_id", &e))
 }
 
 /// Consulta la cuenta personal asociada a un grupo en este dispositivo (INV-18).
@@ -720,35 +898,46 @@ async fn asociar_cuenta_grupo(
 fn obtener_cuenta_grupo(
     state: State<'_, AppState>,
     grupo_id: String,
-) -> Result<Option<String>, String> {
-    let repo = state.repo.lock().unwrap();
-    let conn = repo.conexion_mutex().lock().unwrap();
-    sincronizacion::obtener_cuenta_de_grupo(&conn, &grupo_id).map_err(|e| e.to_string())
+) -> Result<Option<String>, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    sincronizacion::obtener_cuenta_de_grupo(&conn, &grupo_id).map_err(error_sistema)
 }
 
-/// Lista las cuotas retenidas pendientes de aplicar por falta de cuenta asignada (RF-COM-10).
+/// Lista las cuotas retenidas pendientes de aplicar por falta de cuenta asignada (RF-COM-10, Punto 8).
 #[tauri::command]
 fn listar_partes_pendientes(
     state: State<'_, AppState>,
-) -> Result<Vec<sincronizacion::PartePendienteLocal>, String> {
-    let repo = state.repo.lock().unwrap();
-    let conn = repo.conexion_mutex().lock().unwrap();
-    sincronizacion::listar_partes_pendientes(&conn).map_err(|e| e.to_string())
+) -> Result<Vec<sincronizacion::PartePendienteDto>, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    sincronizacion::listar_partes_pendientes_dtos(&conn).map_err(error_sistema)
 }
 
-/// Ejecuta la sincronización completa: despacha la cola offline y aplica cambios remotos (ESC-05).
+/// Ejecuta la sincronización completa: despacha la cola offline y aplica cambios remotos (ESC-05, Punto 6).
 #[tauri::command]
 async fn sincronizar_ahora(
     state: State<'_, AppState>,
-) -> Result<sincronizacion::SincronizacionResultadoDto, String> {
-    let token = token_de_sesion().map_err(|e| e.mensaje)?;
-    let usuario = state
-        .cliente_servidor
-        .obtener_perfil(&token)
-        .await
-        .map_err(|e| e.mensaje)?;
+) -> Result<sincronizacion::SincronizacionResultadoDto, ErrorValidacionDto> {
+    let token = token_de_sesion()?;
+    let usuario = match state.cliente_servidor.obtener_perfil(&token).await {
+        Ok(u) => {
+            if let Ok(repo) = state.repo.lock() {
+                if let Ok(conn) = repo.conexion_mutex().lock() {
+                    let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
+                }
+            }
+            u
+        }
+        Err(e) => {
+            if e.campo == "sesion" {
+                let _ = borrar_token_seguro();
+            }
+            return Err(e);
+        }
+    };
 
-    sincronizacion::sincronizar_todo(
+    let res = sincronizacion::sincronizar_todo(
         &state.repo,
         &state.cliente_servidor,
         &token,
@@ -757,25 +946,133 @@ async fn sincronizar_ahora(
         &state.dispositivo,
         &usuario.id,
     )
-    .await
+    .await;
+
+    purgar_si_vencida(res)
 }
 
-/// Encola un gasto de grupo cuando no hay conexión disponible (RNF-17, ESC-09).
+/// Encola un gasto de grupo validado cuando no hay conexión disponible (RNF-17, ESC-09, Punto 11).
 #[tauri::command]
 fn registrar_gasto_grupo_offline(
     state: State<'_, AppState>,
     grupo_id: String,
-    payload: serde_json::Value,
-) -> Result<String, String> {
+    payload: GastoGrupoOfflinePayload,
+) -> Result<String, ErrorValidacionDto> {
+    let concepto_trim = payload.concepto.trim();
+    if concepto_trim.is_empty() {
+        return Err(error_campo("concepto", "El concepto no puede estar vacío."));
+    }
+
+    let monto = decimal_de_texto(&payload.monto, "monto", "Escribe un monto válido, por ejemplo 100,00.")?;
+    if monto <= rust_decimal::Decimal::ZERO {
+        return Err(error_campo("monto", "El monto debe ser mayor a cero."));
+    }
+
+    if chrono::NaiveDate::parse_from_str(&payload.fecha, "%Y-%m-%d").is_err() {
+        return Err(error_campo("fecha", "La fecha debe tener el formato AAAA-MM-DD."));
+    }
+
+    let participantes = payload
+        .participantes
+        .iter()
+        .map(|p| {
+            let valor = match p.valor.as_deref() {
+                Some(texto) if !texto.trim().is_empty() => Some(decimal_de_texto(
+                    texto,
+                    "participantes",
+                    "Revisa el porcentaje o monto de cada participante.",
+                )?),
+                _ => None,
+            };
+            Ok(ParticipanteGastoRemoto {
+                usuario_id: p.usuario_id.clone(),
+                valor,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorValidacionDto>>()?;
+
+    let gasto_para_envio = serde_json::json!({
+        "concepto": concepto_trim,
+        "monto": monto,
+        "fecha": payload.fecha,
+        "pagado_por": payload.pagado_por,
+        "regla": payload.regla,
+        "participantes": participantes,
+        "nombre_grupo": payload.nombre_grupo,
+        "moneda": payload.moneda,
+    });
+
     let key = cola_offline::despachador::generar_clave_idempotencia();
-    let repo = state.repo.lock().unwrap();
-    let conn = repo.conexion_mutex().lock().unwrap();
-    let payload_str = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let payload_str = serde_json::to_string(&gasto_para_envio).map_err(error_sistema)?;
 
     sincronizacion::guardar_en_cola_offline(&conn, &key, &grupo_id, &payload_str)
-        .map_err(|e| e.to_string())?;
+        .map_err(error_sistema)?;
 
     Ok(key)
+}
+
+/// Consulta el estado de sincronización y métricas locales sin tocar el servidor (Punto 1).
+#[tauri::command]
+fn obtener_estado_sincronizacion(
+    state: State<'_, AppState>,
+) -> Result<sincronizacion::EstadoSincronizacionDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let usuario_id = sincronizacion::obtener_usuario_activo(&conn).unwrap_or_else(|| "usuario_local".to_string());
+    sincronizacion::obtener_estado_sincronizacion(&conn, &usuario_id).map_err(error_sistema)
+}
+
+/// Reinicia a cero el cursor de sincronización para pruebas de idempotencia (Punto 2).
+#[tauri::command]
+fn reiniciar_cursor_sincronizacion(
+    state: State<'_, AppState>,
+) -> Result<(), ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let usuario_id = sincronizacion::obtener_usuario_activo(&conn).unwrap_or_else(|| "usuario_local".to_string());
+    sincronizacion::reiniciar_cursor_local(&conn, &usuario_id).map_err(error_sistema)
+}
+
+/// Obtiene las cuentas activas cuya moneda coincide con la del grupo (Punto 3).
+#[tauri::command]
+fn cuentas_para_grupo(
+    state: State<'_, AppState>,
+    moneda: String,
+) -> Result<Vec<CuentaDto>, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let use_case = ListarCuentasUseCase::nuevo(&*repo);
+    let resumen = use_case.ejecutar().map_err(a_dto)?;
+    let moneda_norm = moneda.trim().to_uppercase();
+    let cuentas = resumen
+        .cuentas
+        .into_iter()
+        .filter(|c| c.moneda.trim().to_uppercase() == moneda_norm)
+        .collect();
+    Ok(cuentas)
+}
+
+/// Lista los gastos pendientes y rechazados en la cola offline (Punto 4).
+#[tauri::command]
+fn listar_cola_offline(
+    state: State<'_, AppState>,
+) -> Result<Vec<sincronizacion::GastoColaOfflineDto>, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    sincronizacion::listar_cola_offline_dtos(&conn).map_err(error_sistema)
+}
+
+/// Descarta un gasto en estado FALLIDO de la cola offline (Punto 5).
+#[tauri::command]
+fn descartar_gasto_fallido(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    sincronizacion::descartar_gasto_fallido(&conn, &id)
+        .map_err(|(campo, mensaje)| error_campo(&campo, mensaje))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -847,7 +1144,12 @@ pub fn run() {
             obtener_cuenta_grupo,
             listar_partes_pendientes,
             sincronizar_ahora,
-            registrar_gasto_grupo_offline
+            registrar_gasto_grupo_offline,
+            obtener_estado_sincronizacion,
+            reiniciar_cursor_sincronizacion,
+            cuentas_para_grupo,
+            listar_cola_offline,
+            descartar_gasto_fallido
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");

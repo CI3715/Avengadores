@@ -372,6 +372,40 @@ pub fn obtener_ultima_sincronizacion(
     .optional()
 }
 
+pub fn guardar_usuario_activo(
+    conn: &Connection,
+    usuario_id: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO sincronizacion_metadatos (clave, valor)
+         VALUES ('usuario_activo_id', ?1)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+        params![usuario_id],
+    )?;
+    Ok(())
+}
+
+pub fn obtener_usuario_activo(
+    conn: &Connection,
+) -> Option<String> {
+    conn.query_row(
+        "SELECT valor FROM sincronizacion_metadatos WHERE clave = 'usuario_activo_id'",
+        [],
+        |row| row.get(0),
+    )
+    .ok()
+}
+
+pub fn limpiar_usuario_activo(
+    conn: &Connection,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM sincronizacion_metadatos WHERE clave = 'usuario_activo_id'",
+        [],
+    )?;
+    Ok(())
+}
+
 pub fn reiniciar_cursor_local(
     conn: &Connection,
     usuario_id: &str,

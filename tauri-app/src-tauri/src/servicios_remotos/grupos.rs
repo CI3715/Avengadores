@@ -45,6 +45,10 @@ pub struct InvitacionGrupoRemota {
 pub struct ListadoGruposRemoto {
     pub grupos: Vec<GrupoRemoto>,
     pub invitaciones_pendientes: Vec<InvitacionGrupoRemota>,
+    #[serde(default)]
+    pub es_copia_local: bool,
+    #[serde(default)]
+    pub actualizado_en: Option<String>,
 }
 
 /// Un miembro del grupo (o una invitación recién creada o respondida).
