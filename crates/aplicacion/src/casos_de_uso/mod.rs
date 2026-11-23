@@ -32,4 +32,5 @@ pub mod aplicar_cuota_de_grupo;
 pub use aplicar_cuota_de_grupo::{
     AplicarCuotaDeGrupoDto,
     AplicarCuotaDeGrupoUseCase,
+    ReporteAplicarCuotas,
 };

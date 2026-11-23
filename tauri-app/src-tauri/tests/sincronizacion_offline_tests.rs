@@ -117,6 +117,7 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
         posicion: 1,
         grupo_id: "grupo-merida".to_string(),
         gasto_id: "gasto-hotel".to_string(),
+        nombre_grupo: "Viaje a Mérida".to_string(),
         concepto: "Hotel Mérida".to_string(),
         monto: Decimal::new(3333, 2), // 33.33
         moneda: "USD".to_string(),

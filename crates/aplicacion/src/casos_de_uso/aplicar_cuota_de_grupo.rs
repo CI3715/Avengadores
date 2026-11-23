@@ -29,6 +29,12 @@ pub struct AplicarCuotaDeGrupoDto {
     pub incluye_redondeo: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReporteAplicarCuotas {
+    pub aplicados: usize,
+    pub duplicados_ignorados: usize,
+}
+
 pub struct AplicarCuotaDeGrupoUseCase<'a, R, C, G>
 where
     R: RepositorioSincronizacion,
@@ -61,13 +67,13 @@ where
         }
     }
 
-    pub fn ejecutar(
+    pub fn ejecutar_con_metricas(
         &mut self,
         usuario_id: &str,
         cursor_esperado: i64,
         cursor_nuevo: i64,
         cuotas: &[AplicarCuotaDeGrupoDto],
-    ) -> Result<usize, ErrorAplicacion> {
+    ) -> Result<ReporteAplicarCuotas, ErrorAplicacion> {
         if usuario_id.trim().is_empty() {
             return Err(validacion("usuario_id", "El usuario es obligatorio"));
         }
@@ -75,6 +81,7 @@ where
         let mut registrados = self.repo.eventos_servidor_aplicados(usuario_id)?;
         let eventos = self.repo.listar_eventos()?;
         let mut nuevos = Vec::new();
+        let mut duplicados_ignorados = 0;
 
         for cuota in cuotas {
             if cuota.usuario_id != usuario_id {
@@ -94,6 +101,7 @@ where
 
             // Un evento ya aplicado conserva la cuenta y el monto originales.
             if existe_evento_servidor(&registrados, id_servidor) {
+                duplicados_ignorados += 1;
                 continue;
             }
 
@@ -148,12 +156,28 @@ where
             registrados.insert(id_servidor.to_string());
         }
 
-        self.repo.guardar_lote_con_cursor(
+        let aplicados = self.repo.guardar_lote_con_cursor(
             usuario_id,
             cursor_esperado,
             cursor_nuevo,
             &nuevos,
-        )
+        )?;
+
+        Ok(ReporteAplicarCuotas {
+            aplicados,
+            duplicados_ignorados,
+        })
+    }
+
+    pub fn ejecutar(
+        &mut self,
+        usuario_id: &str,
+        cursor_esperado: i64,
+        cursor_nuevo: i64,
+        cuotas: &[AplicarCuotaDeGrupoDto],
+    ) -> Result<usize, ErrorAplicacion> {
+        self.ejecutar_con_metricas(usuario_id, cursor_esperado, cursor_nuevo, cuotas)
+            .map(|r| r.aplicados)
     }
 }
 

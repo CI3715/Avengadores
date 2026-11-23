@@ -211,6 +211,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
             corregido: false,
             fecha_registro: timestamp.to_rfc3339(),
             movimiento_original_id: None,
+            es_de_grupo: false,
+            grupo_id: None,
         })
     }
 }

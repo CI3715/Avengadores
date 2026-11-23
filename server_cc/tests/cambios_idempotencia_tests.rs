@@ -166,9 +166,11 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
     let p1: CambiosResponseDto = serde_json::from_value(resp1).unwrap();
     assert_eq!(p1.eventos.len(), 2);
     assert_eq!(p1.eventos[0].posicion, 1);
-    assert_eq!(p1.eventos[0].concepto, "Gasto en Grupo Sincronizacion: Gasto Prueba 1");
+    assert_eq!(p1.eventos[0].nombre_grupo, "Grupo Sincronizacion");
+    assert_eq!(p1.eventos[0].concepto, "Gasto Prueba 1");
     assert_eq!(p1.eventos[1].posicion, 2);
-    assert_eq!(p1.eventos[1].concepto, "Gasto en Grupo Sincronizacion: Gasto Prueba 2");
+    assert_eq!(p1.eventos[1].nombre_grupo, "Grupo Sincronizacion");
+    assert_eq!(p1.eventos[1].concepto, "Gasto Prueba 2");
     assert_eq!(p1.nuevo_cursor, 2);
     assert!(p1.quedan_mas);
 
@@ -186,7 +188,8 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
     let p2: CambiosResponseDto = serde_json::from_value(resp2).unwrap();
     assert_eq!(p2.eventos.len(), 1);
     assert_eq!(p2.eventos[0].posicion, 3);
-    assert_eq!(p2.eventos[0].concepto, "Gasto en Grupo Sincronizacion: Gasto Prueba 3");
+    assert_eq!(p2.eventos[0].nombre_grupo, "Grupo Sincronizacion");
+    assert_eq!(p2.eventos[0].concepto, "Gasto Prueba 3");
     assert_eq!(p2.nuevo_cursor, 3);
     assert!(!p2.quedan_mas);
 

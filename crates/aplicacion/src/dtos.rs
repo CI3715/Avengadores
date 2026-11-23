@@ -124,6 +124,10 @@ pub struct MovimientoDetalleDto {
     pub fecha_registro: String,
     #[serde(default)]
     pub movimiento_original_id: Option<String>,
+    #[serde(default)]
+    pub es_de_grupo: bool,
+    #[serde(default)]
+    pub grupo_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

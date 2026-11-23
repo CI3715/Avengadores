@@ -98,6 +98,8 @@ pub struct CambioEventoRemoto {
     pub posicion: i64,
     pub grupo_id: String,
     pub gasto_id: String,
+    #[serde(default)]
+    pub nombre_grupo: String,
     pub concepto: String,
     pub monto: Decimal,
     pub moneda: String,

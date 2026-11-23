@@ -160,7 +160,8 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
     assert_eq!(cursor_ana, 1);
     assert!(!mas_ana);
     assert_eq!(cambios_ana[0].posicion, 1);
-    assert_eq!(cambios_ana[0].concepto, "Gasto en Viaje: Almuerzo Mérida");
+    assert_eq!(cambios_ana[0].nombre_grupo, "Viaje");
+    assert_eq!(cambios_ana[0].concepto, "Almuerzo Mérida");
     assert_eq!(cambios_ana[0].monto, dec!(33.34));
     assert!(cambios_ana[0].incluye_redondeo);
 

@@ -4,9 +4,7 @@
 //! gestiona respuestas cliente/servidor de forma tolerante a fallos.
 
 use infraestructura::RepositorioSqlite;
-use serde::Serialize;
 use std::sync::Mutex;
-use uuid::Uuid;
 
 use crate::servicios_remotos::{ClienteServidor, RegistrarGastoRemoto};
 use crate::sincronizacion::persistencia_local::{

@@ -93,6 +93,7 @@ pub struct UsuarioCambioDb {
     pub posicion: i64,
     pub grupo_id: String,
     pub gasto_id: String,
+    pub nombre_grupo: String,
     pub concepto: String,
     pub monto_cuota: String,
     pub moneda: String,
@@ -883,16 +884,13 @@ pub fn insertar_gasto_con_divisiones(
     )
     .map_err(|_| ApiError::interno())?;
 
-    let (grupo_nombre, grupo_moneda): (String, String) = tx
+    let (_grupo_nombre, grupo_moneda): (String, String) = tx
         .query_row(
             "SELECT nombre, moneda FROM grupos WHERE id = ?1",
             params![params.grupo_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(|_| ApiError::interno())?;
-
-    let concepto_cambio =
-        crate::sincronizacion_helpers::formatear_concepto_cambio(&grupo_nombre, params.concepto);
 
     let mut divisiones_dto = Vec::with_capacity(params.cuotas.len());
 
@@ -933,7 +931,7 @@ pub fn insertar_gasto_con_divisiones(
                 proxima_posicion,
                 params.grupo_id,
                 gasto_id,
-                concepto_cambio,
+                params.concepto,
                 cuota.monto.to_string(),
                 grupo_moneda,
                 params.fecha,
@@ -1199,10 +1197,15 @@ pub fn consultar_cambios_usuario(
     let query_limit = (limite + 1) as i64;
     let mut stmt = conn
         .prepare(
-            "SELECT id, posicion, grupo_id, gasto_id, concepto, monto_cuota, moneda, fecha, incluye_redondeo, creado_en
-             FROM usuario_cambios
-             WHERE usuario_id = ?1 AND posicion > ?2
-             ORDER BY posicion ASC
+            "SELECT c.id, c.posicion, c.grupo_id, c.gasto_id,
+                    COALESCE(gg.concepto, c.concepto) AS concepto,
+                    c.monto_cuota, c.moneda, c.fecha, c.incluye_redondeo, c.creado_en,
+                    COALESCE(g.nombre, 'Grupo') AS nombre_grupo
+             FROM usuario_cambios c
+             LEFT JOIN grupos g ON g.id = c.grupo_id
+             LEFT JOIN grupo_gastos gg ON gg.id = c.gasto_id
+             WHERE c.usuario_id = ?1 AND c.posicion > ?2
+             ORDER BY c.posicion ASC
              LIMIT ?3",
         )
         .map_err(|_| ApiError::interno())?;
@@ -1210,6 +1213,7 @@ pub fn consultar_cambios_usuario(
     let filas = stmt
         .query_map(params![usuario_id, desde, query_limit], |row| {
             let incluye_redondeo_int: i32 = row.get(8)?;
+            let nombre_grupo: String = row.get(10)?;
             Ok(UsuarioCambioDb {
                 id: row.get(0)?,
                 usuario_id: usuario_id.to_string(),
@@ -1222,6 +1226,7 @@ pub fn consultar_cambios_usuario(
                 fecha: row.get(7)?,
                 incluye_redondeo: incluye_redondeo_int != 0,
                 creado_en: row.get(9)?,
+                nombre_grupo,
             })
         })
         .map_err(|_| ApiError::interno())?;
@@ -1253,6 +1258,7 @@ pub fn consultar_cambios_usuario(
                 posicion: c.posicion,
                 grupo_id: c.grupo_id,
                 gasto_id: c.gasto_id,
+                nombre_grupo: c.nombre_grupo,
                 concepto: c.concepto,
                 monto,
                 moneda: c.moneda,

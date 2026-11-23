@@ -95,6 +95,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         corregido: false,
                         fecha_registro: m.timestamp.to_rfc3339(),
                         movimiento_original_id: None,
+                        es_de_grupo: false,
+                        grupo_id: None,
                     };
 
                     movimientos_map.insert(m.id, dto);
@@ -117,6 +119,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         corregido: false,
                         fecha_registro: gasto.timestamp.to_rfc3339(),
                         movimiento_original_id: None,
+                        es_de_grupo: true,
+                        grupo_id: Some(gasto.grupo_id.clone()),
                     };
 
                     movimientos_map.insert(gasto.id, dto);
@@ -177,6 +181,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         corregido: false,
                         fecha_registro: c.timestamp.to_rfc3339(),
                         movimiento_original_id: Some(c.movimiento_original_id.to_string()),
+                        es_de_grupo: false,
+                        grupo_id: None,
                     };
 
                     ajustes_vec.push(ajuste_dto);
