@@ -10,14 +10,17 @@ export interface ResultadoSincronizacionDto {
   descartados: number;                // gastos de la cola que el servidor rechazó (quedan en "No se pudo enviar")
   eventos_procesados: number;         // partes recibidas del servidor en esta sincronización
   movimientos_nuevos: number;         // partes que se aplicaron por primera vez en el libro
+  duplicados_ignorados: number;       // partes que ya estaban en el libro y no se volvieron a aplicar
   partes_pendientes: number;          // partes recibidas que esperan que elijas una cuenta
   nuevo_cursor: number;
   ultima_sincronizacion: string;      // fecha y hora ISO de esta sincronización exitosa
 }
 
-// Respuesta de invoke('obtener_estado_sincronizacion'): lo que muestra la cabecera al abrir la app
+// Respuesta de invoke('obtener_estado_sincronizacion'): lo que muestran la cabecera y la pantalla "Sincronización"
 export interface EstadoSincronizacionDto {
   ultima_sincronizacion: string | null; // null si nunca se sincronizó en este dispositivo
+  cursor: number;                       // hasta dónde se leyeron los cambios del servidor (0 si nunca)
+  movimientos_aplicados: number;        // gastos de grupo que ya están en tu libro personal
   partes_pendientes: number;
   gastos_en_cola: number;
   gastos_rechazados: number;

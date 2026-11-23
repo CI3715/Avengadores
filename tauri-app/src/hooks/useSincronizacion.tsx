@@ -37,6 +37,8 @@ export const TEXTO_ESTADO_SINCRONIZACION: Record<EstadoSincronizacion, string> =
 interface ValorSincronizacion {
   estado: EstadoSincronizacion;
   ultimaSincronizacion: string | null; // fecha y hora ISO de la última sincronización exitosa
+  cursor: number | null;               // hasta dónde se leyeron los cambios (null si todavía no se sabe)
+  movimientosAplicados: number;        // gastos de grupo que ya están en el libro personal
   partesPendientes: number;            // partes recibidas que esperan una cuenta
   gastosEnCola: number;                // gastos sin conexión esperando envío
   gastosRechazados: number;            // gastos que el servidor rechazó
@@ -60,10 +62,12 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
   const [ultimoResultado, setUltimoResultado] = useState<ResultadoSincronizacionDto | null>(null);
   const [version, setVersion] = useState(0);
 
-  // Sincronización en curso (para no lanzar otra en paralelo) y si hay sesión, sin rehacer las funciones
+  // Sincronización en curso (para no lanzar otra en paralelo) y el estado de la sesión, sin rehacer las funciones
   const enCurso = useRef<Promise<ResultadoSincronizacionDto | null> | null>(null);
   const conSesionActual = useRef(conSesion);
   conSesionActual.current = conSesion;
+  const estadoSesionActual = useRef(estadoSesion);
+  estadoSesionActual.current = estadoSesion;
 
   const refrescarEstado = useCallback(async () => {
     try {
@@ -77,7 +81,12 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
 
   const sincronizar = useCallback((): Promise<ResultadoSincronizacionDto | null> => {
     if (enCurso.current) return enCurso.current;
-    if (!conSesionActual.current) return Promise.resolve(null);
+    if (!conSesionActual.current) {
+      // La sesión guardada no se pudo comprobar por falta de conexión: se vuelve a intentar.
+      // Si ahora responde, la sesión queda activa y la sincronización arranca sola.
+      if (estadoSesionActual.current === "sin-conexion") comprobarSesion();
+      return Promise.resolve(null);
+    }
 
     const tarea = (async () => {
       setEstado("sincronizando");
@@ -117,7 +126,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
 
     enCurso.current = tarea;
     return tarea;
-  }, [refrescarEstado, marcarSesionVencida]);
+  }, [refrescarEstado, marcarSesionVencida, comprobarSesion]);
 
   // Al tener sesión (al abrir la app o al iniciar sesión) se leen los contadores y se sincroniza.
   // Al cerrar sesión se olvidan los datos del usuario anterior.
@@ -169,6 +178,8 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
       value={{
         estado: estadoVisible,
         ultimaSincronizacion: ultimoResultado?.ultima_sincronizacion ?? resumen?.ultima_sincronizacion ?? null,
+        cursor: resumen?.cursor ?? ultimoResultado?.nuevo_cursor ?? null,
+        movimientosAplicados: resumen?.movimientos_aplicados ?? 0,
         partesPendientes: resumen?.partes_pendientes ?? ultimoResultado?.partes_pendientes ?? 0,
         gastosEnCola: resumen?.gastos_en_cola ?? 0,
         gastosRechazados: resumen?.gastos_rechazados ?? 0,

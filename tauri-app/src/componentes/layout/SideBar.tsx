@@ -1,5 +1,6 @@
 // SideBar.tsx — Barra lateral de navegación: nombre de la app, sección "Espacio personal" (Mis cuentas, Patrimonio,
-// Monedas y tasas), sección "Espacio compartido" (Amigos; con candado si no hay sesión) y, abajo, el aviso "Primero, tu privacidad.".
+// Monedas y tasas), sección "Espacio compartido" (Amigos, Grupos y Sincronización; con candado si no hay sesión) y, abajo,
+// el aviso "Primero, tu privacidad.".
 // Solo presenta y avisa a App qué pantalla se eligió; no contiene reglas de negocio.
 import SideBarButton from "./SideBarButton";
 import Icono from "../comunes/Icono";
@@ -83,6 +84,13 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
             activo={pantallaActiva === "grupos"}
             bloqueado={sinSesion}
             onClick={() => onNavegar("grupos")}
+          />
+          <SideBarButton
+            texto="Sincronización"
+            icono="recargar"
+            activo={pantallaActiva === "sincronizacion"}
+            bloqueado={sinSesion}
+            onClick={() => onNavegar("sincronizacion")}
           />
         </nav>
       </div>

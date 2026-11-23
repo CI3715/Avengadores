@@ -15,6 +15,7 @@ import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
 import AmigosPantalla from "./pantallas/amigos/AmigosPantalla";
 import GruposPantalla from "./pantallas/grupos/GruposPantalla";
 import DetalleGrupoPantalla from "./pantallas/grupos/DetalleGrupoPantalla";
+import SincronizacionPantalla from "./pantallas/sincronizacion/SincronizacionPantalla";
 import VentanasSesion from "./pantallas/sesion/VentanasSesion";
 import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
@@ -28,7 +29,8 @@ export type Pantalla =
   | "patrimonio"
   | "amigos"
   | "grupos"
-  | "detalle-grupo";
+  | "detalle-grupo"
+  | "sincronizacion";
 
 function App() {
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
@@ -113,6 +115,12 @@ function App() {
                 key={grupoCompartidoId}
                 grupoId={grupoCompartidoId}
                 onVolver={() => navegar("grupos")}
+                onIrAMisCuentas={() => navegar("mis-cuentas")}
+              />
+            )}
+            {pantalla === "sincronizacion" && (
+              <SincronizacionPantalla
+                onAbrirGrupo={abrirGrupoCompartido}
                 onIrAMisCuentas={() => navegar("mis-cuentas")}
               />
             )}
