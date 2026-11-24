@@ -85,7 +85,7 @@ fn test_the_exchange_flow_seccion_2_3() {
     repo.guardar_evento(&EventoLibro::MonedaBaseCambiada(dominio::MonedaBaseCambiada {
         id: Uuid::new_v4(),
         nueva_moneda_base: "USD".into(),
-        timestamp,
+        timestamp: timestamp + chrono::Duration::seconds(1),
         dispositivo_origen: "test".into(),
     })).unwrap();
 
@@ -103,7 +103,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         valor: Decimal::new(100, 2), // 1.00
         fecha,
         fuente: "Paridad".into(),
-        timestamp,
+        timestamp: timestamp + chrono::Duration::seconds(2),
         dispositivo_origen: "test".into(),
     })).unwrap();
 

@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+
+use aplicacion::dtos::{ColisionImportacionDto, ResumenImportacionDto};
 use aplicacion::errores::ErrorAplicacion;
-use aplicacion::puertos::RepositorioLibro;
-use dominio::EventoLibro;
+use aplicacion::puertos::{RepositorioImportacion, RepositorioLibro};
+use dominio::{fusionar_evento, ordenar_eventos_canonicamente, EventoLibro, ResultadoFusion};
+use uuid::Uuid;
 
 /// Implementacion en memoria del puerto RepositorioLibro.
 /// Provee un entorno de persistencia volatil para pruebas unitarias rapidas
@@ -101,5 +105,63 @@ impl RepositorioLibro for RepositorioEnMemoria {
             }
         }
         Ok(false)
+    }
+}
+
+impl RepositorioImportacion for RepositorioEnMemoria {
+    fn aplicar_importacion_transaccional(
+        &mut self,
+        eventos_candidatos: &[EventoLibro],
+    ) -> Result<ResumenImportacionDto, ErrorAplicacion> {
+        let mut existentes: HashMap<Uuid, EventoLibro> = self
+            .eventos
+            .iter()
+            .map(|e| (e.id(), e.clone()))
+            .collect();
+
+        let mut nuevos_eventos = Vec::new();
+        let mut nuevos = 0usize;
+        let mut repetidos = 0usize;
+        let mut rechazados = Vec::new();
+
+        for candidato in eventos_candidatos {
+            match fusionar_evento(&existentes, candidato.clone()) {
+                ResultadoFusion::Aceptado => {
+                    existentes.insert(candidato.id(), candidato.clone());
+                    nuevos_eventos.push(candidato.clone());
+                    nuevos += 1;
+                }
+                ResultadoFusion::YaExistente => {
+                    repetidos += 1;
+                }
+                ResultadoFusion::RechazadoColision { id, motivo } => {
+                    rechazados.push(ColisionImportacionDto {
+                        id: id.to_string(),
+                        motivo,
+                    });
+                }
+            }
+        }
+
+        self.eventos.extend(nuevos_eventos);
+        ordenar_eventos_canonicamente(&mut self.eventos);
+
+        let mensaje_resumen = if rechazados.is_empty() {
+            format!("{} nuevos, {} ya existían", nuevos, repetidos)
+        } else {
+            format!(
+                "{} nuevos, {} ya existían, {} rechazados por colisión",
+                nuevos,
+                repetidos,
+                rechazados.len()
+            )
+        };
+
+        Ok(ResumenImportacionDto {
+            nuevos,
+            repetidos,
+            rechazados,
+            mensaje_resumen,
+        })
     }
 }

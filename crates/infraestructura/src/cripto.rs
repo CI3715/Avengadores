@@ -1,3 +1,4 @@
+use aplicacion::{errores::ErrorAplicacion, puertos::CifradorRespaldo};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
     aead::{Aead, KeyInit},
@@ -160,4 +161,32 @@ pub fn desempaquetar_archivo_cifrado(datos_archivo: &[u8], passphrase: &str) -> 
 
     let key = derivar_clave_argon2id(passphrase, &salt, &params)?;
     descifrar_payload(&key, &nonce, ciphertext)
+}
+
+/// Adaptador criptográfico XChaCha20-Poly1305 + Argon2id que implementa `CifradorRespaldo`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CifradorXChaCha20;
+
+impl CifradorRespaldo for CifradorXChaCha20 {
+    fn cifrar(&self, plaintext: &[u8], passphrase: &str) -> Result<Vec<u8>, ErrorAplicacion> {
+        empaquetar_archivo_cifrado(plaintext, passphrase).map_err(|mensaje| {
+            ErrorAplicacion::Validacion {
+                campo: "archivo",
+                mensaje,
+            }
+        })
+    }
+
+    fn descifrar(&self, datos_cifrados: &[u8], passphrase: &str) -> Result<Vec<u8>, ErrorAplicacion> {
+        desempaquetar_archivo_cifrado(datos_cifrados, passphrase).map_err(|mensaje| {
+            ErrorAplicacion::Validacion {
+                campo: "archivo",
+                mensaje,
+            }
+        })
+    }
+
+    fn esta_cifrado(&self, datos: &[u8]) -> bool {
+        datos.starts_with(MAGIC_BYTES)
+    }
 }

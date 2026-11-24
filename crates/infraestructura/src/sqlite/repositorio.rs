@@ -204,6 +204,7 @@ impl RepositorioLibro for RepositorioSqlite {
             eventos.push(evento_deserializado);
         }
 
+        dominio::ordenar_eventos_canonicamente(&mut eventos);
         Ok(eventos)
     }
 
