@@ -2,6 +2,7 @@ pub mod cripto;
 pub mod memoria;
 pub mod sistema;
 pub mod sqlite;
+pub mod transporte;
 
 pub use rusqlite;
 
@@ -13,3 +14,4 @@ pub use cripto::{
 pub use memoria::RepositorioEnMemoria;
 pub use sistema::{GeneradorIdUuid, RelojSistema};
 pub use sqlite::RepositorioSqlite;
+pub use transporte::TransporteEnMemoria;
