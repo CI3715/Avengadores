@@ -13,6 +13,13 @@ use crate::{
     },
 };
 
+/// Genera un UUID determinista v5 para un evento de cuota derivado del servidor.
+/// Asegura que dos dispositivos que descargan la misma cuota del servidor
+/// produzcan el mismo identificador de evento (INV-13, E7-fix).
+pub fn derivar_uuid_cuota_servidor(evento_servidor_id: &str) -> Uuid {
+    Uuid::new_v5(&Uuid::NAMESPACE_OID, evento_servidor_id.trim().as_bytes())
+}
+
 /// Cuota recibida y asociada a una cuenta elegida en este dispositivo.
 #[derive(Debug, Clone)]
 pub struct AplicarCuotaDeGrupoDto {
@@ -134,8 +141,15 @@ where
 
             let monto = Monto::nuevo(cuota.monto, cuenta.moneda)?;
 
+            let id = derivar_uuid_cuota_servidor(id_servidor);
+            let timestamp_cuota = cuota
+                .fecha
+                .and_hms_opt(0, 0, 0)
+                .expect("hora valida")
+                .and_utc();
+
             nuevos.push(GastoDeGrupoAplicado {
-                id: self.generador_id.nuevo_id(),
+                id,
                 evento_servidor_id: id_servidor.to_string(),
                 grupo_id: cuota.grupo_id.clone(),
                 gasto_id: cuota.gasto_id.clone(),
@@ -148,8 +162,8 @@ where
                 ),
                 fecha: cuota.fecha,
                 incluye_redondeo: cuota.incluye_redondeo,
-                timestamp: self.reloj.ahora(),
-                dispositivo_origen: self.dispositivo.clone(),
+                timestamp: timestamp_cuota,
+                dispositivo_origen: "servidor".to_string(),
             });
 
             // También evita repetir una cuota dentro de este mismo lote.
