@@ -19,11 +19,11 @@ CC_EXPORT_V1|<timestamp_iso8601>|<cantidad_eventos>
 - **Cantidad de Eventos:** Entero positivo que indica cuántos registros de eventos contiene el cuerpo.
 
 ### 1.2 Cuerpo de Eventos (JSON Lines)
-A partir de la segunda línea, cada registro corresponde a un evento unitario del libro de eventos (`EventoLibro`), codificado en JSON compacto en una única línea terminada en `\n` (NDJSON):
+A partir de la segunda línea, cada registro corresponde a un evento unitario del libro de eventos (`EventoLibro`), serializado mediante representación etiquetada adyacente (`{"tipo_evento":"...","datos":{...}}`) con los montos decimales codificados como cadenas exactas (`serde-with-str`) en una única línea terminada en `\n` (NDJSON):
 
 ```json
-{"tipo_evento":"TransaccionRegistrada","id":"123e4567-e89b-12d3-a456-426614174000","timestamp":"2026-11-24T10:15:30Z","dispositivo_origen":"laptop-stefano","monto":150.0,"moneda":"USD","categoria":"Alimentacion","nota":"Compra supermercado"}
-{"tipo_evento":"GastoDeGrupoAplicado","id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","timestamp":"2026-11-20T00:00:00Z","dispositivo_origen":"servidor","id_servidor":"SRV-TX-8891","monto":45.0,"moneda":"USD","descripcion":"Cena grupal"}
+{"tipo_evento":"MovimientoRegistrado","datos":{"id":"123e4567-e89b-12d3-a456-426614174000","cuenta_id":"00000000-0000-0000-0000-000000000001","tipo":"Gasto","monto":{"cantidad":"150.00","moneda":"USD"},"categoria_id":"cat-alim","descripcion":"Compra supermercado","fecha":"2026-11-24","timestamp":"2026-11-24T10:15:30Z","dispositivo_origen":"laptop-stefano"}}
+{"tipo_evento":"GastoDeGrupoAplicado","datos":{"id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","evento_servidor_id":"SRV-TX-8891","grupo_id":"grp-1","gasto_id":"gas-1","cuenta_id":"00000000-0000-0000-0000-000000000001","monto":{"cantidad":"45.00","moneda":"USD"},"descripcion":"Cena grupal","fecha":"2026-11-20","incluye_redondeo":false,"timestamp":"2026-11-20T00:00:00Z","dispositivo_origen":"servidor"}}
 ```
 
 ---
