@@ -5,9 +5,10 @@ pub mod errores;
 pub mod puertos;
 
 pub use dtos::{
-    CategoriaDto, CorregirMovimientoDto, CrearCategoriaDto, CuentaDto, DetalleCuentaDto,
-    ErrorValidacionDto, MonedaDto, MovimientoDetalleDto, RegistrarMovimientoDto, ResumenCuentasDto,
-    SubtotalMonedaDto,
+    CategoriaDto, ColisionImportacionDto, ConfigurarExportacionDto, CorregirMovimientoDto,
+    CrearCategoriaDto, CuentaDto, DetalleCuentaDto, ErrorValidacionDto, ImportarLibroDto,
+    MonedaDto, MovimientoDetalleDto, RegistrarMovimientoDto, ResultadoExportacionDto,
+    ResumenCuentasDto, ResumenImportacionDto, SubtotalMonedaDto,
 };
 pub use errores::ErrorAplicacion;
 

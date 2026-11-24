@@ -1,8 +1,12 @@
+pub mod criptografia;
 pub mod generador_id;
+pub mod importacion;
 pub mod reloj;
 pub mod repositorio;
 
+pub use criptografia::CifradorRespaldo;
 pub use generador_id::GeneradorId;
+pub use importacion::RepositorioImportacion;
 pub use reloj::Reloj;
 pub use repositorio::RepositorioLibro;
 

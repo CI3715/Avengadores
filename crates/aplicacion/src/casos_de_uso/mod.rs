@@ -35,3 +35,9 @@ pub use aplicar_cuota_de_grupo::{
     AplicarCuotaDeGrupoUseCase,
     ReporteAplicarCuotas,
 };
+
+pub mod exportar_libro;
+pub mod importar_libro;
+
+pub use exportar_libro::{ExportarLibroUseCase, FORMATO_EXPORTACION_V1};
+pub use importar_libro::ImportarLibroUseCase;

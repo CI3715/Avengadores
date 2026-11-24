@@ -286,3 +286,42 @@ pub struct TasaHistorialDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variacion_sube: Option<bool>,
 }
+
+// -------------------------------------------------------------
+// DTOs para Entrega 8: Respaldo, Exportación e Importación
+// -------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigurarExportacionDto {
+    pub frase_de_paso: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResultadoExportacionDto {
+    pub bytes: Vec<u8>,
+    pub cifrado: bool,
+    pub cantidad_eventos: usize,
+    pub fecha_exportacion: String,
+    pub formato_version: String,
+    pub advertencia: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportarLibroDto {
+    pub bytes: Vec<u8>,
+    pub frase_de_paso: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColisionImportacionDto {
+    pub id: String,
+    pub motivo: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResumenImportacionDto {
+    pub nuevos: usize,
+    pub repetidos: usize,
+    pub rechazados: Vec<ColisionImportacionDto>,
+    pub mensaje_resumen: String,
+}
