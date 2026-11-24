@@ -6,6 +6,7 @@ pub mod moneda;
 pub mod monto;
 pub mod movimiento;
 pub mod tasa;
+pub mod fusion;
 
 pub use categoria::{
     buscar_categoria_base, catalogo_categorias_base, es_categoria_base, Categoria, TipoCategoria,
@@ -28,3 +29,5 @@ pub use movimiento::{Movimiento, TipoMovimiento};
 pub use tasa::{HistorialTasas, TasaAplicada, TasaCambio};
 
 pub use evento::GastoDeGrupoAplicado;
+pub use fusion::{fusionar_evento, ordenar_eventos_canonicamente, ResultadoFusion};
+
