@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::fs;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
+pub mod adaptadores;
 pub mod cola_offline;
 pub mod servicios_remotos;
 pub mod sesion;
@@ -1075,6 +1077,323 @@ fn descartar_gasto_fallido(
         .map_err(|(campo, mensaje)| error_campo(&campo, mensaje))
 }
 
+// ---------------------------------------------------------------------------
+// Comandos IPC de Sincronización Multi-Dispositivo y Respaldo (Entrega 8: RF-INT-01..07)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ConfigurarSyncPayload {
+    pub tipo_destino: String, // "CARPETA" | "GIT"
+    pub ruta_destino: String,
+    pub url_git: Option<String>,
+    pub rama_git: Option<String>,
+    pub frase_paso: Option<String>,
+    pub credenciales_git: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ConfigSyncDto {
+    pub tipo_destino: Option<String>,
+    pub ruta_destino: Option<String>,
+    pub url_git: Option<String>,
+    pub rama_git: Option<String>,
+    pub tiene_frase_paso: bool,
+    pub tiene_credenciales_git: bool,
+    pub ultima_sincronizacion: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ExportarCopiaPayload {
+    pub ruta_archivo: String,
+    pub frase_paso: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ImportarCopiaPayload {
+    pub ruta_archivo: String,
+    pub frase_paso: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ResumenImportacionDto {
+    pub nuevos: usize,
+    pub repetidos: usize,
+    pub rechazados: usize,
+    pub motivo_rechazos: Vec<String>,
+}
+
+#[tauri::command]
+fn configurar_sincronizacion_multidispositivo(
+    state: State<'_, AppState>,
+    payload: ConfigurarSyncPayload,
+) -> Result<(), ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let tipo = payload.tipo_destino.trim().to_uppercase();
+    if tipo != "CARPETA" && tipo != "GIT" {
+        return Err(error_campo("tipo_destino", "El destino debe ser CARPETA o GIT."));
+    }
+
+    if payload.ruta_destino.trim().is_empty() {
+        return Err(error_campo("ruta_destino", "La ruta de destino es obligatoria."));
+    }
+
+    sincronizacion::guardar_sync_config(&conn, "tipo_destino", &tipo).map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim())
+        .map_err(error_sistema)?;
+
+    if let Some(ref url) = payload.url_git {
+        sincronizacion::guardar_sync_config(&conn, "url_git", url.trim()).map_err(error_sistema)?;
+    }
+    if let Some(ref rama) = payload.rama_git {
+        sincronizacion::guardar_sync_config(&conn, "rama_git", rama.trim()).map_err(error_sistema)?;
+    }
+
+    if let Some(ref frase) = payload.frase_paso {
+        if !frase.trim().is_empty() {
+            if frase.trim().len() < 12 {
+                return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
+            }
+            sesion::guardar_frase_paso_sync(frase.trim()).map_err(error_sistema)?;
+        }
+    }
+
+    if let Some(ref creds) = payload.credenciales_git {
+        if !creds.trim().is_empty() {
+            sesion::guardar_credenciales_git_sync(creds.trim()).map_err(error_sistema)?;
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn obtener_configuracion_sincronizacion(
+    state: State<'_, AppState>,
+) -> Result<ConfigSyncDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino").map_err(error_sistema)?;
+    let ruta_destino = sincronizacion::obtener_sync_config(&conn, "ruta_destino").map_err(error_sistema)?;
+    let url_git = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
+    let rama_git = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
+    let ultima_sincronizacion = sincronizacion::obtener_sync_config(&conn, "ultima_sincronizacion").map_err(error_sistema)?;
+
+    let tiene_frase_paso = sesion::recuperar_frase_paso_sync().is_some();
+    let tiene_credenciales_git = sesion::recuperar_credenciales_git_sync().is_some();
+
+    Ok(ConfigSyncDto {
+        tipo_destino,
+        ruta_destino,
+        url_git,
+        rama_git,
+        tiene_frase_paso,
+        tiene_credenciales_git,
+        ultima_sincronizacion,
+    })
+}
+
+#[tauri::command]
+fn desactivar_sincronizacion_multidispositivo(
+    state: State<'_, AppState>,
+) -> Result<(), ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let _ = sincronizacion::guardar_sync_config(&conn, "tipo_destino", "");
+    let _ = sincronizacion::guardar_sync_config(&conn, "ruta_destino", "");
+    let _ = sesion::borrar_frase_paso_sync();
+    let _ = sesion::borrar_credenciales_git_sync();
+
+    Ok(())
+}
+
+#[tauri::command]
+fn sincronizar_dispositivos(
+    state: State<'_, AppState>,
+) -> Result<sincronizacion::InformeSyncDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let tipo = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
+        .map_err(error_sistema)?
+        .ok_or_else(|| error_campo("configuracion", "No hay destino de sincronización configurado."))?;
+
+    let ruta = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
+        .map_err(error_sistema)?
+        .ok_or_else(|| error_campo("configuracion", "Ruta de destino no configurada."))?;
+
+    let frase_paso = sesion::recuperar_frase_paso_sync();
+
+    match tipo.to_uppercase().as_str() {
+        "CARPETA" => {
+            let transporte = adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, frase_paso);
+            orquestador.sincronizar_ahora(&conn).map_err(|e| error_campo("transporte", e))
+        }
+        "GIT" => {
+            let url = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
+            let rama = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
+            let transporte = adaptadores::TransporteGit::nuevo(&ruta, &state.dispositivo, url, rama)
+                .map_err(|e| error_campo("transporte", e))?;
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, frase_paso);
+            orquestador.sincronizar_ahora(&conn).map_err(|e| error_campo("transporte", e))
+        }
+        otro => Err(error_campo("tipo_destino", format!("Tipo de destino desconocido: {}", otro))),
+    }
+}
+
+#[tauri::command]
+fn exportar_copia_seguridad(
+    state: State<'_, AppState>,
+    payload: ExportarCopiaPayload,
+) -> Result<usize, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let mut stmt = conn
+        .prepare("SELECT payload FROM eventos_libro ORDER BY timestamp ASC")
+        .map_err(error_sistema)?;
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(error_sistema)?;
+
+    let mut eventos = Vec::new();
+    for r in rows {
+        let payload = r.map_err(error_sistema)?;
+        if let Ok(ev) = serde_json::from_str::<dominio::EventoLibro>(&payload) {
+            eventos.push(ev);
+        }
+    }
+
+    dominio::ordenar_eventos_canonicamente(&mut eventos);
+
+    let cant = eventos.len();
+    let mut ndjson_bytes = Vec::new();
+    let header = format!("CC_BACKUP_V1|{}|{}\n", chrono::Utc::now().to_rfc3339(), cant);
+    ndjson_bytes.extend_from_slice(header.as_bytes());
+
+    for ev in &eventos {
+        if let Ok(linea) = serde_json::to_string(ev) {
+            ndjson_bytes.extend_from_slice(linea.as_bytes());
+            ndjson_bytes.push(b'\n');
+        }
+    }
+
+    let bytes_a_escribir = if let Some(ref frase) = payload.frase_paso {
+        if !frase.trim().is_empty() {
+            if frase.trim().len() < 12 {
+                return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
+            }
+            infraestructura::empaquetar_archivo_cifrado(&ndjson_bytes, frase.trim())
+                .map_err(|e| error_campo("cifrado", e))?
+        } else {
+            ndjson_bytes
+        }
+    } else {
+        ndjson_bytes
+    };
+
+    std::fs::write(&payload.ruta_archivo, bytes_a_escribir)
+        .map_err(|e| error_campo("archivo", format!("No se pudo escribir el archivo de exportación: {}", e)))?;
+
+    Ok(cant)
+}
+
+#[tauri::command]
+fn importar_copia_seguridad(
+    state: State<'_, AppState>,
+    payload: ImportarCopiaPayload,
+) -> Result<ResumenImportacionDto, ErrorValidacionDto> {
+    let bytes_archivo = std::fs::read(&payload.ruta_archivo)
+        .map_err(|e| error_campo("archivo", format!("No se pudo leer el archivo: {}", e)))?;
+
+    let bytes_descifrados = if bytes_archivo.len() >= 4 && &bytes_archivo[0..4] == infraestructura::MAGIC_BYTES {
+        let frase = payload.frase_paso.as_deref().unwrap_or("");
+        infraestructura::desempaquetar_archivo_cifrado(&bytes_archivo, frase)
+            .map_err(|e| error_campo("cifrado", e))?
+    } else {
+        bytes_archivo
+    };
+
+    let texto = String::from_utf8(bytes_descifrados)
+        .map_err(|_| error_campo("formato", "El archivo descifrado no contiene texto UTF-8 válido."))?;
+
+    let mut eventos_candidatos = Vec::new();
+    for linea in texto.lines() {
+        let l = linea.trim();
+        if l.is_empty() || l.starts_with("CC_") {
+            continue;
+        }
+        let ev = serde_json::from_str::<dominio::EventoLibro>(l)
+            .map_err(|e| error_campo("formato", format!("Evento inválido en archivo de respaldo: {}", e)))?;
+        eventos_candidatos.push(ev);
+    }
+
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let mut conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    let tx = conn.transaction().map_err(error_sistema)?;
+
+    let mut mapa_existentes = HashMap::new();
+    {
+        let mut stmt = tx.prepare("SELECT payload FROM eventos_libro").map_err(error_sistema)?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(error_sistema)?;
+        for r in rows {
+            let p = r.map_err(error_sistema)?;
+            if let Ok(ev) = serde_json::from_str::<dominio::EventoLibro>(&p) {
+                mapa_existentes.insert(ev.id(), ev);
+            }
+        }
+    }
+
+    let mut nuevos = 0usize;
+    let mut repetidos = 0usize;
+    let mut rechazados = 0usize;
+    let mut motivo_rechazos = Vec::new();
+
+    for candidato in eventos_candidatos {
+        match dominio::fusionar_evento(&mapa_existentes, candidato.clone()) {
+            dominio::ResultadoFusion::Aceptado => {
+                let id_str = candidato.id().to_string();
+                let tipo_str = candidato.tipo_str();
+                let timestamp_str = candidato.timestamp().to_rfc3339();
+                let dispositivo = candidato.dispositivo_origen();
+                let payload_json = serde_json::to_string(&candidato).map_err(error_sistema)?;
+
+                tx.execute(
+                    "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(id) DO NOTHING;",
+                    rusqlite::params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
+                )
+                .map_err(error_sistema)?;
+
+                mapa_existentes.insert(candidato.id(), candidato);
+                nuevos += 1;
+            }
+            dominio::ResultadoFusion::YaExistente => {
+                repetidos += 1;
+            }
+            dominio::ResultadoFusion::RechazadoColision { id, motivo } => {
+                rechazados += 1;
+                motivo_rechazos.push(format!("Evento {} rechazado: {}", id, motivo));
+            }
+        }
+    }
+
+    tx.commit().map_err(error_sistema)?;
+
+    Ok(ResumenImportacionDto {
+        nuevos,
+        repetidos,
+        rechazados,
+        motivo_rechazos,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1149,7 +1468,13 @@ pub fn run() {
             reiniciar_cursor_sincronizacion,
             cuentas_para_grupo,
             listar_cola_offline,
-            descartar_gasto_fallido
+            descartar_gasto_fallido,
+            configurar_sincronizacion_multidispositivo,
+            obtener_configuracion_sincronizacion,
+            desactivar_sincronizacion_multidispositivo,
+            sincronizar_dispositivos,
+            exportar_copia_seguridad,
+            importar_copia_seguridad
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
