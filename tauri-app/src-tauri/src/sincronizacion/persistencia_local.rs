@@ -47,6 +47,23 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
             id TEXT PRIMARY KEY,
             payload_json TEXT NOT NULL,
             actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_lotes_procesados (
+            lote_id TEXT PRIMARY KEY,
+            dispositivo_id TEXT NOT NULL,
+            procesado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_eventos_publicados (
+            evento_id TEXT PRIMARY KEY,
+            lote_id TEXT NOT NULL,
+            publicado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_configuracion (
+            clave TEXT PRIMARY KEY,
+            valor TEXT NOT NULL
         );",
     )
 }
@@ -730,6 +747,83 @@ pub fn listar_partes_pendientes_dtos(
         resultado.push(f?);
     }
     Ok(resultado)
+}
+
+// =========================================================================
+// 5. Metadatos de Sincronización Multi-Dispositivo (Entrega 8: RNF-10, RF-INT-04)
+// =========================================================================
+
+pub fn obtener_lotes_procesados(conn: &Connection) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT lote_id FROM sync_lotes_procesados")?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    let mut lotes = std::collections::HashSet::new();
+    for r in rows {
+        lotes.insert(r?);
+    }
+    Ok(lotes)
+}
+
+pub fn registrar_lote_procesado(conn: &Connection, lote_id: &str, dispositivo_id: &str) -> Result<(), rusqlite::Error> {
+    let ahora = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO sync_lotes_procesados (lote_id, dispositivo_id, procesado_en)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(lote_id) DO NOTHING",
+        params![lote_id, dispositivo_id, ahora],
+    )?;
+    Ok(())
+}
+
+pub fn obtener_eventos_publicados(conn: &Connection) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT evento_id FROM sync_eventos_publicados")?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    let mut eventos = std::collections::HashSet::new();
+    for r in rows {
+        eventos.insert(r?);
+    }
+    Ok(eventos)
+}
+
+pub fn registrar_eventos_publicados(conn: &Connection, evento_ids: &[String], lote_id: &str) -> Result<(), rusqlite::Error> {
+    let ahora = Utc::now().to_rfc3339();
+    for id in evento_ids {
+        conn.execute(
+            "INSERT INTO sync_eventos_publicados (evento_id, lote_id, publicado_en)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(evento_id) DO NOTHING",
+            params![id, lote_id, ahora],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn obtener_sync_config(conn: &Connection, clave: &str) -> Result<Option<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT valor FROM sync_configuracion WHERE clave = ?1")?;
+    let mut rows = stmt.query(params![clave])?;
+    if let Some(row) = rows.next()? {
+        Ok(Some(row.get(0)?))
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn guardar_sync_config(conn: &Connection, clave: &str, valor: &str) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "INSERT INTO sync_configuracion (clave, valor)
+         VALUES (?1, ?2)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+        params![clave, valor],
+    )?;
+    Ok(())
+}
+
+pub fn obtener_siguiente_secuencia_lote(conn: &Connection) -> Result<u64, rusqlite::Error> {
+    let clave = "secuencia_lote_local";
+    let actual_str = obtener_sync_config(conn, clave)?.unwrap_or_else(|| "0".to_string());
+    let actual: u64 = actual_str.parse().unwrap_or(0);
+    let siguiente = actual + 1;
+    guardar_sync_config(conn, clave, &siguiente.to_string())?;
+    Ok(siguiente)
 }
 
 #[cfg(test)]

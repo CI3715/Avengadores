@@ -242,6 +242,231 @@ pub fn despachar_partes_pendientes_grupo(
     Ok(aplicadas)
 }
 
+// =========================================================================
+// Sincronización Multi-Dispositivo Descentralizada (Entrega 8: RF-INT-03..07, RNF-10)
+// =========================================================================
+
+use aplicacion::puertos::TransporteSincronizacion;
+use dominio::fusion::{fusionar_evento, ResultadoFusion};
+use dominio::EventoLibro;
+use std::collections::HashMap;
+
+/// Informe detallado del resultado de sincronización multi-dispositivo (RF-INT-04, RNF-10).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InformeSyncDto {
+    pub enviados: usize,
+    pub recibidos: usize,
+    pub rechazados: usize,
+    pub fecha: String,
+    pub motivo_rechazos: Vec<String>,
+}
+
+fn cargar_mapa_eventos(conn: &rusqlite::Connection) -> Result<HashMap<uuid::Uuid, EventoLibro>, String> {
+    let mut stmt = conn
+        .prepare("SELECT payload FROM eventos_libro")
+        .map_err(|e| format!("Error al preparar consulta de eventos: {}", e))?;
+    let rows = stmt
+        .query_map([], |row| {
+            let payload: String = row.get(0)?;
+            Ok(payload)
+        })
+        .map_err(|e| format!("Error en query_map de eventos: {}", e))?;
+
+    let mut mapa = HashMap::new();
+    for r in rows {
+        let payload = r.map_err(|e| e.to_string())?;
+        if let Ok(evento) = serde_json::from_str::<EventoLibro>(&payload) {
+            mapa.insert(evento.id(), evento);
+        }
+    }
+    Ok(mapa)
+}
+
+fn insertar_evento_directo(conn: &rusqlite::Connection, evento: &EventoLibro) -> Result<(), String> {
+    let id_str = evento.id().to_string();
+    let tipo_str = evento.tipo_str();
+    let timestamp_str = evento.timestamp().to_rfc3339();
+    let dispositivo = evento.dispositivo_origen();
+    let payload_json = serde_json::to_string(evento).map_err(|e| e.to_string())?;
+
+    conn.execute(
+        "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(id) DO NOTHING;",
+        rusqlite::params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
+    )
+    .map_err(|e| format!("Error al insertar evento en SQLite: {}", e))?;
+
+    Ok(())
+}
+
+fn obtener_eventos_pendientes_subida(
+    conn: &rusqlite::Connection,
+    dispositivo_id: &str,
+    publicados: &std::collections::HashSet<String>,
+) -> Result<Vec<(String, EventoLibro)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, payload FROM eventos_libro WHERE dispositivo_origen = ?1 ORDER BY timestamp ASC")
+        .map_err(|e| format!("Error al consultar eventos locales: {}", e))?;
+
+    let rows = stmt
+        .query_map(rusqlite::params![dispositivo_id], |row| {
+            let id: String = row.get(0)?;
+            let payload: String = row.get(1)?;
+            Ok((id, payload))
+        })
+        .map_err(|e| format!("Error al iterar eventos: {}", e))?;
+
+    let mut pendientes = Vec::new();
+    for r in rows {
+        let (id, payload) = r.map_err(|e| e.to_string())?;
+        if !publicados.contains(&id) {
+            if let Ok(ev) = serde_json::from_str::<EventoLibro>(&payload) {
+                pendientes.push((id, ev));
+            }
+        }
+    }
+    Ok(pendientes)
+}
+
+/// Orquestador para sincronización física multi-dispositivo descentralizada (RNF-10, RF-INT-03..07).
+/// Ejecuta el ciclo incremental en 4 pasos: Traer -> Fusionar -> Enviar -> Publicar.
+pub struct OrquestadorSincronizacion<T: TransporteSincronizacion> {
+    pub transporte: T,
+    pub dispositivo_id: String,
+    pub frase_paso: Option<String>,
+}
+
+impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
+    pub fn nuevo(transporte: T, dispositivo_id: impl Into<String>, frase_paso: Option<String>) -> Self {
+        Self {
+            transporte,
+            dispositivo_id: dispositivo_id.into(),
+            frase_paso,
+        }
+    }
+
+    pub fn sincronizar_ahora(&self, conn: &rusqlite::Connection) -> Result<InformeSyncDto, String> {
+        // Asegurar esquema local
+        persistencia_local::inicializar_tablas_locales(conn).map_err(|e| e.to_string())?;
+
+        let mut recibidos = 0usize;
+        let mut rechazados = 0usize;
+        let mut motivo_rechazos = Vec::new();
+
+        // -------------------------------------------------------------
+        // 1. Traer y 2. Fusionar lotes remotos de otros dispositivos
+        // -------------------------------------------------------------
+        let lotes_ya_procesados = persistencia_local::obtener_lotes_procesados(conn).map_err(|e| e.to_string())?;
+        let dispositivos = self.transporte.listar_dispositivos().map_err(|e| e.to_string())?;
+
+        let mut mapa_existentes = cargar_mapa_eventos(conn)?;
+
+        for disp_remoto in &dispositivos {
+            if disp_remoto == &self.dispositivo_id {
+                continue;
+            }
+
+            let lotes_disp = self.transporte.listar_lotes_dispositivo(disp_remoto).map_err(|e| e.to_string())?;
+            let lotes_pendientes = crate::adaptadores::filtrar_lotes_no_procesados(&lotes_disp, &lotes_ya_procesados);
+
+            for lote_id in lotes_pendientes {
+                let datos_cifrados = self.transporte.leer_lote(disp_remoto, &lote_id).map_err(|e| e.to_string())?;
+
+                // Descifrar contenido
+                let payload_bytes = if let Some(ref pass) = self.frase_paso {
+                    infraestructura::desempaquetar_archivo_cifrado(&datos_cifrados, pass)?
+                } else if datos_cifrados.len() >= 4 && &datos_cifrados[0..4] == infraestructura::MAGIC_BYTES {
+                    return Err("El lote remoto está cifrado pero no se suministró frase de paso".to_string());
+                } else {
+                    datos_cifrados
+                };
+
+                // Deserializar eventos (JSON array o líneas NDJSON)
+                let eventos_candidatos: Vec<EventoLibro> = if let Ok(lista) = serde_json::from_slice::<Vec<EventoLibro>>(&payload_bytes) {
+                    lista
+                } else {
+                    let texto = String::from_utf8(payload_bytes).map_err(|e| format!("Error decodificando UTF-8: {}", e))?;
+                    let mut evs = Vec::new();
+                    for linea in texto.lines() {
+                        let l = linea.trim();
+                        if l.is_empty() || l.starts_with("CC_") {
+                            continue;
+                        }
+                        if let Ok(ev) = serde_json::from_str::<EventoLibro>(l) {
+                            evs.push(ev);
+                        }
+                    }
+                    evs
+                };
+
+                for candidato in eventos_candidatos {
+                    match fusionar_evento(&mapa_existentes, candidato.clone()) {
+                        ResultadoFusion::Aceptado => {
+                            insertar_evento_directo(conn, &candidato)?;
+                            let _ = persistencia_local::registrar_eventos_publicados(conn, &[candidato.id().to_string()], &lote_id);
+                            mapa_existentes.insert(candidato.id(), candidato);
+                            recibidos += 1;
+                        }
+                        ResultadoFusion::YaExistente => {}
+                        ResultadoFusion::RechazadoColision { id, motivo } => {
+                            rechazados += 1;
+                            motivo_rechazos.push(format!("Evento {} rechazado: {}", id, motivo));
+                        }
+                    }
+                }
+
+                persistencia_local::registrar_lote_procesado(conn, &lote_id, disp_remoto).map_err(|e| e.to_string())?;
+            }
+        }
+
+        // -------------------------------------------------------------
+        // 3. Enviar: empaquetar eventos locales no subidos
+        // -------------------------------------------------------------
+        let eventos_ya_publicados = persistencia_local::obtener_eventos_publicados(conn).map_err(|e| e.to_string())?;
+        let pendientes_subida = obtener_eventos_pendientes_subida(conn, &self.dispositivo_id, &eventos_ya_publicados)?;
+
+        let mut enviados = 0usize;
+        if !pendientes_subida.is_empty() {
+            let secuencia = persistencia_local::obtener_siguiente_secuencia_lote(conn).map_err(|e| e.to_string())?;
+            let nombre_lote = crate::adaptadores::generar_nombre_lote(&self.dispositivo_id, secuencia);
+
+            let ids: Vec<String> = pendientes_subida.iter().map(|(id, _)| id.clone()).collect();
+            let eventos_a_enviar: Vec<EventoLibro> = pendientes_subida.into_iter().map(|(_, ev)| ev).collect();
+
+            let json_bytes = serde_json::to_vec(&eventos_a_enviar).map_err(|e| format!("Error serializando eventos locales: {}", e))?;
+
+            let datos_a_escribir = if let Some(ref pass) = self.frase_paso {
+                infraestructura::empaquetar_archivo_cifrado(&json_bytes, pass)?
+            } else {
+                json_bytes
+            };
+
+            self.transporte.escribir_lote(&nombre_lote, &datos_a_escribir).map_err(|e| e.to_string())?;
+            persistencia_local::registrar_eventos_publicados(conn, &ids, &nombre_lote).map_err(|e| e.to_string())?;
+            persistencia_local::registrar_lote_procesado(conn, &nombre_lote, &self.dispositivo_id).map_err(|e| e.to_string())?;
+
+            enviados = eventos_a_enviar.len();
+        }
+
+        // -------------------------------------------------------------
+        // 4. Publicar: confirmar y empujar (si es Git)
+        // -------------------------------------------------------------
+        self.transporte.publicar_cambios().map_err(|e| e.to_string())?;
+
+        let fecha_ahora = chrono::Utc::now().to_rfc3339();
+        let _ = persistencia_local::guardar_sync_config(conn, "ultima_sincronizacion", &fecha_ahora);
+
+        Ok(InformeSyncDto {
+            enviados,
+            recibidos,
+            rechazados,
+            fecha: fecha_ahora,
+            motivo_rechazos,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
