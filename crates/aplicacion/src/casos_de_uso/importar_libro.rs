@@ -126,8 +126,8 @@ fn validar_cabecera(cabecera: &str) -> Result<usize, ErrorAplicacion> {
     }
 
     let version = partes[0];
-    if version != FORMATO_EXPORTACION_V1 {
-        if version.starts_with("CC_EXPORT_V") {
+    if version != FORMATO_EXPORTACION_V1 && version != "CC_BACKUP_V1" {
+        if version.starts_with("CC_EXPORT_V") || version.starts_with("CC_BACKUP_V") {
             return Err(validacion(
                 "archivo",
                 format!("Versión de formato de respaldo no soportada: {}", version),
