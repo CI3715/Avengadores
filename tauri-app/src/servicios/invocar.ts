@@ -46,12 +46,18 @@ function normalizarError(error: unknown): ErrorApp {
 
 // Llama a un comando de Rust y devuelve su respuesta con el tipo indicado (T).
 // Si falla, lanza un ErrorApp ya listo para mostrar en pantalla.
-export async function invocar<T>(comando: string, args?: InvokeArgs): Promise<T> {
+export async function invocar<T>(
+  comando: string,
+  args?: InvokeArgs,
+  { registrarDetalleError = true } = {},
+): Promise<T> {
   try {
     return await invoke<T>(comando, args);
   } catch (error) {
-    // El detalle técnico queda en la consola de desarrollo; al usuario le llega un mensaje claro.
-    console.error(`Error en el comando '${comando}':`, error);
+    // Las operaciones con datos sensibles pueden omitir el detalle del error en consola.
+    if (registrarDetalleError) {
+      console.error(`Error en el comando '${comando}':`, error);
+    }
     throw normalizarError(error);
   }
 }
