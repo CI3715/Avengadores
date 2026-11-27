@@ -40,6 +40,10 @@ impl TransporteCarpetaCompartida {
 }
 
 impl TransporteSincronizacion for TransporteCarpetaCompartida {
+    fn destino_id(&self) -> String {
+        format!("carpeta:{}", self.ruta_raiz.to_string_lossy())
+    }
+
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
         let dir_dispositivo = self.ruta_raiz.join(&self.dispositivo_id);
         fs::create_dir_all(&dir_dispositivo).map_err(|e| format!("Error al crear directorio de dispositivo: {}", e))?;

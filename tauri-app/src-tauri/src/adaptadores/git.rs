@@ -12,6 +12,7 @@ pub struct TransporteGit {
     pub dispositivo_id: String,
     pub url_remota: Option<String>,
     pub rama: String,
+    pub credenciales: Option<String>,
 }
 
 impl TransporteGit {
@@ -20,6 +21,16 @@ impl TransporteGit {
         dispositivo_id: impl Into<String>,
         url_remota: Option<String>,
         rama: Option<String>,
+    ) -> Result<Self, String> {
+        Self::nuevo_con_credenciales(ruta_repo, dispositivo_id, url_remota, rama, None)
+    }
+
+    pub fn nuevo_con_credenciales<P: AsRef<Path>>(
+        ruta_repo: P,
+        dispositivo_id: impl Into<String>,
+        url_remota: Option<String>,
+        rama: Option<String>,
+        credenciales: Option<String>,
     ) -> Result<Self, String> {
         let ruta = ruta_repo.as_ref().to_path_buf();
         fs::create_dir_all(&ruta).map_err(|e| format!("Error al crear directorio para repositorio Git: {}", e))?;
@@ -33,6 +44,7 @@ impl TransporteGit {
             let salida = Command::new("git")
                 .arg("init")
                 .arg(&ruta)
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output()
                 .map_err(|e| format!("Error al ejecutar git init: {}", e))?;
 
@@ -47,16 +59,19 @@ impl TransporteGit {
             let _ = Command::new("git")
                 .current_dir(&ruta)
                 .args(["branch", "-M", &branch])
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output();
 
             // Configurar usuario por defecto si no existe para evitar bloqueos
             let _ = Command::new("git")
                 .current_dir(&ruta)
                 .args(["config", "user.name", "Cuentas Claras Sync"])
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output();
             let _ = Command::new("git")
                 .current_dir(&ruta)
                 .args(["config", "user.email", "sync@cuentasclaras.local"])
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output();
         }
 
@@ -65,11 +80,13 @@ impl TransporteGit {
             let _ = Command::new("git")
                 .current_dir(&ruta)
                 .args(["remote", "remove", "origin"])
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output();
 
             let _ = Command::new("git")
                 .current_dir(&ruta)
                 .args(["remote", "add", "origin", url])
+                .env("GIT_TERMINAL_PROMPT", "0")
                 .output();
         }
 
@@ -78,7 +95,24 @@ impl TransporteGit {
             dispositivo_id: disp_id,
             url_remota,
             rama: branch,
+            credenciales,
         })
+    }
+
+    /// Construye una URL autenticada efímera si el remoto es HTTPS y hay credenciales en memoria,
+    /// sin guardarla jamás en el archivo de configuración en disco (INV-16).
+    fn url_efimera_autenticada(&self) -> Option<String> {
+        let url = self.url_remota.as_ref()?;
+        let creds = self.credenciales.as_ref()?.trim();
+        if creds.is_empty() {
+            return Some(url.clone());
+        }
+        if url.starts_with("https://") {
+            let rest = &url["https://".len()..];
+            Some(format!("https://{}@{}", creds, rest))
+        } else {
+            Some(url.clone())
+        }
     }
 
     fn normalizar_nombre_lote(lote_id: &str) -> (String, String) {
@@ -104,15 +138,21 @@ impl TransporteGit {
             return Ok(());
         }
 
+        let remote_target = self.url_efimera_autenticada().unwrap_or_else(|| "origin".to_string());
+
         let salida = Command::new("git")
             .current_dir(&self.ruta_repo)
-            .args(["pull", "--rebase", "origin", &self.rama])
+            .args(["pull", "--rebase", &remote_target, &self.rama])
+            .env("GIT_TERMINAL_PROMPT", "0")
             .output();
 
         match salida {
             Ok(s) => {
                 if !s.status.success() {
                     let err = String::from_utf8_lossy(&s.stderr);
+                    if err.contains("Authentication failed") || err.contains("Permission denied") || err.contains("terminal prompts disabled") {
+                        return Err(super::formatear_error_transporte("AuthFailed"));
+                    }
                     // Si el remoto está vacío aún o es nuevo, no es error fatal
                     if !err.contains("couldn't find remote ref") && !err.contains("no such ref") {
                         return Err(super::formatear_error_transporte("Unreachable"));
@@ -217,56 +257,68 @@ impl TransporteSincronizacion for TransporteGit {
         Ok(dispositivos)
     }
 
+    fn destino_id(&self) -> String {
+        if let Some(ref url) = self.url_remota {
+            format!("git:{}:{}", url, self.rama)
+        } else {
+            format!("git:{}:{}", self.ruta_repo.to_string_lossy(), self.rama)
+        }
+    }
+
+    fn sincronizar_entrada(&self) -> Result<(), String> {
+        self.sincronizar_remoto_entrada()
+    }
+
     fn publicar_cambios(&self) -> Result<(), String> {
-        // 1. Git add de los archivos del dispositivo
+        // 1. Git add acotado a los archivos de sincronización del dispositivo
         let dir_dispositivo = self.ruta_repo.join(&self.dispositivo_id);
-        if !dir_dispositivo.exists() {
-            return Ok(());
+        if dir_dispositivo.exists() {
+            let _ = Command::new("git")
+                .current_dir(&self.ruta_repo)
+                .args(["add", &self.dispositivo_id])
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .output()
+                .map_err(|e| format!("Error al ejecutar git add: {}", e))?;
         }
 
-        let _ = Command::new("git")
-            .current_dir(&self.ruta_repo)
-            .args(["add", &self.dispositivo_id])
-            .output()
-            .map_err(|e| format!("Error al ejecutar git add: {}", e))?;
-
-        // 2. Verificar si hay cambios pendientes por commitear
+        // 2. Verificar si hay cambios en el índice por commitear
         let status_out = Command::new("git")
             .current_dir(&self.ruta_repo)
-            .args(["status", "--porcelain"])
+            .args(["diff", "--cached", "--name-only"])
+            .env("GIT_TERMINAL_PROMPT", "0")
             .output()
             .map_err(|e| format!("Error al consultar git status: {}", e))?;
 
-        let status_str = String::from_utf8_lossy(&status_out.stdout);
-        if status_str.trim().is_empty() {
-            // Nada que commitear
-            return Ok(());
+        let staged_str = String::from_utf8_lossy(&status_out.stdout);
+        if !staged_str.trim().is_empty() {
+            // 3. Crear commit con mensaje semántico ADR-17
+            let mensaje = super::construir_mensaje_commit_sync(&self.dispositivo_id, 1);
+            let commit_res = Command::new("git")
+                .current_dir(&self.ruta_repo)
+                .args(["commit", "-m", &mensaje])
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .output()
+                .map_err(|e| format!("Error al ejecutar git commit: {}", e))?;
+
+            if !commit_res.status.success() {
+                return Err(format!(
+                    "Fallo al confirmar cambios Git: {}",
+                    String::from_utf8_lossy(&commit_res.stderr)
+                ));
+            }
         }
 
-        // 3. Crear commit con mensaje semántico ADR-17
-        let mensaje = super::construir_mensaje_commit_sync(&self.dispositivo_id, 1);
-        let commit_res = Command::new("git")
-            .current_dir(&self.ruta_repo)
-            .args(["commit", "-m", &mensaje])
-            .output()
-            .map_err(|e| format!("Error al ejecutar git commit: {}", e))?;
-
-        if !commit_res.status.success() {
-            return Err(format!(
-                "Fallo al confirmar cambios Git: {}",
-                String::from_utf8_lossy(&commit_res.stderr)
-            ));
-        }
-
-        // 4. Si hay URL remota, push con reintentos
+        // 4. Si hay URL remota, push con reintentos (cubre commits recién hechos o pendientes)
         if self.url_remota.is_some() {
+            let remote_target = self.url_efimera_autenticada().unwrap_or_else(|| "origin".to_string());
             let max_reintentos = 3;
             let mut exito = false;
 
             for intento in 1..=max_reintentos {
                 let push_res = Command::new("git")
                     .current_dir(&self.ruta_repo)
-                    .args(["push", "-u", "origin", &self.rama])
+                    .args(["push", "-u", &remote_target, &self.rama])
+                    .env("GIT_TERMINAL_PROMPT", "0")
                     .output();
 
                 match push_res {
@@ -276,14 +328,15 @@ impl TransporteSincronizacion for TransporteGit {
                     }
                     Ok(out) => {
                         let err_msg = String::from_utf8_lossy(&out.stderr);
-                        if err_msg.contains("Authentication failed") || err_msg.contains("Permission denied") {
+                        if err_msg.contains("Authentication failed") || err_msg.contains("Permission denied") || err_msg.contains("terminal prompts disabled") {
                             return Err(super::formatear_error_transporte("AuthFailed"));
                         }
 
-                        // Reintento: pull rebase y volver a intentar
+                        // Reintento: pull rebase y volver a intentar push
                         let _ = Command::new("git")
                             .current_dir(&self.ruta_repo)
-                            .args(["pull", "--rebase", "origin", &self.rama])
+                            .args(["pull", "--rebase", &remote_target, &self.rama])
+                            .env("GIT_TERMINAL_PROMPT", "0")
                             .output();
                     }
                     Err(_) => {
