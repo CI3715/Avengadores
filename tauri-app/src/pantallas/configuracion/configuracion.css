@@ -56,3 +56,113 @@
     grid-template-columns: 1fr;
   }
 }
+
+.configuracion-formulario-copia {
+  display: grid;
+  gap: 14px;
+}
+
+.configuracion-tipos-copia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.configuracion-tipos-copia legend {
+  margin-bottom: 6px;
+}
+
+.configuracion-tipo-copia {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  font-size: 13px;
+}
+
+.configuracion-tipo-copia:has(input:checked) {
+  border-color: var(--color-primario);
+  background-color: var(--color-primario-suave);
+}
+
+.configuracion-tipo-copia input {
+  accent-color: var(--color-primario);
+}
+
+.configuracion-selector-archivo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-borde-fuerte);
+  border-radius: var(--radio);
+  font-size: 13px;
+}
+
+.campo--error .configuracion-selector-archivo {
+  border-color: var(--color-error);
+}
+
+.configuracion-selector-archivo p {
+  flex: 1 1 145px;
+  color: var(--color-texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.configuracion-aviso-copia {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radio);
+  background-color: var(--color-advertencia-suave);
+  color: var(--color-advertencia-texto);
+  font-size: 13px;
+}
+
+.configuracion-aviso-copia svg {
+  flex: none;
+}
+
+.configuracion-ruta-copia,
+.configuracion-rechazos-copia li {
+  overflow-wrap: anywhere;
+}
+
+.configuracion-resultado-copia {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.configuracion-resultado-copia > div {
+  padding: 10px;
+  text-align: center;
+}
+
+.configuracion-resultado-copia dt {
+  color: var(--color-texto-suave);
+  font-size: 12px;
+}
+
+.configuracion-resultado-copia dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.configuracion-rechazos-copia {
+  font-size: 13px;
+}
+
+.configuracion-rechazos-copia ul {
+  margin-top: 6px;
+  padding-inline-start: 18px;
+}

@@ -1,9 +1,22 @@
+import { useRef, useState } from "react";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
+import FormularioExportacion from "./FormularioExportacion";
+import FormularioImportacion from "./FormularioImportacion";
 import "./configuracion.css";
 
 function ConfiguracionPantalla() {
+  const [modalCopia, setModalCopia] = useState<"exportar" | "importar" | null>(null);
+  const botonExportar = useRef<HTMLButtonElement>(null);
+  const botonImportar = useRef<HTMLButtonElement>(null);
+
+  function cerrarModalCopia() {
+    setModalCopia(null);
+    const boton = modalCopia === "exportar" ? botonExportar : botonImportar;
+    boton.current?.focus();
+  }
+
   return (
     <>
       <CabeceraPagina
@@ -30,7 +43,7 @@ function ConfiguracionPantalla() {
                 <span className="icono-suave"><Icono nombre="exportar" /></span>
               </header>
               <p>Incluye tus cuentas, movimientos, monedas y tasas. Puedes proteger la copia con una frase de paso.</p>
-              <button type="button" className="boton boton--primario" disabled>
+              <button type="button" className="boton boton--primario" ref={botonExportar} onClick={() => setModalCopia("exportar")}>
                 <Icono nombre="exportar" />
                 Exportar copia
               </button>
@@ -45,7 +58,7 @@ function ConfiguracionPantalla() {
                 <span className="icono-suave"><Icono nombre="importar" /></span>
               </header>
               <p>Agrega los eventos de una copia a tu libro actual y conserva los que ya tienes sin duplicarlos.</p>
-              <button type="button" className="boton boton--primario" disabled>
+              <button type="button" className="boton boton--primario" ref={botonImportar} onClick={() => setModalCopia("importar")}>
                 <Icono nombre="importar" />
                 Importar copia
               </button>
@@ -81,6 +94,9 @@ function ConfiguracionPantalla() {
           El servidor de Cuentas Claras no recibe tu libro personal.
         </p>
       </div>
+
+      {modalCopia === "exportar" && <FormularioExportacion onCerrar={cerrarModalCopia} />}
+      {modalCopia === "importar" && <FormularioImportacion onCerrar={cerrarModalCopia} />}
     </>
   );
 }

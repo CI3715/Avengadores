@@ -1398,6 +1398,7 @@ fn importar_copia_seguridad(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Resolucion del directorio de datos estandar segun la plataforma (RES-05, RNF-12).
             let app_data = app
