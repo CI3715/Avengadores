@@ -11,6 +11,7 @@ import type {
   ResultadoSincronizacionPersonalDto,
 } from "../tipos/sincronizacionPersonal";
 import { esUrlGitValida } from "../utilidades/destinoSincronizacionPersonal";
+import { useAvisarCambioLibro } from "./useCambiosLibro";
 
 type Operacion = "cargando" | "guardando" | "sincronizando";
 
@@ -50,13 +51,21 @@ function cambioDestino(
       (anterior.url_git !== nuevo.url_git || (anterior.rama_git || "main") !== nuevo.rama_git));
 }
 
-export function useSincronizacionPersonal(visible: boolean) {
+function puedeSincronizar(configuracion: ConfiguracionSincronizacionPersonalDto | null): boolean {
+  return Boolean(configuracion?.tipo_destino && configuracion.ruta_destino &&
+    configuracion.tiene_frase_paso &&
+    (configuracion.tipo_destino !== "GIT" || esUrlGitValida(configuracion.url_git ?? "")));
+}
+
+export function useSincronizacionPersonal() {
+  const avisarCambioLibro = useAvisarCambioLibro();
   const [configuracion, setConfiguracion] = useState<ConfiguracionSincronizacionPersonalDto | null>(null);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoSincronizacionPersonalDto | null>(null);
   const [fallo, setFallo] = useState<FalloSincronizacion | null>(null);
   const [operacion, setOperacion] = useState<Operacion | null>(null);
   const enCurso = useRef(false);
+  const arranqueIniciado = useRef(false);
 
   const iniciar = useCallback((siguiente: Operacion) => {
     if (enCurso.current) return false;
@@ -74,25 +83,24 @@ export function useSincronizacionPersonal(visible: boolean) {
     setErrorCarga(null);
     try {
       const leida = await obtenerConfiguracionSincronizacionPersonal();
-      setConfiguracion(ignorarFechaAnterior ? { ...leida, ultima_sincronizacion: null } : leida);
+      const vigente = ignorarFechaAnterior ? { ...leida, ultima_sincronizacion: null } : leida;
+      setConfiguracion(vigente);
+      return vigente;
     } catch {
       setConfiguracion(null);
       setErrorCarga("No se pudo leer la configuración de sincronización personal.");
+      return null;
     }
   }, []);
 
   const cargar = useCallback(async () => {
-    if (!iniciar("cargando")) return;
+    if (!iniciar("cargando")) return null;
     try {
-      await leerConfiguracion();
+      return await leerConfiguracion();
     } finally {
       terminar();
     }
   }, [iniciar, leerConfiguracion, terminar]);
-
-  useEffect(() => {
-    if (visible && !configuracion && !errorCarga) void cargar();
-  }, [visible, configuracion, errorCarga, cargar]);
 
   async function guardar(payload: ConfigurarSincronizacionPersonalPayload) {
     if (!iniciar("guardando")) {
@@ -109,22 +117,32 @@ export function useSincronizacionPersonal(visible: boolean) {
     }
   }
 
-  const destinoListo = Boolean(configuracion?.tipo_destino && configuracion.ruta_destino &&
-    configuracion.tiene_frase_paso &&
-    (configuracion.tipo_destino !== "GIT" || esUrlGitValida(configuracion.url_git ?? "")));
+  const destinoListo = puedeSincronizar(configuracion);
 
-  async function sincronizar() {
-    if (!destinoListo || !iniciar("sincronizando")) return;
+  const ejecutarSincronizacion = useCallback(async (destino: ConfiguracionSincronizacionPersonalDto | null) => {
+    if (!puedeSincronizar(destino) || !iniciar("sincronizando")) return;
     setFallo(null);
     try {
       const informe = await sincronizarLibroPersonal();
       setResultado(informe);
       setConfiguracion((previa) => previa && { ...previa, ultima_sincronizacion: informe.fecha });
+      if (informe.recibidos > 0) avisarCambioLibro("personal");
     } catch (e) {
       setFallo(interpretarFallo(e as ErrorApp));
     } finally {
       terminar();
     }
+  }, [iniciar, terminar, avisarCambioLibro]);
+
+  // La configuración se lee al abrir la app. StrictMode puede repetir el efecto en desarrollo.
+  useEffect(() => {
+    if (arranqueIniciado.current) return;
+    arranqueIniciado.current = true;
+    void cargar().then(ejecutarSincronizacion);
+  }, [cargar, ejecutarSincronizacion]);
+
+  function sincronizar() {
+    return ejecutarSincronizacion(configuracion);
   }
 
   return { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, sincronizar };

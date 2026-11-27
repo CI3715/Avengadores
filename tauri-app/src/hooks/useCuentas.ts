@@ -2,7 +2,7 @@
 // También se recarga sola cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { crearCuenta as crearCuentaServicio, listarCuentas } from "../servicios/cuentasServicio";
-import { useAlCambiarLibro } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import type { CrearCuentaPayload, CuentaDto, ResumenCuentasDto } from "../tipos/cuenta";
 import type { ErrorApp } from "../tipos/errores";
 

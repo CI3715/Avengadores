@@ -15,7 +15,8 @@ import {
   obtenerCuentaGrupo,
 } from "../servicios/sincronizacionServicio";
 import { useSesion } from "./useSesion";
-import { useAlCambiarLibro, useSincronizacion } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useSincronizacion } from "./useSincronizacion";
 import type { CuentaDto } from "../tipos/cuenta";
 import type { GrupoDto } from "../tipos/grupo";
 import type { GastoEnColaDto, PartePendienteDto } from "../tipos/sincronizacion";
@@ -103,7 +104,7 @@ export function useBandejaSincronizacion(verLocal: boolean, verGrupos: boolean) 
   }, [verLocal, verGrupos, recargarLocal, recargarGrupos]);
 
   // Si la sincronización trajo partes o envió la cola, la bandeja cambió
-  useAlCambiarLibro(recargar);
+  useAlCambiarLibro(recargar, "compartido");
 
   // Elige o cambia la cuenta del grupo. Devuelve cuántas partes pendientes se aplicaron en ese momento.
   // Lanza ErrorApp si Rust no acepta la cuenta (por ejemplo, de otra moneda).

@@ -1,6 +1,7 @@
 // useTasas.ts — Hook de las pantallas de tasas de cambio (Entrega 4).
 // Carga las tasas registradas (todas, o solo las de un par como "USD/VES") y expone
 // { tasas, cargando, error, recargar, registrarTasa, eliminarTasa }. Después de registrar o eliminar vuelve a pedir la lista al núcleo.
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useCallback, useEffect, useState } from "react";
 import {
   eliminarTasa as eliminarTasaServicio,
@@ -32,6 +33,8 @@ export function useTasas(par?: string) {
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  useAlCambiarLibro(recargar, "personal");
 
   // Registra una tasa y recarga la lista.
   // Si el núcleo la rechaza, lanza el ErrorApp para que el formulario muestre el mensaje.

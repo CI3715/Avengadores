@@ -9,6 +9,7 @@
 // Toda la lógica (cola, cursor, aplicar cada parte una sola vez) la hace Rust; aquí solo se llama y se muestra el resultado.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { obtenerEstadoSincronizacion, sincronizarAhora } from "../servicios/sincronizacionServicio";
+import { useAvisarCambioLibro } from "./useCambiosLibro";
 import { useSesion } from "./useSesion";
 import type { EstadoSincronizacionDto, ResultadoSincronizacionDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
@@ -44,7 +45,6 @@ interface ValorSincronizacion {
   gastosRechazados: number;            // gastos que el servidor rechazó
   mensajeError: string | null;
   ultimoResultado: ResultadoSincronizacionDto | null;
-  version: number;                     // cambia cuando el libro recibió movimientos: las pantallas se recargan
   sincronizar: () => Promise<ResultadoSincronizacionDto | null>;
   refrescarEstado: () => Promise<void>; // vuelve a leer contadores y última fecha (sin llamar al servidor)
   avisarCambioLocal: () => void;        // el libro cambió por una acción local (ej. elegir la cuenta de un grupo)
@@ -60,7 +60,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
   const [resumen, setResumen] = useState<EstadoSincronizacionDto | null>(null);
   const [mensajeError, setMensajeError] = useState<string | null>(null);
   const [ultimoResultado, setUltimoResultado] = useState<ResultadoSincronizacionDto | null>(null);
-  const [version, setVersion] = useState(0);
+  const avisarCambioLibro = useAvisarCambioLibro();
 
   // Sincronización en curso (para no lanzar otra en paralelo) y el estado de la sesión, sin rehacer las funciones
   const enCurso = useRef<Promise<ResultadoSincronizacionDto | null> | null>(null);
@@ -77,7 +77,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const avisarCambioLocal = useCallback(() => setVersion((actual) => actual + 1), []);
+  const avisarCambioLocal = useCallback(() => avisarCambioLibro("compartido"), [avisarCambioLibro]);
 
   const sincronizar = useCallback((): Promise<ResultadoSincronizacionDto | null> => {
     if (enCurso.current) return enCurso.current;
@@ -102,7 +102,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
           resultado.gastos_despachados_offline > 0 ||
           resultado.descartados > 0
         ) {
-          setVersion((actual) => actual + 1);
+          avisarCambioLocal();
         }
         await refrescarEstado();
         return resultado;
@@ -126,7 +126,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
 
     enCurso.current = tarea;
     return tarea;
-  }, [refrescarEstado, marcarSesionVencida, comprobarSesion]);
+  }, [refrescarEstado, marcarSesionVencida, comprobarSesion, avisarCambioLocal]);
 
   // Al tener sesión (al abrir la app o al iniciar sesión) se leen los contadores y se sincroniza.
   // Al cerrar sesión se olvidan los datos del usuario anterior.
@@ -185,7 +185,6 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
         gastosRechazados: resumen?.gastos_rechazados ?? 0,
         mensajeError,
         ultimoResultado,
-        version,
         sincronizar,
         refrescarEstado,
         avisarCambioLocal,
@@ -203,17 +202,4 @@ export function useSincronizacion(): ValorSincronizacion {
     throw new Error("useSincronizacion debe usarse dentro de <SincronizacionProvider>");
   }
   return valor;
-}
-
-// Ejecuta `accion` (ej. recargar) cada vez que el libro recibe movimientos nuevos, sin ejecutarla al montar.
-// La usan los hooks de Mis cuentas, del detalle de cuenta y de Patrimonio para mostrar los saldos al día.
-export function useAlCambiarLibro(accion: () => void) {
-  const { version } = useSincronizacion();
-  const versionVista = useRef(version);
-  useEffect(() => {
-    if (version !== versionVista.current) {
-      versionVista.current = version;
-      accion();
-    }
-  }, [version, accion]);
 }

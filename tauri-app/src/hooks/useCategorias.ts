@@ -1,5 +1,6 @@
 // useCategorias.ts — Hook que carga el catálogo de categorías (de fábrica + personalizadas) y expone { categorias, cargando, error, recargar, crearCategoria }.
 // Lo usa el formulario de movimiento para llenar el selector de categoría.
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useCallback, useEffect, useState } from "react";
 import { crearCategoria as crearCategoriaServicio, listarCategorias } from "../servicios/categoriasServicio";
 import type { CategoriaDto, CrearCategoriaPayload } from "../tipos/categoria";
@@ -27,6 +28,8 @@ export function useCategorias() {
   useEffect(() => {
     recargar();
   }, [recargar]);
+
+  useAlCambiarLibro(recargar, "personal");
 
   // Crea una categoría personalizada y recarga la lista.
   // Devuelve la categoría creada para que el formulario pueda dejarla seleccionada.

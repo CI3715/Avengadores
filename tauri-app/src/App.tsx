@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { SesionProvider } from "./hooks/useSesion";
 import { SincronizacionProvider } from "./hooks/useSincronizacion";
+import { CambiosLibroProvider } from "./hooks/useCambiosLibro";
 import { useSincronizacionPersonal } from "./hooks/useSincronizacionPersonal";
 import { usePantallaCompleta } from "./hooks/usePantallaCompleta";
 import SideBar from "./componentes/layout/SideBar";
@@ -36,12 +37,12 @@ export type Pantalla =
   | "sincronizacion"
   | "configuracion";
 
-function App() {
+function ContenidoApp() {
   // F11 alterna la pantalla completa; Escape sale de ella (si no hay una ventana emergente abierta)
   usePantallaCompleta();
 
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
-  const sincronizacionPersonal = useSincronizacionPersonal(pantalla === "configuracion");
+  const sincronizacionPersonal = useSincronizacionPersonal();
   // id de la cuenta que se está viendo en el detalle (null si no hay ninguna abierta)
   const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);
   // Fuente y par cuyo historial se está viendo (null si no hay ninguno abierto)
@@ -149,4 +150,10 @@ function App() {
   );
 }
 
-export default App
+export default function App() {
+  return (
+    <CambiosLibroProvider>
+      <ContenidoApp />
+    </CambiosLibroProvider>
+  );
+}

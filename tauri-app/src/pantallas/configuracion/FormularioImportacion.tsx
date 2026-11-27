@@ -4,6 +4,7 @@ import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import Icono from "../../componentes/comunes/Icono";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Modal from "../../componentes/comunes/Modal";
+import { useAvisarCambioLibro } from "../../hooks/useCambiosLibro";
 import { importarCopiaSeguridad, inspeccionarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ResumenImportacionDto } from "../../tipos/copiaSeguridad";
 import type { ErrorApp } from "../../tipos/errores";
@@ -40,6 +41,7 @@ function interpretarError({ campo, mensaje }: ErrorApp): ErroresImportacion {
 }
 
 function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
+  const avisarCambioLibro = useAvisarCambioLibro();
   const [archivo, setArchivo] = useState<ArchivoSeleccionado | null>(null);
   const [frase, setFrase] = useState("");
   const [ocupacion, setOcupacion] = useState<"selector" | "importacion" | null>(null);
@@ -98,6 +100,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       });
       setFrase("");
       setResultado(resumen);
+      if (resumen.nuevos > 0) avisarCambioLibro("personal");
     } catch (e) {
       const erroresImportacion = interpretarError(e as ErrorApp);
       if (erroresImportacion.frase_paso && archivo.cifrada === false) {

@@ -3,7 +3,7 @@
 // También se recarga solo cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { consultarPatrimonio } from "../servicios/patrimonioServicio";
-import { useAlCambiarLibro } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import type { PatrimonioDto } from "../tipos/patrimonio";
 import type { ErrorApp } from "../tipos/errores";
 

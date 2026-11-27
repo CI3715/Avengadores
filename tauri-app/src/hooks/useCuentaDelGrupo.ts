@@ -12,7 +12,8 @@ import {
   listarPartesPendientes,
   obtenerCuentaGrupo,
 } from "../servicios/sincronizacionServicio";
-import { useAlCambiarLibro, useSincronizacion } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useSincronizacion } from "./useSincronizacion";
 import type { CuentaDto } from "../tipos/cuenta";
 import type { PartePendienteDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
@@ -48,7 +49,7 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
   }, [recargar]);
 
   // Si la sincronización trajo partes de este grupo, se actualiza el aviso
-  useAlCambiarLibro(recargar);
+  useAlCambiarLibro(recargar, "compartido");
 
   // Elige o cambia la cuenta. Devuelve cuántas partes pendientes se aplicaron en ese momento.
   // Lanza ErrorApp si Rust no acepta la cuenta (por ejemplo, de otra moneda).

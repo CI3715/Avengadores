@@ -6,6 +6,7 @@
 // una tasa con ella (se recupera del historial de tasas). Cuando el núcleo tenga los comandos listar_fuentes y
 // crear_fuente, se cambia solo este hook: cargar con listar_fuentes y guardar con crear_fuente en agregarFuente.
 import { useCallback, useEffect, useState } from "react";
+import { useVersionLibro } from "./useCambiosLibro";
 import { listarTasas } from "../servicios/tasasServicio";
 import { FUENTES_DE_FABRICA, claveFuente } from "../utilidades/fuentes";
 
@@ -25,11 +26,14 @@ export function useFuentes() {
   const [fuentes, setFuentes] = useState<string[]>(FUENTES_DE_FABRICA);
   const [cargando, setCargando] = useState(true);
 
-  // Al abrir, suma las fuentes de las tasas guardadas (incluidas las eliminadas, para no perder fuentes ya usadas)
+  const versionLibro = useVersionLibro("personal");
+
+  // Al abrir o incorporar eventos al libro, suma las fuentes de las tasas guardadas (incluidas las eliminadas, para no perder fuentes ya usadas)
   useEffect(() => {
     // Evita actualizar el estado si la ventana se cerró antes de que llegara la respuesta
     let activo = true;
 
+    setCargando(true);
     listarTasas()
       .then((tasas) => {
         if (activo) setFuentes((actuales) => unirSinRepetir(actuales, tasas.map((t) => t.fuente)));
@@ -43,7 +47,7 @@ export function useFuentes() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [versionLibro]);
 
   // Agrega una fuente a la lista y devuelve cómo quedó escrita.
   // Si ya existía (ej. se escribe "bcv" y está "BCV"), no la repite y devuelve la que ya estaba.

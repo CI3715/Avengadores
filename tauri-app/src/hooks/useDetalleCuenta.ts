@@ -4,7 +4,7 @@
 // También se recarga solo cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { obtenerDetalleCuenta } from "../servicios/cuentasServicio";
-import { useAlCambiarLibro } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import {
   corregirMovimiento as corregirMovimientoServicio,
   registrarMovimiento as registrarMovimientoServicio,

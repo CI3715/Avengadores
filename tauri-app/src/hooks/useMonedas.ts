@@ -1,5 +1,6 @@
 // useMonedas.ts — Hook que carga el catálogo de monedas al montar (vía monedasServicio) y expone
 // { monedas, cargando, error, recargar, crearMoneda }. Lo usan los formularios (nueva cuenta, nueva tasa) y el catálogo de "Monedas y tasas".
+import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { crearMoneda as crearMonedaServicio, listarMonedas } from "../servicios/monedasServicio";
 import type { CrearMonedaPayload, MonedaDto } from "../tipos/moneda";
@@ -36,6 +37,8 @@ export function useMonedas() {
       activo.current = false;
     };
   }, [recargar]);
+
+  useAlCambiarLibro(recargar, "personal");
 
   // Crea una moneda propia y recarga el catálogo.
   // Si el núcleo la rechaza, lanza el ErrorApp para que el formulario muestre el mensaje.

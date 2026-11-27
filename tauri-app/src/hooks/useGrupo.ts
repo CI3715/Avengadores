@@ -15,7 +15,8 @@ import { useCallback, useEffect, useState } from "react";
 import { invitarMiembroGrupo, obtenerGrupo, registrarGasto as registrarGastoServicio } from "../servicios/gruposServicio";
 import { listarColaOffline, registrarGastoGrupoOffline } from "../servicios/sincronizacionServicio";
 import { useSesion } from "./useSesion";
-import { useAlCambiarLibro, useSincronizacion } from "./useSincronizacion";
+import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useSincronizacion } from "./useSincronizacion";
 import type { GrupoDetalleDto, RegistrarGastoPayload } from "../tipos/grupo";
 import type { GastoEnColaDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
@@ -81,7 +82,7 @@ export function useGrupo(grupoId: string, activo: boolean) {
   const recargarSiActivo = useCallback(() => {
     if (activo) recargar();
   }, [activo, recargar]);
-  useAlCambiarLibro(recargarSiActivo);
+  useAlCambiarLibro(recargarSiActivo, "compartido");
 
   // Se estaba mostrando la copia guardada y la sincronización volvió a funcionar: se pide el grupo en vivo
   const esCopiaLocal = detalle?.es_copia_local ?? false;
