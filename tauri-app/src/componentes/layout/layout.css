@@ -122,7 +122,7 @@
 
 /* ---------- Aviso "Primero, tu privacidad." ---------- */
 
-/* El pie coloca Configuración y el aviso al fondo de la barra. */
+/* El pie coloca Copia de seguridad y el aviso al fondo de la barra. */
 .sidebar-pie {
   display: grid;
   gap: 12px;

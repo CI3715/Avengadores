@@ -207,13 +207,13 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
           </CampoFormulario>
         )}
         {fraseGuardada ? (
-          <p className="campo-mensaje"><Icono nombre="candado" tamano={14} />Ya hay una frase de paso guardada.</p>
+          <p className="campo-mensaje"><Icono nombre="candado" tamano={14} />Ya hay una contraseña de sincronización guardada.</p>
         ) : (
           <CampoFormulario
-            etiqueta="Frase de paso"
+            etiqueta="Contraseña de sincronización"
             htmlFor="destino-frase"
             error={errores.frase_paso}
-            ayuda="Mínimo 12 caracteres. Usa la misma frase en los dispositivos que compartan este libro."
+            ayuda="Mínimo 12 caracteres. Usa la misma contraseña en todos los dispositivos que compartan este libro."
           >
             <input
               id="destino-frase"

@@ -1,6 +1,6 @@
 // SideBar.tsx — Barra lateral de navegación: nombre de la app, sección "Espacio personal" (Mis cuentas, Patrimonio,
 // Monedas y tasas), sección "Espacio compartido" (Amigos, Grupos y Sincronización; con candado si no hay sesión) y, abajo,
-// la opción Configuración y el aviso "Primero, tu privacidad.".
+// la opción Copia de seguridad y el aviso "Primero, tu privacidad.".
 // Solo presenta y avisa a App qué pantalla se eligió; no contiene reglas de negocio.
 import SideBarButton from "./SideBarButton";
 import Icono from "../comunes/Icono";
@@ -98,8 +98,8 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
       <div className="sidebar-pie">
         <nav className="sidebar-nav" aria-label="Ajustes de la aplicación">
           <SideBarButton
-            texto="Configuración"
-            icono="engranaje"
+            texto="Copia de seguridad"
+            icono="respaldo"
             activo={pantallaActiva === "configuracion"}
             onClick={() => onNavegar("configuracion")}
           />

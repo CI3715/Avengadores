@@ -36,7 +36,7 @@ function interpretarFallo({ campo, mensaje }: ErrorApp): FalloSincronizacion {
     return { tipo: "error", mensaje: `El lote usa la versión ${version[1]} y esta aplicación admite la versión ${version[2]}.` };
   }
   if (mensaje === "Frase de paso incorrecta o archivo dañado" || mensaje === "Frase de paso incorrecta o archivo dañado.") {
-    return { tipo: "error", mensaje: "Frase de paso incorrecta o archivo dañado." };
+    return { tipo: "error", mensaje: "Contraseña incorrecta o archivo dañado." };
   }
   return { tipo: "error", mensaje: "No se pudo sincronizar el libro. Revisa el destino e intenta de nuevo." };
 }

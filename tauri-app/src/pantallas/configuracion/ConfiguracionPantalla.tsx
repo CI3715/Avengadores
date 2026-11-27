@@ -21,14 +21,14 @@ function ConfiguracionPantalla({ sincronizacionPersonal }: { sincronizacionPerso
   return (
     <>
       <CabeceraPagina
-        titulo="Configuración"
+        titulo="Copia de seguridad"
         subtitulo="Respalda tu libro personal y mantenlo actualizado entre tus propios dispositivos."
       />
 
       <div className="page-contenido">
         <section className="configuracion-seccion" aria-labelledby="configuracion-copias">
           <div>
-            <h2 id="configuracion-copias">Copias de seguridad</h2>
+            <h2 id="configuracion-copias">Exportar e importar</h2>
             <p className="configuracion-descripcion">
               Exporta todos los eventos de tu libro o recupera una copia existente.
             </p>
@@ -43,7 +43,7 @@ function ConfiguracionPantalla({ sincronizacionPersonal }: { sincronizacionPerso
                 </div>
                 <span className="icono-suave"><Icono nombre="exportar" /></span>
               </header>
-              <p>Incluye tus cuentas, movimientos, monedas y tasas. Puedes proteger la copia con una frase de paso.</p>
+              <p>Incluye tus cuentas, movimientos, monedas y tasas. Puedes proteger la copia con una contraseña.</p>
               <button type="button" className="boton boton--primario" ref={botonExportar} onClick={() => setModalCopia("exportar")}>
                 <Icono nombre="exportar" />
                 Exportar copia

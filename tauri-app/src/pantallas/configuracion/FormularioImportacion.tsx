@@ -11,7 +11,7 @@ import type { ErrorApp } from "../../tipos/errores";
 import SelectorRuta from "./SelectorRuta";
 
 const ID_FORMULARIO = "formulario-importacion";
-const ERROR_FRASE = "Frase de paso incorrecta o archivo dañado.";
+const ERROR_FRASE_BACKEND = "Frase de paso incorrecta o archivo dañado";
 
 interface ArchivoSeleccionado {
   ruta: string;
@@ -25,8 +25,8 @@ function interpretarError({ campo, mensaje }: ErrorApp): ErroresImportacion {
   if (version) {
     return { archivo: `La copia usa la versión ${version[1]} y esta aplicación admite la versión ${version[2]}.` };
   }
-  if (mensaje === ERROR_FRASE || `${mensaje}.` === ERROR_FRASE) {
-    return { frase_paso: ERROR_FRASE };
+  if (mensaje === ERROR_FRASE_BACKEND || mensaje === `${ERROR_FRASE_BACKEND}.`) {
+    return { frase_paso: "Contraseña incorrecta o archivo dañado." };
   }
   if (campo === "archivo" || campo === "ruta_archivo") {
     return { archivo: "No se pudo leer la copia. Comprueba que el archivo esté disponible." };
@@ -35,7 +35,7 @@ function interpretarError({ campo, mensaje }: ErrorApp): ErroresImportacion {
     return { archivo: "La copia está dañada, contiene eventos inválidos o usa un formato incompatible." };
   }
   if (campo === "frase_paso" || campo === "frase_de_paso") {
-    return { frase_paso: "Escribe la frase de paso de la copia." };
+    return { frase_paso: "Escribe la contraseña del respaldo." };
   }
   return { general: "No se pudo procesar la copia de seguridad. Intenta de nuevo." };
 }
@@ -87,7 +87,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       return;
     }
     if (archivo.cifrada === true && frase.length === 0) {
-      setErrores({ frase_paso: "Escribe la frase de paso de la copia." });
+      setErrores({ frase_paso: "Escribe la contraseña del respaldo." });
       return;
     }
 
@@ -166,10 +166,10 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
         />
         {pedirFrase && (
           <CampoFormulario
-            etiqueta="Frase de paso"
+            etiqueta="Contraseña del respaldo"
             htmlFor="importacion-frase"
             error={errores.frase_paso}
-            ayuda={archivo.cifrada === null ? "Si la copia está cifrada, escribe aquí su frase de paso." : undefined}
+            ayuda={archivo.cifrada === null ? "Si la copia está cifrada, escribe su contraseña." : undefined}
           >
             <input
               id="importacion-frase"

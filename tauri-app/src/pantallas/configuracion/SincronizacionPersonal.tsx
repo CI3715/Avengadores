@@ -103,7 +103,7 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
         {!destinoListo && (
           <p className="configuracion-aviso-copia">
             <Icono nombre="alerta" tamano={16} />
-            Completa el destino y guarda una frase de paso antes de sincronizar.
+            Completa el destino y guarda una contraseña de sincronización.
           </p>
         )}
 

@@ -63,7 +63,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
         validacion.frase_paso = "Quita los espacios al inicio y al final.";
       }
       if (confirmacion !== frase || confirmacion.length === 0) {
-        validacion.confirmacion = "Las frases de paso deben coincidir.";
+        validacion.confirmacion = "Las contraseñas deben coincidir.";
       }
     }
     if (!ruta) validacion.archivo = "Elige dónde guardar la copia.";
@@ -81,7 +81,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
       if (campo === "archivo" || campo === "ruta_archivo") {
         setErrores({ archivo: "No se pudo guardar la copia en esa ubicación. Elige otro destino." });
       } else if (campo === "frase_paso") {
-        setErrores({ frase_paso: "La frase de paso debe tener al menos 12 caracteres." });
+        setErrores({ frase_paso: "La contraseña debe tener al menos 12 caracteres." });
       } else {
         setErrores({ general: "No se pudo exportar la copia de seguridad. Intenta de nuevo." });
       }
@@ -135,7 +135,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
         </fieldset>
         {cifrada ? (
           <>
-            <CampoFormulario etiqueta="Frase de paso" htmlFor="exportacion-frase" error={errores.frase_paso} ayuda="Mínimo 12 caracteres.">
+            <CampoFormulario etiqueta="Contraseña del respaldo" htmlFor="exportacion-frase" error={errores.frase_paso} ayuda="Mínimo 12 caracteres.">
               <input
                 id="exportacion-frase"
                 type="password"
@@ -149,7 +149,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
                 }}
               />
             </CampoFormulario>
-            <CampoFormulario etiqueta="Repite la frase de paso" htmlFor="exportacion-confirmacion" error={errores.confirmacion}>
+            <CampoFormulario etiqueta="Repite la contraseña" htmlFor="exportacion-confirmacion" error={errores.confirmacion}>
               <input
                 id="exportacion-confirmacion"
                 type="password"
@@ -163,7 +163,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
                 }}
               />
             </CampoFormulario>
-            <p className="configuracion-aviso-copia"><Icono nombre="alerta" />Si olvidas la frase de paso, no podrás recuperar esta copia.</p>
+            <p className="configuracion-aviso-copia"><Icono nombre="alerta" />Si olvidas la contraseña, perderás el acceso a esta copia.</p>
           </>
         ) : (
           <p className="configuracion-aviso-copia"><Icono nombre="alerta" />Cualquier persona con acceso al archivo podrá leer tu información financiera.</p>
