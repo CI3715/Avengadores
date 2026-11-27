@@ -15,6 +15,7 @@ pub use persistencia_local::{
     listar_cola_offline, listar_cola_offline_dtos, listar_partes_pendientes,
     listar_partes_pendientes_dtos, obtener_copia_grupo, obtener_copia_listado_grupos,
     obtener_cuenta_de_grupo, obtener_cuenta_grupo, obtener_estado_sincronizacion,
+    obtener_o_crear_dispositivo_id,
     obtener_sync_config, obtener_ultima_sincronizacion, obtener_usuario_activo, reiniciar_cursor_local,
     ElementoColaOffline, EstadoSincronizacionDto, GastoColaOfflineDto,
     PartePendienteDto, PartePendienteLocal,

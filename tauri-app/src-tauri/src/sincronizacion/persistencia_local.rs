@@ -50,22 +50,93 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
         );
 
         CREATE TABLE IF NOT EXISTS sync_lotes_procesados (
-            lote_id TEXT PRIMARY KEY,
+            destino_id TEXT NOT NULL DEFAULT '',
+            lote_id TEXT NOT NULL,
             dispositivo_id TEXT NOT NULL,
-            procesado_en TEXT NOT NULL
+            procesado_en TEXT NOT NULL,
+            PRIMARY KEY(destino_id, lote_id)
         );
 
         CREATE TABLE IF NOT EXISTS sync_eventos_publicados (
-            evento_id TEXT PRIMARY KEY,
+            destino_id TEXT NOT NULL DEFAULT '',
+            evento_id TEXT NOT NULL,
             lote_id TEXT NOT NULL,
-            publicado_en TEXT NOT NULL
+            publicado_en TEXT NOT NULL,
+            PRIMARY KEY(destino_id, evento_id)
         );
 
         CREATE TABLE IF NOT EXISTS sync_configuracion (
             clave TEXT PRIMARY KEY,
             valor TEXT NOT NULL
         );",
-    )
+    )?;
+
+    // Migración de esquema en caso de existir tablas previas sin la columna destino_id:
+    let migrar_lotes = conn
+        .prepare("PRAGMA table_info(sync_lotes_procesados)")
+        .and_then(|mut stmt| {
+            let mut rows = stmt.query([])?;
+            let mut tiene_col = false;
+            while let Some(row) = rows.next()? {
+                let name: String = row.get(1)?;
+                if name == "destino_id" {
+                    tiene_col = true;
+                    break;
+                }
+            }
+            Ok(!tiene_col)
+        })
+        .unwrap_or(false);
+
+    if migrar_lotes {
+        let _ = conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_lotes_procesados_nueva (
+                destino_id TEXT NOT NULL DEFAULT '',
+                lote_id TEXT NOT NULL,
+                dispositivo_id TEXT NOT NULL,
+                procesado_en TEXT NOT NULL,
+                PRIMARY KEY(destino_id, lote_id)
+            );
+            INSERT OR IGNORE INTO sync_lotes_procesados_nueva (destino_id, lote_id, dispositivo_id, procesado_en)
+                SELECT '', lote_id, dispositivo_id, procesado_en FROM sync_lotes_procesados;
+            DROP TABLE sync_lotes_procesados;
+            ALTER TABLE sync_lotes_procesados_nueva RENAME TO sync_lotes_procesados;",
+        );
+    }
+
+    let migrar_eventos = conn
+        .prepare("PRAGMA table_info(sync_eventos_publicados)")
+        .and_then(|mut stmt| {
+            let mut rows = stmt.query([])?;
+            let mut tiene_col = false;
+            while let Some(row) = rows.next()? {
+                let name: String = row.get(1)?;
+                if name == "destino_id" {
+                    tiene_col = true;
+                    break;
+                }
+            }
+            Ok(!tiene_col)
+        })
+        .unwrap_or(false);
+
+    if migrar_eventos {
+        let _ = conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_eventos_publicados_nueva (
+                destino_id TEXT NOT NULL DEFAULT '',
+                evento_id TEXT NOT NULL,
+                lote_id TEXT NOT NULL,
+                publicado_en TEXT NOT NULL,
+                PRIMARY KEY(destino_id, evento_id)
+            );
+            INSERT OR IGNORE INTO sync_eventos_publicados_nueva (destino_id, evento_id, lote_id, publicado_en)
+                SELECT '', evento_id, lote_id, publicado_en FROM sync_eventos_publicados;
+            DROP TABLE sync_eventos_publicados;
+            ALTER TABLE sync_eventos_publicados_nueva RENAME TO sync_eventos_publicados;",
+        );
+    }
+
+    Ok(())
 }
 
 // =========================================================================
@@ -753,9 +824,26 @@ pub fn listar_partes_pendientes_dtos(
 // 5. Metadatos de Sincronización Multi-Dispositivo (Entrega 8: RNF-10, RF-INT-04)
 // =========================================================================
 
-pub fn obtener_lotes_procesados(conn: &Connection) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
-    let mut stmt = conn.prepare("SELECT lote_id FROM sync_lotes_procesados")?;
-    let rows = stmt.query_map([], |row| row.get(0))?;
+/// Obtiene o crea de forma persistente el UUID de instalación del dispositivo.
+pub fn obtener_o_crear_dispositivo_id(conn: &Connection) -> Result<String, rusqlite::Error> {
+    let clave = "dispositivo_instalacion_id";
+    if let Some(id) = obtener_sync_config(conn, clave)? {
+        let trimmed = id.trim();
+        if !trimmed.is_empty() {
+            return Ok(trimmed.to_string());
+        }
+    }
+    let nuevo_id = uuid::Uuid::new_v4().to_string();
+    guardar_sync_config(conn, clave, &nuevo_id)?;
+    Ok(nuevo_id)
+}
+
+pub fn obtener_lotes_procesados(
+    conn: &Connection,
+    destino_id: &str,
+) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT lote_id FROM sync_lotes_procesados WHERE destino_id = ?1")?;
+    let rows = stmt.query_map(params![destino_id], |row| row.get(0))?;
     let mut lotes = std::collections::HashSet::new();
     for r in rows {
         lotes.insert(r?);
@@ -763,20 +851,28 @@ pub fn obtener_lotes_procesados(conn: &Connection) -> Result<std::collections::H
     Ok(lotes)
 }
 
-pub fn registrar_lote_procesado(conn: &Connection, lote_id: &str, dispositivo_id: &str) -> Result<(), rusqlite::Error> {
+pub fn registrar_lote_procesado(
+    conn: &Connection,
+    destino_id: &str,
+    lote_id: &str,
+    dispositivo_id: &str,
+) -> Result<(), rusqlite::Error> {
     let ahora = Utc::now().to_rfc3339();
     conn.execute(
-        "INSERT INTO sync_lotes_procesados (lote_id, dispositivo_id, procesado_en)
-         VALUES (?1, ?2, ?3)
-         ON CONFLICT(lote_id) DO NOTHING",
-        params![lote_id, dispositivo_id, ahora],
+        "INSERT INTO sync_lotes_procesados (destino_id, lote_id, dispositivo_id, procesado_en)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(destino_id, lote_id) DO NOTHING",
+        params![destino_id, lote_id, dispositivo_id, ahora],
     )?;
     Ok(())
 }
 
-pub fn obtener_eventos_publicados(conn: &Connection) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
-    let mut stmt = conn.prepare("SELECT evento_id FROM sync_eventos_publicados")?;
-    let rows = stmt.query_map([], |row| row.get(0))?;
+pub fn obtener_eventos_publicados(
+    conn: &Connection,
+    destino_id: &str,
+) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
+    let mut stmt = conn.prepare("SELECT evento_id FROM sync_eventos_publicados WHERE destino_id = ?1")?;
+    let rows = stmt.query_map(params![destino_id], |row| row.get(0))?;
     let mut eventos = std::collections::HashSet::new();
     for r in rows {
         eventos.insert(r?);
@@ -784,17 +880,39 @@ pub fn obtener_eventos_publicados(conn: &Connection) -> Result<std::collections:
     Ok(eventos)
 }
 
-pub fn registrar_eventos_publicados(conn: &Connection, evento_ids: &[String], lote_id: &str) -> Result<(), rusqlite::Error> {
+pub fn registrar_eventos_publicados(
+    conn: &Connection,
+    destino_id: &str,
+    evento_ids: &[String],
+    lote_id: &str,
+) -> Result<(), rusqlite::Error> {
     let ahora = Utc::now().to_rfc3339();
     for id in evento_ids {
         conn.execute(
-            "INSERT INTO sync_eventos_publicados (evento_id, lote_id, publicado_en)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(evento_id) DO NOTHING",
-            params![id, lote_id, ahora],
+            "INSERT INTO sync_eventos_publicados (destino_id, evento_id, lote_id, publicado_en)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(destino_id, evento_id) DO NOTHING",
+            params![destino_id, id, lote_id, ahora],
         )?;
     }
     Ok(())
+}
+
+pub fn guardar_ultima_sincronizacion_destino(
+    conn: &Connection,
+    destino_id: &str,
+    timestamp_iso: &str,
+) -> Result<(), rusqlite::Error> {
+    let clave = format!("ultima_sync_{}", destino_id);
+    guardar_sync_config(conn, &clave, timestamp_iso)
+}
+
+pub fn obtener_ultima_sincronizacion_destino(
+    conn: &Connection,
+    destino_id: &str,
+) -> Result<Option<String>, rusqlite::Error> {
+    let clave = format!("ultima_sync_{}", destino_id);
+    obtener_sync_config(conn, &clave)
 }
 
 pub fn obtener_sync_config(conn: &Connection, clave: &str) -> Result<Option<String>, rusqlite::Error> {
@@ -994,5 +1112,63 @@ mod tests {
 
         assert!(descartar_gasto_fallido(&conn, "op_p").is_ok());
         assert_eq!(listar_cola_offline_dtos(&conn).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_dispositivo_id_persistencia_y_estabilidad() {
+        let conn = conn_memoria();
+
+        // 1. Primer acceso genera un UUID válido
+        let id_1 = obtener_o_crear_dispositivo_id(&conn).unwrap();
+        assert!(!id_1.trim().is_empty());
+        assert!(uuid::Uuid::parse_str(&id_1).is_ok());
+
+        // 2. Siguientes accesos deben devolver el mismo ID exactamente
+        let id_2 = obtener_o_crear_dispositivo_id(&conn).unwrap();
+        assert_eq!(id_1, id_2);
+
+        // 3. Otra base de datos produce un ID distinto
+        let conn_otra = conn_memoria();
+        let id_otra = obtener_o_crear_dispositivo_id(&conn_otra).unwrap();
+        assert_ne!(id_1, id_otra);
+    }
+
+    #[test]
+    fn test_lotes_y_eventos_particionados_por_destino() {
+        let conn = conn_memoria();
+        let destino_a = "carpeta:/ruta/a";
+        let destino_b = "git:https://remoto.git/repo:main";
+
+        // Registrar lotes en destino A
+        registrar_lote_procesado(&conn, destino_a, "lote_001", "disp_1").unwrap();
+        registrar_lote_procesado(&conn, destino_a, "lote_002", "disp_2").unwrap();
+
+        // Registrar eventos en destino A
+        registrar_eventos_publicados(&conn, destino_a, &["ev_1".to_string(), "ev_2".to_string()], "lote_001").unwrap();
+
+        // En destino A deben estar presentes
+        let lotes_a = obtener_lotes_procesados(&conn, destino_a).unwrap();
+        assert_eq!(lotes_a.len(), 2);
+        assert!(lotes_a.contains("lote_001"));
+        assert!(lotes_a.contains("lote_002"));
+
+        let evs_a = obtener_eventos_publicados(&conn, destino_a).unwrap();
+        assert_eq!(evs_a.len(), 2);
+        assert!(evs_a.contains("ev_1"));
+        assert!(evs_a.contains("ev_2"));
+
+        // En destino B deben estar vacíos (aislamiento estricto por destino)
+        let lotes_b = obtener_lotes_procesados(&conn, destino_b).unwrap();
+        assert!(lotes_b.is_empty());
+        let evs_b = obtener_eventos_publicados(&conn, destino_b).unwrap();
+        assert!(evs_b.is_empty());
+
+        // Timestamps de última sincronización por destino
+        guardar_ultima_sincronizacion_destino(&conn, destino_a, "2026-11-26T10:00:00Z").unwrap();
+        assert_eq!(
+            obtener_ultima_sincronizacion_destino(&conn, destino_a).unwrap(),
+            Some("2026-11-26T10:00:00Z".to_string())
+        );
+        assert_eq!(obtener_ultima_sincronizacion_destino(&conn, destino_b).unwrap(), None);
     }
 }

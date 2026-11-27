@@ -26,16 +26,6 @@ const ARCHIVO_FALLBACK: &str = ".token_sesion_fallback";
 #[cfg(test)]
 const ARCHIVO_FALLBACK: &str = ".token_sesion_fallback_pruebas";
 
-#[cfg(not(test))]
-const ARCHIVO_FALLBACK_FRASE: &str = ".sync_frase_fallback";
-#[cfg(test)]
-const ARCHIVO_FALLBACK_FRASE: &str = ".sync_frase_fallback_pruebas";
-
-#[cfg(not(test))]
-const ARCHIVO_FALLBACK_GIT: &str = ".sync_git_fallback";
-#[cfg(test)]
-const ARCHIVO_FALLBACK_GIT: &str = ".sync_git_fallback_pruebas";
-
 /// Resuelve la ruta del archivo de fallback local cuando el entorno (ej. contenedor, headless o WSL sin dbus)
 /// no dispone de servicio de llavero del SO.
 fn ruta_archivo_fallback() -> Option<PathBuf> {
@@ -105,62 +95,25 @@ pub fn borrar_token_seguro() -> Result<(), String> {
 
 // ---------------------------------------------------------------------------
 // Almacenamiento seguro de Frase de Paso y Credenciales Git (Entrega 8: RF-INT-05, INV-16)
+// Almacenamiento exclusivo en el llavero del SO sin fallbacks en texto plano
 // ---------------------------------------------------------------------------
 
-fn ruta_fallback_especifica(nombre_archivo: &str) -> Option<PathBuf> {
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        let dir = PathBuf::from(appdata).join("com.nando.tauri-app");
-        let _ = fs::create_dir_all(&dir);
-        return Some(dir.join(nombre_archivo));
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        let dir = PathBuf::from(home)
-            .join(".local")
-            .join("share")
-            .join("com.nando.tauri-app");
-        let _ = fs::create_dir_all(&dir);
-        return Some(dir.join(nombre_archivo));
-    }
-    None
-}
-
 pub fn guardar_frase_paso_sync(frase: &str) -> Result<(), String> {
-    match Entry::new(SERVICE_NAME, KEY_FRASE_PASO) {
-        Ok(entry) => match entry.set_password(frase) {
-            Ok(()) => Ok(()),
-            Err(_) => {
-                if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_FRASE) {
-                    fs::write(ruta, frase).map_err(|e| e.to_string())
-                } else {
-                    Err("No se pudo guardar la frase de paso".into())
-                }
-            }
-        },
-        Err(_) => {
-            if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_FRASE) {
-                fs::write(ruta, frase).map_err(|e| e.to_string())
-            } else {
-                Err("No se pudo acceder al llavero".into())
-            }
-        }
-    }
+    let entry = Entry::new(SERVICE_NAME, KEY_FRASE_PASO)
+        .map_err(|e| format!("Error accediendo al llavero seguro: {}", e))?;
+    entry
+        .set_password(frase)
+        .map_err(|e| format!("Error guardando frase de paso en el llavero seguro: {}", e))?;
+    Ok(())
 }
 
 pub fn recuperar_frase_paso_sync() -> Option<String> {
-    if let Ok(entry) = Entry::new(SERVICE_NAME, KEY_FRASE_PASO) {
-        if let Ok(pwd) = entry.get_password() {
-            if !pwd.trim().is_empty() {
-                return Some(pwd);
-            }
-        }
-    }
-    let ruta = ruta_fallback_especifica(ARCHIVO_FALLBACK_FRASE)?;
-    let contenido = fs::read_to_string(ruta).ok()?;
-    let trim = contenido.trim().to_string();
-    if trim.is_empty() {
-        None
+    let entry = Entry::new(SERVICE_NAME, KEY_FRASE_PASO).ok()?;
+    let pwd = entry.get_password().ok()?;
+    if !pwd.trim().is_empty() {
+        Some(pwd)
     } else {
-        Some(trim)
+        None
     }
 }
 
@@ -168,58 +121,31 @@ pub fn borrar_frase_paso_sync() -> Result<(), String> {
     if let Ok(entry) = Entry::new(SERVICE_NAME, KEY_FRASE_PASO) {
         let _ = entry.delete_password();
     }
-    if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_FRASE) {
-        let _ = fs::remove_file(ruta);
-    }
     Ok(())
 }
 
 pub fn guardar_credenciales_git_sync(creds: &str) -> Result<(), String> {
-    match Entry::new(SERVICE_NAME, KEY_GIT_CREDS) {
-        Ok(entry) => match entry.set_password(creds) {
-            Ok(()) => Ok(()),
-            Err(_) => {
-                if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_GIT) {
-                    fs::write(ruta, creds).map_err(|e| e.to_string())
-                } else {
-                    Err("No se pudo guardar credenciales Git".into())
-                }
-            }
-        },
-        Err(_) => {
-            if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_GIT) {
-                fs::write(ruta, creds).map_err(|e| e.to_string())
-            } else {
-                Err("No se pudo acceder al llavero".into())
-            }
-        }
-    }
+    let entry = Entry::new(SERVICE_NAME, KEY_GIT_CREDS)
+        .map_err(|e| format!("Error accediendo al llavero seguro: {}", e))?;
+    entry
+        .set_password(creds)
+        .map_err(|e| format!("Error guardando credenciales Git en el llavero seguro: {}", e))?;
+    Ok(())
 }
 
 pub fn recuperar_credenciales_git_sync() -> Option<String> {
-    if let Ok(entry) = Entry::new(SERVICE_NAME, KEY_GIT_CREDS) {
-        if let Ok(pwd) = entry.get_password() {
-            if !pwd.trim().is_empty() {
-                return Some(pwd);
-            }
-        }
-    }
-    let ruta = ruta_fallback_especifica(ARCHIVO_FALLBACK_GIT)?;
-    let contenido = fs::read_to_string(ruta).ok()?;
-    let trim = contenido.trim().to_string();
-    if trim.is_empty() {
-        None
+    let entry = Entry::new(SERVICE_NAME, KEY_GIT_CREDS).ok()?;
+    let pwd = entry.get_password().ok()?;
+    if !pwd.trim().is_empty() {
+        Some(pwd)
     } else {
-        Some(trim)
+        None
     }
 }
 
 pub fn borrar_credenciales_git_sync() -> Result<(), String> {
     if let Ok(entry) = Entry::new(SERVICE_NAME, KEY_GIT_CREDS) {
         let _ = entry.delete_password();
-    }
-    if let Some(ruta) = ruta_fallback_especifica(ARCHIVO_FALLBACK_GIT) {
-        let _ = fs::remove_file(ruta);
     }
     Ok(())
 }
