@@ -122,8 +122,10 @@
 
 /* ---------- Aviso "Primero, tu privacidad." ---------- */
 
-/* El pie empuja el aviso hasta el fondo de la barra */
+/* El pie coloca Configuración y el aviso al fondo de la barra. */
 .sidebar-pie {
+  display: grid;
+  gap: 12px;
   margin-top: auto;
 }
 
@@ -517,8 +519,12 @@
    /* Se ocultan el nombre de la app (queda el logo), los títulos de sección y el aviso de privacidad para ahorrar espacio. */
   .sidebar-titulo,
   .sidebar-seccion,
-  .sidebar-pie {
+  .aviso-privacidad {
     display: none;
+  }
+
+  .sidebar-pie {
+    margin-top: 0;
   }
 
   .sidebar-nav {

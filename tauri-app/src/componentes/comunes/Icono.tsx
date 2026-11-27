@@ -28,6 +28,9 @@ export type NombreIcono =
   | "entrar"
   | "salir"
   | "recargar"
+  | "engranaje"
+  | "exportar"
+  | "importar"
   | "amigos"
   | "buscar"
   | "check"
@@ -123,6 +126,15 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M20 4v4h-4" />
     </>
   ),
+  // Configuración y acciones sobre el archivo de respaldo.
+  engranaje: (
+    <>
+      <path d="M10 3h4l.6 2.5 1.6.9 2.5-.7 2 3.5-1.8 1.8v2l1.8 1.8-2 3.5-2.5-.7-1.6.9L14 21h-4l-.6-2.5-1.6-.9-2.5.7-2-3.5L5.1 13v-2L3.3 9.2l2-3.5 2.5.7 1.6-.9z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  exportar: <path d="M12 16V3m-4 4 4-4 4 4M4 16v4h16v-4" />,
+  importar: <path d="M12 3v13m-4-4 4 4 4-4M4 16v4h16v-4" />,
   // Dos personas: pantalla "Amigos"
   amigos: (
     <>

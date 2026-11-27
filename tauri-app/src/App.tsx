@@ -17,6 +17,7 @@ import AmigosPantalla from "./pantallas/amigos/AmigosPantalla";
 import GruposPantalla from "./pantallas/grupos/GruposPantalla";
 import DetalleGrupoPantalla from "./pantallas/grupos/DetalleGrupoPantalla";
 import SincronizacionPantalla from "./pantallas/sincronizacion/SincronizacionPantalla";
+import ConfiguracionPantalla from "./pantallas/configuracion/ConfiguracionPantalla";
 import VentanasSesion from "./pantallas/sesion/VentanasSesion";
 import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 
@@ -31,7 +32,8 @@ export type Pantalla =
   | "amigos"
   | "grupos"
   | "detalle-grupo"
-  | "sincronizacion";
+  | "sincronizacion"
+  | "configuracion";
 
 function App() {
   // F11 alterna la pantalla completa; Escape sale de ella (si no hay una ventana emergente abierta)
@@ -134,6 +136,7 @@ function App() {
                 onIrAMisCuentas={() => navegar("mis-cuentas")}
               />
             )}
+            {pantalla === "configuracion" && <ConfiguracionPantalla />}
           </MainPage>
         </div>
 

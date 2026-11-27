@@ -3,14 +3,16 @@ import type { ReactNode } from "react";
 import "./comunes.css";
 
 interface EstadoVacioProps {
+  icono?: ReactNode;
   titulo: string; //texto principal (aun no tienes cuentas)
   descripcion?: string; 
   accion?: ReactNode; //boton u otro componente que represente la acción a realizar (ej. crear la primera cuenta)
 }
 //
-function EstadoVacio({ titulo, descripcion, accion }: EstadoVacioProps) {
+function EstadoVacio({ icono, titulo, descripcion, accion }: EstadoVacioProps) {
   return (
     <div className="estado-vacio">
+      {icono}
       <p className="estado-vacio-titulo">{titulo}</p>
       {descripcion && <p className="estado-vacio-descripcion">{descripcion}</p>}
       {accion}

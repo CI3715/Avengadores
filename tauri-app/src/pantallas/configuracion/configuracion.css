@@ -1,0 +1,58 @@
+.configuracion-seccion {
+  display: grid;
+  gap: 12px;
+}
+
+.configuracion-seccion h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.configuracion-descripcion {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--color-texto-suave);
+}
+
+.configuracion-copias {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.configuracion-copia {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px;
+}
+
+.configuracion-copia .tarjeta-encabezado {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.configuracion-copia > p {
+  flex: 1;
+  font-size: 14px;
+  color: var(--color-texto-suave);
+}
+
+.configuracion-privacidad {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.configuracion-privacidad svg {
+  flex: none;
+}
+
+@media (max-width: 820px) {
+  .configuracion-copias {
+    grid-template-columns: 1fr;
+  }
+}
