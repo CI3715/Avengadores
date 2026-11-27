@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs;
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -12,18 +11,18 @@ pub mod vista_grupos;
 
 use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
-    CrearCuentaUseCase, EliminarTasaUseCase, GestionarMonedaBaseUseCase, GestionarMonedasUseCase,
-    ListarCategoriasUseCase, ListarCuentasUseCase, ListarTasasUseCase, ObtenerDetalleCuentaUseCase,
-    RegistrarMovimientoUseCase, RegistrarTasaUseCase,
+    CrearCuentaUseCase, EliminarTasaUseCase, ExportarLibroUseCase, GestionarMonedaBaseUseCase,
+    GestionarMonedasUseCase, ImportarLibroUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
+    ListarTasasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoUseCase, RegistrarTasaUseCase,
 };
 use aplicacion::dtos::{
-    CambiarMonedaBaseDto, CategoriaDto, CorregirMovimientoDto, CrearCategoriaDto, CrearMonedaDto,
-    CuentaDto, DetalleCuentaDto, EliminarTasaDto, ErrorValidacionDto, MonedaDto,
-    MovimientoDetalleDto, PatrimonioDto, RegistrarMovimientoDto, RegistrarTasaDto,
-    ResumenCuentasDto, TasaDto, TasaHistorialDto,
+    CambiarMonedaBaseDto, CategoriaDto, ConfigurarExportacionDto, CorregirMovimientoDto,
+    CrearCategoriaDto, CrearMonedaDto, CuentaDto, DetalleCuentaDto, EliminarTasaDto,
+    ErrorValidacionDto, ImportarLibroDto, MonedaDto, MovimientoDetalleDto, PatrimonioDto,
+    RegistrarMovimientoDto, RegistrarTasaDto, ResumenCuentasDto, TasaDto, TasaHistorialDto,
 };
 use aplicacion::ErrorAplicacion;
-use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
+use infraestructura::{CifradorXChaCha20, GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use servicios_remotos::{
     AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoDetalleRemoto, GrupoRemoto,
     ListadoAmistadesRemoto, ListadoGruposRemoto, LoginPayload, MiembroGrupoRemoto,
@@ -1122,14 +1121,22 @@ pub struct ResumenImportacionDto {
     pub motivo_rechazos: Vec<String>,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct InspeccionCopiaSeguridadDto {
+    pub cifrada: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct InspeccionarCopiaPayload {
+    #[serde(alias = "rutaArchivo")]
+    pub ruta_archivo: String,
+}
+
 #[tauri::command]
 fn configurar_sincronizacion_multidispositivo(
     state: State<'_, AppState>,
     payload: ConfigurarSyncPayload,
 ) -> Result<(), ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-
     let tipo = payload.tipo_destino.trim().to_uppercase();
     if tipo != "CARPETA" && tipo != "GIT" {
         return Err(error_campo("tipo_destino", "El destino debe ser CARPETA o GIT."));
@@ -1139,30 +1146,62 @@ fn configurar_sincronizacion_multidispositivo(
         return Err(error_campo("ruta_destino", "La ruta de destino es obligatoria."));
     }
 
-    sincronizacion::guardar_sync_config(&conn, "tipo_destino", &tipo).map_err(error_sistema)?;
-    sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim())
-        .map_err(error_sistema)?;
+    let (url_limpia, rama_limpia) = if tipo == "GIT" {
+        let url = payload.url_git.as_deref().unwrap_or("").trim();
+        if url.is_empty() {
+            return Err(error_campo("url_git", "La URL del repositorio Git es obligatoria."));
+        }
+        let rama = payload.rama_git.as_deref().unwrap_or("").trim();
+        let rama_final = if rama.is_empty() { "main".to_string() } else { rama.to_string() };
+        (Some(url.to_string()), Some(rama_final))
+    } else {
+        (None, None)
+    };
 
-    if let Some(ref url) = payload.url_git {
-        sincronizacion::guardar_sync_config(&conn, "url_git", url.trim()).map_err(error_sistema)?;
-    }
-    if let Some(ref rama) = payload.rama_git {
-        sincronizacion::guardar_sync_config(&conn, "rama_git", rama.trim()).map_err(error_sistema)?;
-    }
-
-    if let Some(ref frase) = payload.frase_paso {
-        if !frase.trim().is_empty() {
-            if frase.trim().len() < 12 {
+    // Validar frase de paso: si se suministra nueva, debe tener >= 12 caracteres.
+    // Si viene null o vacía, debe haber una frase previa disponible en el llavero.
+    let frase_a_guardar = match payload.frase_paso {
+        Some(ref f) if !f.trim().is_empty() => {
+            if f.trim().len() < 12 {
                 return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
             }
-            sesion::guardar_frase_paso_sync(frase.trim()).map_err(error_sistema)?;
+            Some(f.trim().to_string())
         }
+        _ => {
+            if sesion::recuperar_frase_paso_sync().is_none() {
+                return Err(error_campo("frase_paso", "Debes ingresar una frase de paso de al menos 12 caracteres."));
+            }
+            None
+        }
+    };
+
+    let creds_a_guardar = match payload.credenciales_git {
+        Some(ref c) if !c.trim().is_empty() => Some(c.trim().to_string()),
+        _ => None,
+    };
+
+    // Primero guardar secretos en el llavero. Si falla, no tocar SQLite (destino anterior utilizable)
+    if let Some(ref f) = frase_a_guardar {
+        sesion::guardar_frase_paso_sync(f).map_err(|e| error_campo("frase_paso", e))?;
+    }
+    if let Some(ref c) = creds_a_guardar {
+        sesion::guardar_credenciales_git_sync(c).map_err(|e| error_campo("credenciales_git", e))?;
     }
 
-    if let Some(ref creds) = payload.credenciales_git {
-        if !creds.trim().is_empty() {
-            sesion::guardar_credenciales_git_sync(creds.trim()).map_err(error_sistema)?;
-        }
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    sincronizacion::guardar_sync_config(&conn, "tipo_destino", &tipo).map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim()).map_err(error_sistema)?;
+    if let Some(url) = url_limpia {
+        sincronizacion::guardar_sync_config(&conn, "url_git", &url).map_err(error_sistema)?;
+    } else {
+        sincronizacion::guardar_sync_config(&conn, "url_git", "").map_err(error_sistema)?;
+    }
+    if let Some(rama) = rama_limpia {
+        sincronizacion::guardar_sync_config(&conn, "rama_git", &rama).map_err(error_sistema)?;
+    } else {
+        sincronizacion::guardar_sync_config(&conn, "rama_git", "").map_err(error_sistema)?;
     }
 
     Ok(())
@@ -1175,14 +1214,32 @@ fn obtener_configuracion_sincronizacion(
     let repo = state.repo.lock().map_err(error_sistema)?;
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
 
-    let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino").map_err(error_sistema)?;
-    let ruta_destino = sincronizacion::obtener_sync_config(&conn, "ruta_destino").map_err(error_sistema)?;
-    let url_git = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
-    let rama_git = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
-    let ultima_sincronizacion = sincronizacion::obtener_sync_config(&conn, "ultima_sincronizacion").map_err(error_sistema)?;
+    let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino").map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty());
+    let ruta_destino = sincronizacion::obtener_sync_config(&conn, "ruta_destino").map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty());
+    let url_git = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty());
+    let rama_git = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty());
 
     let tiene_frase_paso = sesion::recuperar_frase_paso_sync().is_some();
     let tiene_credenciales_git = sesion::recuperar_credenciales_git_sync().is_some();
+
+    let ultima_sincronizacion = if let (Some(ref tipo), Some(ref ruta)) = (&tipo_destino, &ruta_destino) {
+        let destino_id = if tipo == "GIT" {
+            let url = url_git.as_deref().unwrap_or("");
+            let rama = rama_git.as_deref().unwrap_or("main");
+            format!("git:{}:{}", url, rama)
+        } else {
+            format!("carpeta:{}", ruta)
+        };
+        sincronizacion::persistencia_local::obtener_ultima_sincronizacion_destino(&conn, &destino_id)
+            .map_err(error_sistema)?
+            .or_else(|| sincronizacion::obtener_sync_config(&conn, "ultima_sincronizacion").ok().flatten())
+    } else {
+        None
+    };
 
     Ok(ConfigSyncDto {
         tipo_destino,
@@ -1199,15 +1256,32 @@ fn obtener_configuracion_sincronizacion(
 fn desactivar_sincronizacion_multidispositivo(
     state: State<'_, AppState>,
 ) -> Result<(), ErrorValidacionDto> {
+    sesion::borrar_frase_paso_sync().map_err(|e| error_campo("frase_paso", e))?;
+    sesion::borrar_credenciales_git_sync().map_err(|e| error_campo("credenciales_git", e))?;
+
     let repo = state.repo.lock().map_err(error_sistema)?;
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
 
-    let _ = sincronizacion::guardar_sync_config(&conn, "tipo_destino", "");
-    let _ = sincronizacion::guardar_sync_config(&conn, "ruta_destino", "");
-    let _ = sesion::borrar_frase_paso_sync();
-    let _ = sesion::borrar_credenciales_git_sync();
+    sincronizacion::guardar_sync_config(&conn, "tipo_destino", "").map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "ruta_destino", "").map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "url_git", "").map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "rama_git", "").map_err(error_sistema)?;
 
     Ok(())
+}
+
+fn mapear_error_sync(e: &str) -> ErrorValidacionDto {
+    if e.contains("Las credenciales fueron rechazadas") || e.contains("AuthFailed") {
+        error_campo("credenciales_git", "Las credenciales fueron rechazadas; cómo actualizarlas")
+    } else if e.contains("No se pudo llegar al repositorio o a la carpeta") || e.contains("Unreachable") {
+        error_campo("transporte", "No se pudo llegar al repositorio o a la carpeta; se reintentará")
+    } else if e.contains("Frase de paso incorrecta o archivo dañado") {
+        error_campo("cifrado", "Frase de paso incorrecta o archivo dañado")
+    } else if e.starts_with("Versión de formato no soportada") {
+        error_campo("formato", e)
+    } else {
+        error_campo("transporte", e)
+    }
 }
 
 #[tauri::command]
@@ -1219,27 +1293,31 @@ fn sincronizar_dispositivos(
 
     let tipo = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
         .map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| error_campo("configuracion", "No hay destino de sincronización configurado."))?;
 
     let ruta = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
         .map_err(error_sistema)?
+        .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| error_campo("configuracion", "Ruta de destino no configurada."))?;
 
-    let frase_paso = sesion::recuperar_frase_paso_sync();
+    let frase_paso = sesion::recuperar_frase_paso_sync()
+        .ok_or_else(|| error_campo("frase_paso", "Frase de paso no configurada en el llavero seguro."))?;
 
     match tipo.to_uppercase().as_str() {
         "CARPETA" => {
             let transporte = adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
-            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, frase_paso);
-            orquestador.sincronizar_ahora(&conn).map_err(|e| error_campo("transporte", e))
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, Some(frase_paso));
+            orquestador.sincronizar_ahora(&conn).map_err(|e| mapear_error_sync(&e))
         }
         "GIT" => {
             let url = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
             let rama = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
-            let transporte = adaptadores::TransporteGit::nuevo(&ruta, &state.dispositivo, url, rama)
-                .map_err(|e| error_campo("transporte", e))?;
-            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, frase_paso);
-            orquestador.sincronizar_ahora(&conn).map_err(|e| error_campo("transporte", e))
+            let credenciales = sesion::recuperar_credenciales_git_sync();
+            let transporte = adaptadores::TransporteGit::nuevo_con_credenciales(&ruta, &state.dispositivo, url, rama, credenciales)
+                .map_err(|e| mapear_error_sync(&e))?;
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, Some(frase_paso));
+            orquestador.sincronizar_ahora(&conn).map_err(|e| mapear_error_sync(&e))
         }
         otro => Err(error_campo("tipo_destino", format!("Tipo de destino desconocido: {}", otro))),
     }
@@ -1250,56 +1328,26 @@ fn exportar_copia_seguridad(
     state: State<'_, AppState>,
     payload: ExportarCopiaPayload,
 ) -> Result<usize, ErrorValidacionDto> {
+    if let Some(ref f) = payload.frase_paso {
+        if !f.trim().is_empty() && f.trim().len() < 12 {
+            return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
+        }
+    }
+
     let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let cifrador = CifradorXChaCha20;
+    let use_case = ExportarLibroUseCase::nuevo(&*repo, &state.reloj).con_cifrador(&cifrador);
 
-    let mut stmt = conn
-        .prepare("SELECT payload FROM eventos_libro ORDER BY timestamp ASC")
-        .map_err(error_sistema)?;
-    let rows = stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .map_err(error_sistema)?;
-
-    let mut eventos = Vec::new();
-    for r in rows {
-        let payload = r.map_err(error_sistema)?;
-        if let Ok(ev) = serde_json::from_str::<dominio::EventoLibro>(&payload) {
-            eventos.push(ev);
-        }
-    }
-
-    dominio::ordenar_eventos_canonicamente(&mut eventos);
-
-    let cant = eventos.len();
-    let mut ndjson_bytes = Vec::new();
-    let header = format!("CC_BACKUP_V1|{}|{}\n", chrono::Utc::now().to_rfc3339(), cant);
-    ndjson_bytes.extend_from_slice(header.as_bytes());
-
-    for ev in &eventos {
-        if let Ok(linea) = serde_json::to_string(ev) {
-            ndjson_bytes.extend_from_slice(linea.as_bytes());
-            ndjson_bytes.push(b'\n');
-        }
-    }
-
-    let bytes_a_escribir = if let Some(ref frase) = payload.frase_paso {
-        if !frase.trim().is_empty() {
-            if frase.trim().len() < 12 {
-                return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
-            }
-            infraestructura::empaquetar_archivo_cifrado(&ndjson_bytes, frase.trim())
-                .map_err(|e| error_campo("cifrado", e))?
-        } else {
-            ndjson_bytes
-        }
-    } else {
-        ndjson_bytes
+    let cfg = ConfigurarExportacionDto {
+        frase_de_paso: payload.frase_paso.filter(|s| !s.trim().is_empty()),
     };
 
-    std::fs::write(&payload.ruta_archivo, bytes_a_escribir)
+    let resultado = use_case.ejecutar(cfg).map_err(a_dto)?;
+
+    std::fs::write(&payload.ruta_archivo, &resultado.bytes)
         .map_err(|e| error_campo("archivo", format!("No se pudo escribir el archivo de exportación: {}", e)))?;
 
-    Ok(cant)
+    Ok(resultado.cantidad_eventos)
 }
 
 #[tauri::command]
@@ -1307,91 +1355,89 @@ fn importar_copia_seguridad(
     state: State<'_, AppState>,
     payload: ImportarCopiaPayload,
 ) -> Result<ResumenImportacionDto, ErrorValidacionDto> {
-    let bytes_archivo = std::fs::read(&payload.ruta_archivo)
+    let bytes = std::fs::read(&payload.ruta_archivo)
         .map_err(|e| error_campo("archivo", format!("No se pudo leer el archivo: {}", e)))?;
 
-    let bytes_descifrados = if bytes_archivo.len() >= 4 && &bytes_archivo[0..4] == infraestructura::MAGIC_BYTES {
-        let frase = payload.frase_paso.as_deref().unwrap_or("");
-        infraestructura::desempaquetar_archivo_cifrado(&bytes_archivo, frase)
-            .map_err(|e| error_campo("cifrado", e))?
-    } else {
-        bytes_archivo
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let cifrador = CifradorXChaCha20;
+    let mut use_case = ImportarLibroUseCase::nuevo(&mut *repo).con_cifrador(&cifrador);
+
+    let dto = ImportarLibroDto {
+        bytes,
+        frase_de_paso: payload.frase_paso,
     };
 
-    let texto = String::from_utf8(bytes_descifrados)
-        .map_err(|_| error_campo("formato", "El archivo descifrado no contiene texto UTF-8 válido."))?;
-
-    let mut eventos_candidatos = Vec::new();
-    for linea in texto.lines() {
-        let l = linea.trim();
-        if l.is_empty() || l.starts_with("CC_") {
-            continue;
-        }
-        let ev = serde_json::from_str::<dominio::EventoLibro>(l)
-            .map_err(|e| error_campo("formato", format!("Evento inválido en archivo de respaldo: {}", e)))?;
-        eventos_candidatos.push(ev);
-    }
-
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let mut conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-
-    let tx = conn.transaction().map_err(error_sistema)?;
-
-    let mut mapa_existentes = HashMap::new();
-    {
-        let mut stmt = tx.prepare("SELECT payload FROM eventos_libro").map_err(error_sistema)?;
-        let rows = stmt.query_map([], |row| row.get::<_, String>(0)).map_err(error_sistema)?;
-        for r in rows {
-            let p = r.map_err(error_sistema)?;
-            if let Ok(ev) = serde_json::from_str::<dominio::EventoLibro>(&p) {
-                mapa_existentes.insert(ev.id(), ev);
-            }
-        }
-    }
-
-    let mut nuevos = 0usize;
-    let mut repetidos = 0usize;
-    let mut rechazados = 0usize;
-    let mut motivo_rechazos = Vec::new();
-
-    for candidato in eventos_candidatos {
-        match dominio::fusionar_evento(&mapa_existentes, candidato.clone()) {
-            dominio::ResultadoFusion::Aceptado => {
-                let id_str = candidato.id().to_string();
-                let tipo_str = candidato.tipo_str();
-                let timestamp_str = candidato.timestamp().to_rfc3339();
-                let dispositivo = candidato.dispositivo_origen();
-                let payload_json = serde_json::to_string(&candidato).map_err(error_sistema)?;
-
-                tx.execute(
-                    "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
-                     VALUES (?1, ?2, ?3, ?4, ?5)
-                     ON CONFLICT(id) DO NOTHING;",
-                    rusqlite::params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
-                )
-                .map_err(error_sistema)?;
-
-                mapa_existentes.insert(candidato.id(), candidato);
-                nuevos += 1;
-            }
-            dominio::ResultadoFusion::YaExistente => {
-                repetidos += 1;
-            }
-            dominio::ResultadoFusion::RechazadoColision { id, motivo } => {
-                rechazados += 1;
-                motivo_rechazos.push(format!("Evento {} rechazado: {}", id, motivo));
-            }
-        }
-    }
-
-    tx.commit().map_err(error_sistema)?;
+    let resumen = use_case.ejecutar(dto).map_err(a_dto)?;
 
     Ok(ResumenImportacionDto {
-        nuevos,
-        repetidos,
-        rechazados,
-        motivo_rechazos,
+        nuevos: resumen.nuevos,
+        repetidos: resumen.repetidos,
+        rechazados: resumen.rechazados.len(),
+        motivo_rechazos: resumen
+            .rechazados
+            .into_iter()
+            .map(|c| format!("Evento {} rechazado: {}", c.id, c.motivo))
+            .collect(),
     })
+}
+
+#[tauri::command]
+fn inspeccionar_copia_seguridad(
+    ruta_archivo: Option<String>,
+    payload: Option<InspeccionarCopiaPayload>,
+) -> Result<InspeccionCopiaSeguridadDto, ErrorValidacionDto> {
+    let ruta = match ruta_archivo {
+        Some(r) if !r.trim().is_empty() => r,
+        _ => match payload {
+            Some(p) if !p.ruta_archivo.trim().is_empty() => p.ruta_archivo,
+            _ => return Err(error_campo("archivo", "Ruta de archivo no suministrada")),
+        },
+    };
+
+    let bytes = std::fs::read(&ruta)
+        .map_err(|e| error_campo("archivo", format!("No se pudo leer el archivo: {}", e)))?;
+
+    if bytes.is_empty() {
+        return Err(error_campo("archivo", "El archivo de respaldo está vacío"));
+    }
+
+    if bytes.starts_with(infraestructura::MAGIC_BYTES) {
+        if bytes.len() < infraestructura::HEADER_LEN + 16 {
+            return Err(error_campo("archivo", "Frase de paso incorrecta o archivo dañado"));
+        }
+        let version = bytes[4];
+        if version != infraestructura::VERSION_SOPORTADA {
+            return Err(error_campo(
+                "formato",
+                format!(
+                    "Versión de formato no soportada (archivo tiene versión {}, aplicación soporta {})",
+                    version, infraestructura::VERSION_SOPORTADA
+                ),
+            ));
+        }
+        return Ok(InspeccionCopiaSeguridadDto { cifrada: true });
+    }
+
+    let texto = std::str::from_utf8(&bytes)
+        .map_err(|_| error_campo("formato", "Frase de paso incorrecta o archivo dañado"))?;
+
+    let primera_linea = texto.lines().next().unwrap_or("");
+    let partes: Vec<&str> = primera_linea.split('|').collect();
+    if partes.len() < 3 {
+        return Err(error_campo("formato", "Formato de archivo de respaldo no reconocido"));
+    }
+    let version = partes[0];
+    if version != "CC_EXPORT_V1" && version != "CC_BACKUP_V1" {
+        if version.starts_with("CC_EXPORT_V") || version.starts_with("CC_BACKUP_V") {
+            return Err(error_campo(
+                "formato",
+                format!("Versión de formato no soportada: {}", version),
+            ));
+        }
+        return Err(error_campo("formato", "Encabezado de respaldo no reconocido"));
+    }
+
+    Ok(InspeccionCopiaSeguridadDto { cifrada: false })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1412,17 +1458,19 @@ pub fn run() {
             let repo = RepositorioSqlite::abrir_en_archivo(db_path)
                 .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
 
-            {
+            let dispositivo_id = {
                 let conn = repo.conexion_mutex().lock().unwrap();
                 sincronizacion::inicializar_tablas_locales(&conn)
                     .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
-            }
+                sincronizacion::obtener_o_crear_dispositivo_id(&conn)
+                    .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?
+            };
 
             app.manage(AppState {
                 repo: Mutex::new(repo),
                 reloj: RelojSistema,
                 generador_id: GeneradorIdUuid,
-                dispositivo: "desktop-app".to_string(),
+                dispositivo: dispositivo_id,
                 cliente_servidor: ClienteServidor::default(),
             });
 
@@ -1475,7 +1523,8 @@ pub fn run() {
             desactivar_sincronizacion_multidispositivo,
             sincronizar_dispositivos,
             exportar_copia_seguridad,
-            importar_copia_seguridad
+            importar_copia_seguridad,
+            inspeccionar_copia_seguridad
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
