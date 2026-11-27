@@ -1,6 +1,7 @@
 // useCategorias.ts — Hook que carga el catálogo de categorías (de fábrica + personalizadas) y expone { categorias, cargando, error, recargar, crearCategoria }.
 // Lo usa el formulario de movimiento para llenar el selector de categoría.
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import { useCallback, useEffect, useState } from "react";
 import { crearCategoria as crearCategoriaServicio, listarCategorias } from "../servicios/categoriasServicio";
 import type { CategoriaDto, CrearCategoriaPayload } from "../tipos/categoria";
@@ -12,17 +13,20 @@ export function useCategorias() {
   const [error, setError] = useState<ErrorApp | null>(null);
 
   // Pide al núcleo la lista completa de categorías
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      setCategorias(await listarCategorias());
+      const respuesta = await listarCategorias();
+      if (esUltima()) setCategorias(respuesta);
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, []);
+  }, [iniciarConsulta]);
 
   // Carga las categorías al montar el componente que usa el hook
   useEffect(() => {

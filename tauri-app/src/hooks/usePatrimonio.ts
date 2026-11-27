@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { consultarPatrimonio } from "../servicios/patrimonioServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { PatrimonioDto } from "../tipos/patrimonio";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -15,17 +16,20 @@ export function usePatrimonio(fecha?: string) {
 
   // Pide al núcleo el patrimonio a la fecha elegida.
   // La pantalla también lo llama después de cambiar la moneda base o registrar una tasa.
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      setPatrimonio(await consultarPatrimonio(fecha));
+      const respuesta = await consultarPatrimonio(fecha);
+      if (esUltima()) setPatrimonio(respuesta);
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, [fecha]);
+  }, [fecha, iniciarConsulta]);
 
   // Carga el patrimonio al abrir la pantalla y cada vez que cambia la fecha de consulta
   useEffect(() => {

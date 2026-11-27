@@ -2,6 +2,7 @@
 // Carga las tasas registradas (todas, o solo las de un par como "USD/VES") y expone
 // { tasas, cargando, error, recargar, registrarTasa, eliminarTasa }. Después de registrar o eliminar vuelve a pedir la lista al núcleo.
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import { useCallback, useEffect, useState } from "react";
 import {
   eliminarTasa as eliminarTasaServicio,
@@ -17,17 +18,20 @@ export function useTasas(par?: string) {
   const [error, setError] = useState<ErrorApp | null>(null);   // error para mostrar si la carga falla
 
   // Pide al núcleo la lista actualizada de tasas
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      setHistorial(await listarTasas(par));
+      const respuesta = await listarTasas(par);
+      if (esUltima()) setHistorial(respuesta);
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, [par]);
+  }, [par, iniciarConsulta]);
 
   // Carga las tasas al abrir la pantalla y cada vez que cambia el par elegido
   useEffect(() => {

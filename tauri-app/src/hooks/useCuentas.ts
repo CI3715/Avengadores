@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { crearCuenta as crearCuentaServicio, listarCuentas } from "../servicios/cuentasServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { CrearCuentaPayload, CuentaDto, ResumenCuentasDto } from "../tipos/cuenta";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -15,17 +16,20 @@ export function useCuentas() {
   const [error, setError] = useState<ErrorApp | null>(null);
 
   // Pide al núcleo la lista actualizada de cuentas
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      setResumen(await listarCuentas());
+      const respuesta = await listarCuentas();
+      if (esUltima()) setResumen(respuesta);
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, []);
+  }, [iniciarConsulta]);
 
   // Carga la lista al abrir la pantalla
   useEffect(() => {

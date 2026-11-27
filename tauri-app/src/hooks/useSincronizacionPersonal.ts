@@ -129,6 +129,8 @@ export function useSincronizacionPersonal() {
       if (informe.recibidos > 0) avisarCambioLibro("personal");
     } catch (e) {
       setFallo(interpretarFallo(e as ErrorApp));
+      // Rust puede aplicar los eventos recibidos antes de encontrar un error al publicar.
+      avisarCambioLibro("personal");
     } finally {
       terminar();
     }

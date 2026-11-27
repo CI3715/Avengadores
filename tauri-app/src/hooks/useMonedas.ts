@@ -1,6 +1,7 @@
 // useMonedas.ts — Hook que carga el catálogo de monedas al montar (vía monedasServicio) y expone
 // { monedas, cargando, error, recargar, crearMoneda }. Lo usan los formularios (nueva cuenta, nueva tasa) y el catálogo de "Monedas y tasas".
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { crearMoneda as crearMonedaServicio, listarMonedas } from "../servicios/monedasServicio";
 import type { CrearMonedaPayload, MonedaDto } from "../tipos/moneda";
@@ -15,18 +16,20 @@ export function useMonedas() {
   const activo = useRef(true);
 
   // Pide al núcleo el catálogo actualizado
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
       const datos = await listarMonedas();
-      if (activo.current) setMonedas(datos);
+      if (activo.current && esUltima()) setMonedas(datos);
     } catch (e) {
-      if (activo.current) setError(e as ErrorApp);
+      if (activo.current && esUltima()) setError(e as ErrorApp);
     } finally {
-      if (activo.current) setCargando(false);
+      if (activo.current && esUltima()) setCargando(false);
     }
-  }, []);
+  }, [iniciarConsulta]);
 
   // Pide el catálogo una sola vez, al abrir la pantalla o el formulario
   useEffect(() => {

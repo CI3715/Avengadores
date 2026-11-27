@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { obtenerDetalleCuenta } from "../servicios/cuentasServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import {
   corregirMovimiento as corregirMovimientoServicio,
   registrarMovimiento as registrarMovimientoServicio,
@@ -23,17 +24,20 @@ export function useDetalleCuenta(cuentaId: string) {
   const [error, setError] = useState<ErrorApp | null>(null);
 
   // Pide al núcleo el detalle actualizado de la cuenta
+  const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      setDetalle(await obtenerDetalleCuenta(cuentaId));
+      const respuesta = await obtenerDetalleCuenta(cuentaId);
+      if (esUltima()) setDetalle(respuesta);
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, [cuentaId]);
+  }, [cuentaId, iniciarConsulta]);
 
   // Carga el detalle al abrir la pantalla y cada vez que cambia la cuenta elegida
   useEffect(() => {
