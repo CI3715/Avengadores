@@ -6,7 +6,7 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Modal from "../../componentes/comunes/Modal";
 import { exportarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ErrorApp } from "../../tipos/errores";
-import SelectorArchivoCopia from "./SelectorArchivoCopia";
+import SelectorRuta from "./SelectorRuta";
 
 const ID_FORMULARIO = "formulario-exportacion";
 type ErroresExportacion = Partial<Record<"archivo" | "frase_paso" | "confirmacion" | "general", string>>;
@@ -168,7 +168,7 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
         ) : (
           <p className="configuracion-aviso-copia"><Icono nombre="alerta" />Cualquier persona con acceso al archivo podrá leer tu información financiera.</p>
         )}
-        <SelectorArchivoCopia
+        <SelectorRuta
           id="exportacion-archivo"
           etiqueta="Ubicación del archivo"
           accion="Elegir ubicación"

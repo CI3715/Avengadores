@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { SesionProvider } from "./hooks/useSesion";
 import { SincronizacionProvider } from "./hooks/useSincronizacion";
+import { useSincronizacionPersonal } from "./hooks/useSincronizacionPersonal";
 import { usePantallaCompleta } from "./hooks/usePantallaCompleta";
 import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
@@ -40,6 +41,7 @@ function App() {
   usePantallaCompleta();
 
   const [pantalla, setPantalla] = useState<Pantalla>("mis-cuentas");
+  const sincronizacionPersonal = useSincronizacionPersonal(pantalla === "configuracion");
   // id de la cuenta que se está viendo en el detalle (null si no hay ninguna abierta)
   const [cuentaAbiertaId, setCuentaAbiertaId] = useState<string | null>(null);
   // Fuente y par cuyo historial se está viendo (null si no hay ninguno abierto)
@@ -136,7 +138,7 @@ function App() {
                 onIrAMisCuentas={() => navegar("mis-cuentas")}
               />
             )}
-            {pantalla === "configuracion" && <ConfiguracionPantalla />}
+            {pantalla === "configuracion" && <ConfiguracionPantalla sincronizacionPersonal={sincronizacionPersonal} />}
           </MainPage>
         </div>
 

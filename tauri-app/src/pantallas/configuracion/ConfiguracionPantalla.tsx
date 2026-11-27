@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
-import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import FormularioExportacion from "./FormularioExportacion";
 import FormularioImportacion from "./FormularioImportacion";
+import type { SincronizacionPersonal as EstadoPersonal } from "../../hooks/useSincronizacionPersonal";
+import SincronizacionPersonal from "./SincronizacionPersonal";
 import "./configuracion.css";
 
-function ConfiguracionPantalla() {
+function ConfiguracionPantalla({ sincronizacionPersonal }: { sincronizacionPersonal: EstadoPersonal }) {
   const [modalCopia, setModalCopia] = useState<"exportar" | "importar" | null>(null);
   const botonExportar = useRef<HTMLButtonElement>(null);
   const botonImportar = useRef<HTMLButtonElement>(null);
@@ -66,28 +67,7 @@ function ConfiguracionPantalla() {
           </div>
         </section>
 
-        <section className="configuracion-seccion" aria-labelledby="configuracion-sync">
-          <div>
-            <h2 id="configuracion-sync">Sincronización personal</h2>
-            <p className="configuracion-descripcion">
-              Usa un repositorio Git o una carpeta compartida para mantener el mismo libro en tus dispositivos.
-            </p>
-          </div>
-
-          <div className="tarjeta">
-            <EstadoVacio
-              icono={<span className="icono-suave"><Icono nombre="recargar" /></span>}
-              titulo="Aún no tienes un destino configurado"
-              descripcion="Puedes sincronizar tu libro personal sin iniciar sesión."
-              accion={
-                <button type="button" className="boton boton--primario" disabled>
-                  <Icono nombre="mas" />
-                  Configurar sincronización
-                </button>
-              }
-            />
-          </div>
-        </section>
+        <SincronizacionPersonal sincronizacion={sincronizacionPersonal} />
 
         <p className="configuracion-privacidad">
           <Icono nombre="candado" tamano={14} />

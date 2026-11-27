@@ -28,6 +28,8 @@ export type NombreIcono =
   | "entrar"
   | "salir"
   | "recargar"
+  | "git"
+  | "carpeta"
   | "engranaje"
   | "exportar"
   | "importar"
@@ -135,6 +137,15 @@ const trazos: Record<NombreIcono, ReactNode> = {
   ),
   exportar: <path d="M12 16V3m-4 4 4-4 4 4M4 16v4h16v-4" />,
   importar: <path d="M12 3v13m-4-4 4 4 4-4M4 16v4h16v-4" />,
+  git: (
+    <>
+      <circle cx="7" cy="5" r="2" />
+      <circle cx="17" cy="6" r="2" />
+      <circle cx="7" cy="19" r="2" />
+      <path d="M7 7v10m10-9a7 7 0 0 1-7 7H7" />
+    </>
+  ),
+  carpeta: <path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   // Dos personas: pantalla "Amigos"
   amigos: (
     <>

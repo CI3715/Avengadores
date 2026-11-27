@@ -7,7 +7,7 @@ import Modal from "../../componentes/comunes/Modal";
 import { importarCopiaSeguridad, inspeccionarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ResumenImportacionDto } from "../../tipos/copiaSeguridad";
 import type { ErrorApp } from "../../tipos/errores";
-import SelectorArchivoCopia from "./SelectorArchivoCopia";
+import SelectorRuta from "./SelectorRuta";
 
 const ID_FORMULARIO = "formulario-importacion";
 const ERROR_FRASE = "Frase de paso incorrecta o archivo dañado.";
@@ -151,7 +151,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       }
     >
       <form id={ID_FORMULARIO} className="configuracion-formulario-copia" onSubmit={importar} aria-busy={ocupado} noValidate>
-        <SelectorArchivoCopia
+        <SelectorRuta
           id="importacion-archivo"
           etiqueta="Archivo de respaldo"
           accion="Seleccionar archivo"

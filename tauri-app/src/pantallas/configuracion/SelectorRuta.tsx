@@ -1,21 +1,22 @@
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 
-interface SelectorArchivoCopiaProps {
+interface SelectorRutaProps {
   id: string;
   etiqueta: string;
   accion: string;
   ruta: string | null;
   error?: string;
+  textoSinSeleccion?: string;
   ocupado: boolean;
   onElegir: () => void;
   autoFocus?: boolean;
 }
 
-function SelectorArchivoCopia({ id, etiqueta, accion, ruta, error, ocupado, onElegir, autoFocus }: SelectorArchivoCopiaProps) {
+function SelectorRuta({ id, etiqueta, accion, ruta, textoSinSeleccion = "Ningún archivo seleccionado", error, ocupado, onElegir, autoFocus }: SelectorRutaProps) {
   return (
     <CampoFormulario etiqueta={etiqueta} htmlFor={id} error={error}>
       <div className="configuracion-selector-archivo">
-        <p id={`${id}-ruta`}>{ruta ?? "Ningún archivo seleccionado"}</p>
+        <p id={`${id}-ruta`}>{ruta ?? textoSinSeleccion}</p>
         <button
           id={id}
           type="button"
@@ -33,4 +34,4 @@ function SelectorArchivoCopia({ id, etiqueta, accion, ruta, error, ocupado, onEl
   );
 }
 
-export default SelectorArchivoCopia;
+export default SelectorRuta;

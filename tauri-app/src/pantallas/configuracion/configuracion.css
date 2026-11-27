@@ -166,3 +166,49 @@
   margin-top: 6px;
   padding-inline-start: 18px;
 }
+
+.configuracion-sync-fila,
+.configuracion-sync-ubicacion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.configuracion-sync-fila {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.configuracion-sync-ubicacion {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.configuracion-sync-destino {
+  padding: 16px;
+}
+
+.configuracion-seccion .sincronizacion-estado h3 {
+  margin: 0 0 3px;
+  font-size: 20px;
+}
+
+.configuracion-seccion .sincronizacion-cifra dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-texto-suave);
+}
+
+.configuracion-seccion .sincronizacion-cifra dt svg {
+  flex: none;
+  color: var(--color-primario);
+}
+
+.configuracion-seccion .sincronizacion-cifra dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 750;
+}
