@@ -42,8 +42,8 @@ pub struct MovimientoCorregido {
     pub id: Uuid,
     pub cuenta_id: Uuid,
     pub movimiento_original_id: Uuid,
-    pub monto_ajuste: Monto,          // Delta diferencial (+ o -) para suma directa de saldo
-    pub nuevo_monto_vigente: Monto,   // Valor vigente para renderizado rápido
+    pub monto_ajuste: Monto, // Delta diferencial (+ o -) para suma directa de saldo
+    pub nuevo_monto_vigente: Monto, // Valor vigente para renderizado rápido
     pub nueva_categoria_id: Option<String>,
     pub nueva_descripcion: Option<String>,
     pub nueva_fecha: Option<NaiveDate>,

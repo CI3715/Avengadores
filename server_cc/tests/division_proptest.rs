@@ -1,8 +1,6 @@
 use proptest::prelude::*;
 use rust_decimal::Decimal;
-use server_cc::division::{
-    calcular_balances, calcular_partes_iguales, GastoParaBalance,
-};
+use server_cc::division::{calcular_balances, calcular_partes_iguales, GastoParaBalance};
 
 #[test]
 fn test_caso_borde_un_solo_participante() {

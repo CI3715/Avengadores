@@ -1,13 +1,12 @@
 use axum::{
-    Json, Router,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{rejection::JsonRejection, Path, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post},
+    Json, Router,
 };
 use chrono::{NaiveDate, Utc};
 
 use crate::{
-    AppState,
     auth::AuthUser,
     db::{self, GuardarGastoParams, IdempotenciaClaveDb},
     division,
@@ -15,6 +14,7 @@ use crate::{
     errores::ApiError,
     sincronizacion_helpers::{calcular_hash_sha256, extraer_idempotency_key},
     validaciones_grupos::{validar_participantes_gasto, verificar_suma_cero},
+    AppState,
 };
 
 pub fn rutas() -> Router<AppState> {
@@ -32,9 +32,8 @@ async fn registrar_gasto(
 ) -> Result<(StatusCode, Json<GastoResponseDto>), ApiError> {
     db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
 
-    let Json(mut dto) = entrada.map_err(|_| {
-        ApiError::bad_request("Se requiere un JSON válido para registrar el gasto")
-    })?;
+    let Json(mut dto) = entrada
+        .map_err(|_| ApiError::bad_request("Se requiere un JSON válido para registrar el gasto"))?;
 
     // Manejo de idempotencia criptográfica (ADR-16, RNF-17)
     let clave_idempotencia = extraer_idempotency_key(&headers);
@@ -71,12 +70,18 @@ async fn registrar_gasto(
         || NaiveDate::parse_from_str(&dto.fecha, "%Y-%m-%d")
             .map(|fecha| fecha.format("%Y-%m-%d").to_string())
             .ok()
-            .as_deref() != Some(dto.fecha.as_str())
+            .as_deref()
+            != Some(dto.fecha.as_str())
     {
-        return Err(ApiError::validacion("La fecha debe usar YYYY-MM-DD", "fecha"));
+        return Err(ApiError::validacion(
+            "La fecha debe usar YYYY-MM-DD",
+            "fecha",
+        ));
     }
 
-    let ids: Vec<&str> = dto.participantes.iter()
+    let ids: Vec<&str> = dto
+        .participantes
+        .iter()
         .map(|p| p.usuario_id.as_str())
         .collect();
     validar_participantes_gasto(&ids)
@@ -154,16 +159,20 @@ async fn obtener_detalle_grupo(
     db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
     let detalle = db::obtener_detalle_grupo_con_balances(&state.pool, &grupo_id)?;
 
-    let centavos = detalle.balances.iter().map(|miembro| {
-        let balance = miembro.balance.normalize();
-        let escala = balance.scale();
-        if escala > 2 {
-            return Err(ApiError::interno());
-        }
+    let centavos = detalle
+        .balances
+        .iter()
+        .map(|miembro| {
+            let balance = miembro.balance.normalize();
+            let escala = balance.scale();
+            if escala > 2 {
+                return Err(ApiError::interno());
+            }
 
-        let centavos = balance.mantissa() * 10_i128.pow(2 - escala);
-        i64::try_from(centavos).map_err(|_| ApiError::interno())
-    }).collect::<Result<Vec<_>, _>>()?;
+            let centavos = balance.mantissa() * 10_i128.pow(2 - escala);
+            i64::try_from(centavos).map_err(|_| ApiError::interno())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
     verificar_suma_cero(&centavos).map_err(|_| ApiError::interno())?;
     Ok(Json(detalle))

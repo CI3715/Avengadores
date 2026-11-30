@@ -3,8 +3,8 @@ use axum::{
     http::{header::AUTHORIZATION, request::Parts},
 };
 
-use super::jwt::{Claims, validar_token};
-use crate::{AppState, errores::ApiError};
+use super::jwt::{validar_token, Claims};
+use crate::{errores::ApiError, AppState};
 
 #[derive(Debug, Clone)]
 pub struct AuthUser(pub Claims);

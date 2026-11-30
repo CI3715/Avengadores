@@ -5,4 +5,3 @@ pub use keyring_almacen::{
     guardar_credenciales_git_sync, guardar_frase_paso_sync, guardar_token_seguro,
     recuperar_credenciales_git_sync, recuperar_frase_paso_sync, recuperar_token_seguro,
 };
-

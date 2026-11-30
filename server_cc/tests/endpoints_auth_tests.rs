@@ -1,17 +1,16 @@
 use axum::{
-    Router,
-    body::{Body, to_bytes},
+    body::{to_bytes, Body},
     http::{Request, StatusCode},
+    Router,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use server_cc::{
-    AppState,
     auth::{generar_token, validar_token, verificar_password},
     config::Config,
     db::{buscar_por_correo, inicializar_db},
-    router,
+    router, AppState,
 };
 
 fn preparar() -> (Router, AppState) {

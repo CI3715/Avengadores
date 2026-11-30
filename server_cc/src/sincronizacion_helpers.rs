@@ -68,8 +68,8 @@ pub fn evaluar_limite_cursor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::HeaderMap;
     use axum::http::header::HeaderValue;
+    use axum::http::HeaderMap;
 
     #[test]
     fn test_calcular_hash_sha256() {
@@ -97,7 +97,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("Idempotency-Key", HeaderValue::from_static("abc123"));
 
-        assert_eq!(extraer_idempotency_key(&headers), Some("abc123".to_string()));
+        assert_eq!(
+            extraer_idempotency_key(&headers),
+            Some("abc123".to_string())
+        );
     }
 
     #[test]
@@ -105,7 +108,10 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("Idempotency-Key", HeaderValue::from_static("  abc123  "));
 
-        assert_eq!(extraer_idempotency_key(&headers), Some("abc123".to_string()));
+        assert_eq!(
+            extraer_idempotency_key(&headers),
+            Some("abc123".to_string())
+        );
     }
 
     #[test]
@@ -165,19 +171,10 @@ mod tests {
 
     #[test]
     fn test_evaluar_limite_cursor() {
-        assert_eq!(
-            evaluar_limite_cursor(0, 10, None, 5),
-            (5, false)
-        );
+        assert_eq!(evaluar_limite_cursor(0, 10, None, 5), (5, false));
 
-        assert_eq!(
-            evaluar_limite_cursor(3, 10, Some(8), 5),
-            (8, false)
-        );
+        assert_eq!(evaluar_limite_cursor(3, 10, Some(8), 5), (8, false));
 
-        assert_eq!(
-            evaluar_limite_cursor(10, 10, Some(15), 5),
-            (15, true)
-        );
+        assert_eq!(evaluar_limite_cursor(10, 10, Some(15), 5), (15, true));
     }
 }

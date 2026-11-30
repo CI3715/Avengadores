@@ -107,10 +107,7 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         cuenta_id: gasto.cuenta_id.to_string(),
                         tipo: "Gasto".to_string(),
                         monto_vigente: gasto.monto.cantidad,
-                        monto_formateado: formatear_monto(
-                            gasto.monto.cantidad,
-                            gasto.monto.moneda,
-                        ),
+                        monto_formateado: formatear_monto(gasto.monto.cantidad, gasto.monto.moneda),
                         monto_vigente_formateado: None,
                         categoria_id: "gasto_de_grupo".to_string(),
                         categoria_nombre: "Gasto de grupo".to_string(),

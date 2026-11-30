@@ -4,7 +4,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::{
-    dtos::{CuentaPatrimonioDto, PatrimonioDto, SubtotalMonedaDto, TasaFaltanteDto, TasaUtilizadaDto},
+    dtos::{
+        CuentaPatrimonioDto, PatrimonioDto, SubtotalMonedaDto, TasaFaltanteDto, TasaUtilizadaDto,
+    },
     errores::validacion,
     puertos::{Reloj, RepositorioLibro},
     soporte_entrega4::{catalogo, formatear, formatear_decimal, tasa_vigente},
@@ -71,30 +73,48 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
 
             let tipo_str = Some(cuenta.tipo.as_str().to_string());
 
-            let (saldo_convertido_formateado, tasa_usada_formateada, tasa_usada_detalle, falta_tasa) =
-                if codigo == base {
-                    (
-                        Some(formatear(saldo, &moneda_base.simbolo, moneda_base.decimales)),
-                        Some("Sin conversión".to_string()),
-                        Some(format!("Ya está en {}", base)),
-                        Some(false),
-                    )
-                } else if let Some((t, inv)) = tasa_vigente(tasas.clone(), &codigo, &base, fecha) {
-                    let conv = if inv {
-                        saldo.checked_div(t.valor)
-                    } else {
-                        saldo.checked_mul(t.valor)
-                    };
-                    let conv_formateado = conv.map(|c| {
-                        let c_red = c.round_dp(u32::from(moneda_base.decimales));
-                        formatear(c_red, &moneda_base.simbolo, moneda_base.decimales)
-                    });
-                    let par_fmt = format!("1 {} = {} {}", t.moneda_origen, formatear_decimal(t.valor), t.moneda_destino);
-                    let detalle_fmt = format!("{} · {}", t.fecha.format("%d/%m/%Y"), t.fuente);
-                    (conv_formateado, Some(par_fmt), Some(detalle_fmt), Some(false))
+            let (
+                saldo_convertido_formateado,
+                tasa_usada_formateada,
+                tasa_usada_detalle,
+                falta_tasa,
+            ) = if codigo == base {
+                (
+                    Some(formatear(
+                        saldo,
+                        &moneda_base.simbolo,
+                        moneda_base.decimales,
+                    )),
+                    Some("Sin conversión".to_string()),
+                    Some(format!("Ya está en {}", base)),
+                    Some(false),
+                )
+            } else if let Some((t, inv)) = tasa_vigente(tasas.clone(), &codigo, &base, fecha) {
+                let conv = if inv {
+                    saldo.checked_div(t.valor)
                 } else {
-                    (None, None, None, Some(true))
+                    saldo.checked_mul(t.valor)
                 };
+                let conv_formateado = conv.map(|c| {
+                    let c_red = c.round_dp(u32::from(moneda_base.decimales));
+                    formatear(c_red, &moneda_base.simbolo, moneda_base.decimales)
+                });
+                let par_fmt = format!(
+                    "1 {} = {} {}",
+                    t.moneda_origen,
+                    formatear_decimal(t.valor),
+                    t.moneda_destino
+                );
+                let detalle_fmt = format!("{} · {}", t.fecha.format("%d/%m/%Y"), t.fuente);
+                (
+                    conv_formateado,
+                    Some(par_fmt),
+                    Some(detalle_fmt),
+                    Some(false),
+                )
+            } else {
+                (None, None, None, Some(true))
+            };
 
             cuentas.push(CuentaPatrimonioDto {
                 cuenta_id: cuenta.id.to_string(),
@@ -162,7 +182,12 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                 }
                 .ok_or_else(|| validacion("valor", "Factor fuera del rango decimal"))?;
 
-                let par_fmt = format!("1 {} = {} {}", tasa.moneda_origen, formatear_decimal(tasa.valor), tasa.moneda_destino);
+                let par_fmt = format!(
+                    "1 {} = {} {}",
+                    tasa.moneda_origen,
+                    formatear_decimal(tasa.valor),
+                    tasa.moneda_destino
+                );
 
                 utilizadas.push(TasaUtilizadaDto {
                     par: format!("1 {} = {} {}", subtotal.moneda, factor, base),
@@ -220,7 +245,11 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
             total_consolidado: total,
             total_consolidado_formateado: formateado,
             tasa_faltante_aviso: aviso,
-            tasas_faltantes: if tasas_faltantes.is_empty() { None } else { Some(tasas_faltantes) },
+            tasas_faltantes: if tasas_faltantes.is_empty() {
+                None
+            } else {
+                Some(tasas_faltantes)
+            },
         })
     }
 }

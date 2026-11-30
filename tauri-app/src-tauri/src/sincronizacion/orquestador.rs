@@ -5,9 +5,9 @@ use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
+use super::persistencia_local;
 use crate::cola_offline::despachador::vaciar_cola_offline;
 use crate::servicios_remotos::{CambioEventoRemoto, ClienteServidor};
-use super::persistencia_local;
 
 fn err_gral(m: impl ToString) -> ErrorValidacionDto {
     ErrorValidacionDto {
@@ -20,10 +20,10 @@ fn err_gral(m: impl ToString) -> ErrorValidacionDto {
 /// Formatea un mensaje amigable para la interfaz de usuario según la cantidad de cuotas pendientes (ADR-17).
 pub fn formatear_aviso_pendientes(cantidad: usize, grupo: &str) -> String {
     match cantidad {
-       0 => String::new(),
-       1 => format!("Tienes 1 gasto pendiente de aplicar en {}", grupo),
-       n => format!("Tienes {} gastos pendientes de aplicar en {}", n, grupo),
-   }
+        0 => String::new(),
+        1 => format!("Tienes 1 gasto pendiente de aplicar en {}", grupo),
+        n => format!("Tienes {} gastos pendientes de aplicar en {}", n, grupo),
+    }
 }
 
 /// Resultado de la operación de sincronización completa en segundo plano.
@@ -67,9 +67,7 @@ pub async fn sincronizar_todo(
     let mut duplicados_ignorados = 0;
 
     loop {
-        let resp = cliente
-            .obtener_cambios(token, cursor_actual)
-            .await?;
+        let resp = cliente.obtener_cambios(token, cursor_actual).await?;
 
         if resp.eventos.is_empty() {
             break;
@@ -80,8 +78,9 @@ pub async fn sincronizar_todo(
             for ev in &resp.eventos {
                 let cuenta_opt = {
                     let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
-                    persistencia_local::obtener_cuenta_de_grupo(&conn, &ev.grupo_id)
-                        .map_err(|e| err_gral(format!("Error en persistencia local de grupo: {}", e)))?
+                    persistencia_local::obtener_cuenta_de_grupo(&conn, &ev.grupo_id).map_err(
+                        |e| err_gral(format!("Error en persistencia local de grupo: {}", e)),
+                    )?
                 };
 
                 let fecha_parsed = chrono::NaiveDate::parse_from_str(&ev.fecha, "%Y-%m-%d");
@@ -108,11 +107,22 @@ pub async fn sincronizar_todo(
                             incluye_redondeo: ev.incluye_redondeo,
                         };
 
-                        let mut caso_uso =
-                            AplicarCuotaDeGrupoUseCase::nuevo(&mut *repo, reloj, generador_id, dispositivo);
+                        let mut caso_uso = AplicarCuotaDeGrupoUseCase::nuevo(
+                            &mut *repo,
+                            reloj,
+                            generador_id,
+                            dispositivo,
+                        );
                         let reporte_cuota = caso_uso
-                            .ejecutar_con_metricas(usuario_id, cursor_actual, ev.posicion, &[cuota_dto])
-                            .map_err(|e| err_gral(format!("Error al aplicar cuota al libro: {}", e)))?;
+                            .ejecutar_con_metricas(
+                                usuario_id,
+                                cursor_actual,
+                                ev.posicion,
+                                &[cuota_dto],
+                            )
+                            .map_err(|e| {
+                                err_gral(format!("Error al aplicar cuota al libro: {}", e))
+                            })?;
 
                         movimientos_nuevos += reporte_cuota.aplicados;
                         duplicados_ignorados += reporte_cuota.duplicados_ignorados;
@@ -124,7 +134,9 @@ pub async fn sincronizar_todo(
                             &ev.grupo_id,
                             &serde_json::to_string(ev).unwrap_or_default(),
                         )
-                        .map_err(|e| err_gral(format!("Error al guardar parte pendiente: {}", e)))?;
+                        .map_err(|e| {
+                            err_gral(format!("Error al guardar parte pendiente: {}", e))
+                        })?;
                     }
                 } else {
                     let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
@@ -140,7 +152,9 @@ pub async fn sincronizar_todo(
             }
 
             repo.guardar_lote_con_cursor(usuario_id, cursor_actual, resp.nuevo_cursor, &[])
-                .map_err(|e| err_gral(format!("Error al avanzar cursor de sincronización: {}", e)))?;
+                .map_err(|e| {
+                    err_gral(format!("Error al avanzar cursor de sincronización: {}", e))
+                })?;
         }
 
         cursor_actual = resp.nuevo_cursor;
@@ -156,8 +170,12 @@ pub async fn sincronizar_todo(
     {
         let repo = repo_mutex.lock().map_err(err_gral)?;
         let conn = repo.conexion_mutex().lock().map_err(err_gral)?;
-        persistencia_local::guardar_ultima_sincronizacion(&conn, &ahora_iso)
-            .map_err(|e| err_gral(format!("Error al registrar timestamp de sincronización: {}", e)))?;
+        persistencia_local::guardar_ultima_sincronizacion(&conn, &ahora_iso).map_err(|e| {
+            err_gral(format!(
+                "Error al registrar timestamp de sincronización: {}",
+                e
+            ))
+        })?;
     }
 
     let pendientes = {
@@ -229,7 +247,10 @@ pub fn despachar_partes_pendientes_grupo(
                     let mut caso_uso =
                         AplicarCuotaDeGrupoUseCase::nuevo(repo, reloj, generador_id, dispositivo);
 
-                    if caso_uso.ejecutar(usuario_id, cursor, cursor, &[cuota_dto]).is_ok() {
+                    if caso_uso
+                        .ejecutar(usuario_id, cursor, cursor, &[cuota_dto])
+                        .is_ok()
+                    {
                         let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
                         let _ = persistencia_local::eliminar_parte_pendiente(&conn, &p.id);
                         aplicadas += 1;
@@ -261,7 +282,9 @@ pub struct InformeSyncDto {
     pub motivo_rechazos: Vec<String>,
 }
 
-fn cargar_mapa_eventos(conn: &rusqlite::Connection) -> Result<HashMap<uuid::Uuid, EventoLibro>, String> {
+fn cargar_mapa_eventos(
+    conn: &rusqlite::Connection,
+) -> Result<HashMap<uuid::Uuid, EventoLibro>, String> {
     let mut stmt = conn
         .prepare("SELECT payload FROM eventos_libro")
         .map_err(|e| format!("Error al preparar consulta de eventos: {}", e))?;
@@ -282,7 +305,10 @@ fn cargar_mapa_eventos(conn: &rusqlite::Connection) -> Result<HashMap<uuid::Uuid
     Ok(mapa)
 }
 
-fn insertar_evento_directo(conn: &rusqlite::Connection, evento: &EventoLibro) -> Result<(), String> {
+fn insertar_evento_directo(
+    conn: &rusqlite::Connection,
+    evento: &EventoLibro,
+) -> Result<(), String> {
     let id_str = evento.id().to_string();
     let tipo_str = evento.tipo_str();
     let timestamp_str = evento.timestamp().to_rfc3339();
@@ -337,7 +363,11 @@ pub struct OrquestadorSincronizacion<T: TransporteSincronizacion> {
 }
 
 impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
-    pub fn nuevo(transporte: T, dispositivo_id: impl Into<String>, frase_paso: Option<String>) -> Self {
+    pub fn nuevo(
+        transporte: T,
+        dispositivo_id: impl Into<String>,
+        frase_paso: Option<String>,
+    ) -> Self {
         Self {
             transporte,
             dispositivo_id: dispositivo_id.into(),
@@ -356,10 +386,14 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
             .frase_paso
             .as_ref()
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "Se requiere frase de paso para la sincronización multi-dispositivo".to_string())?;
+            .ok_or_else(|| {
+                "Se requiere frase de paso para la sincronización multi-dispositivo".to_string()
+            })?;
 
         // 0. Sincronizar entrada remota antes de listar dispositivos y lotes (ej. git pull/fetch)
-        self.transporte.sincronizar_entrada().map_err(|e| e.to_string())?;
+        self.transporte
+            .sincronizar_entrada()
+            .map_err(|e| e.to_string())?;
 
         let mut recibidos = 0usize;
         let mut rechazados = 0usize;
@@ -368,8 +402,12 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
         // -------------------------------------------------------------
         // 1. Traer y 2. Fusionar lotes remotos de otros dispositivos
         // -------------------------------------------------------------
-        let lotes_ya_procesados = persistencia_local::obtener_lotes_procesados(conn, &destino_id).map_err(|e| e.to_string())?;
-        let dispositivos = self.transporte.listar_dispositivos().map_err(|e| e.to_string())?;
+        let lotes_ya_procesados = persistencia_local::obtener_lotes_procesados(conn, &destino_id)
+            .map_err(|e| e.to_string())?;
+        let dispositivos = self
+            .transporte
+            .listar_dispositivos()
+            .map_err(|e| e.to_string())?;
 
         let mut mapa_existentes = cargar_mapa_eventos(conn)?;
 
@@ -378,18 +416,30 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
                 continue;
             }
 
-            let lotes_disp = self.transporte.listar_lotes_dispositivo(disp_remoto).map_err(|e| e.to_string())?;
-            let lotes_pendientes = crate::adaptadores::filtrar_lotes_no_procesados(&lotes_disp, &lotes_ya_procesados);
+            let lotes_disp = self
+                .transporte
+                .listar_lotes_dispositivo(disp_remoto)
+                .map_err(|e| e.to_string())?;
+            let lotes_pendientes =
+                crate::adaptadores::filtrar_lotes_no_procesados(&lotes_disp, &lotes_ya_procesados);
 
             for lote_id in lotes_pendientes {
-                let datos_cifrados = self.transporte.leer_lote(disp_remoto, &lote_id).map_err(|e| e.to_string())?;
+                let datos_cifrados = self
+                    .transporte
+                    .leer_lote(disp_remoto, &lote_id)
+                    .map_err(|e| e.to_string())?;
 
                 // Rechazar lotes en claro: todo lote en sincronización debe ser contenedor CCBK
-                if datos_cifrados.len() < 4 || &datos_cifrados[0..4] != infraestructura::MAGIC_BYTES {
-                    return Err(format!("Lote remoto '{}' no contiene contenedor cifrado válido", lote_id));
+                if datos_cifrados.len() < 4 || &datos_cifrados[0..4] != infraestructura::MAGIC_BYTES
+                {
+                    return Err(format!(
+                        "Lote remoto '{}' no contiene contenedor cifrado válido",
+                        lote_id
+                    ));
                 }
 
-                let payload_bytes = infraestructura::desempaquetar_archivo_cifrado(&datos_cifrados, pass)?;
+                let payload_bytes =
+                    infraestructura::desempaquetar_archivo_cifrado(&datos_cifrados, pass)?;
 
                 // Validar completamente el contenido antes de modificar la base de datos
                 let texto = String::from_utf8(payload_bytes)
@@ -403,7 +453,10 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
                     let p = primera.trim();
                     if p.starts_with("CC_EXPORT_V") || p.starts_with("CC_BACKUP_V") {
                         let partes: Vec<&str> = p.split('|').collect();
-                        if !partes.is_empty() && partes[0] != "CC_EXPORT_V1" && partes[0] != "CC_BACKUP_V1" {
+                        if !partes.is_empty()
+                            && partes[0] != "CC_EXPORT_V1"
+                            && partes[0] != "CC_BACKUP_V1"
+                        {
                             return Err(format!(
                                 "Versión de formato no soportada (archivo tiene versión {}, aplicación soporta 1)",
                                 partes[0]
@@ -419,44 +472,71 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
                         continue;
                     }
                     let ev = serde_json::from_str::<EventoLibro>(l).map_err(|e| {
-                        format!("Error de formato en lote {} línea {}: {}", lote_id, idx_linea + 1, e)
+                        format!(
+                            "Error de formato en lote {} línea {}: {}",
+                            lote_id,
+                            idx_linea + 1,
+                            e
+                        )
                     })?;
                     eventos_candidatos.push(ev);
                 }
 
                 // Aplicar eventos del lote y registrarlo como procesado dentro de una transacción
-                let tx = conn.unchecked_transaction().map_err(|e| format!("Error al iniciar transacción: {}", e))?;
+                let tx = conn
+                    .unchecked_transaction()
+                    .map_err(|e| format!("Error al iniciar transacción: {}", e))?;
                 {
                     for candidato in eventos_candidatos {
                         match fusionar_evento(&mapa_existentes, candidato.clone()) {
                             ResultadoFusion::Aceptado => {
                                 insertar_evento_directo(&tx, &candidato)?;
-                                persistencia_local::registrar_eventos_publicados(&tx, &destino_id, &[candidato.id().to_string()], &lote_id)
-                                    .map_err(|e| e.to_string())?;
+                                persistencia_local::registrar_eventos_publicados(
+                                    &tx,
+                                    &destino_id,
+                                    &[candidato.id().to_string()],
+                                    &lote_id,
+                                )
+                                .map_err(|e| e.to_string())?;
                                 mapa_existentes.insert(candidato.id(), candidato);
                                 recibidos += 1;
                             }
                             ResultadoFusion::YaExistente => {
                                 // El evento ya existía idéntico localmente; marcar que el destino lo conoce
-                                persistencia_local::registrar_eventos_publicados(&tx, &destino_id, &[candidato.id().to_string()], &lote_id)
-                                    .map_err(|e| e.to_string())?;
+                                persistencia_local::registrar_eventos_publicados(
+                                    &tx,
+                                    &destino_id,
+                                    &[candidato.id().to_string()],
+                                    &lote_id,
+                                )
+                                .map_err(|e| e.to_string())?;
                             }
                             ResultadoFusion::RechazadoColision { id, motivo } => {
                                 rechazados += 1;
-                                motivo_rechazos.push(format!("Evento {} rechazado: {}", id, motivo));
+                                motivo_rechazos
+                                    .push(format!("Evento {} rechazado: {}", id, motivo));
                             }
                         }
                     }
-                    persistencia_local::registrar_lote_procesado(&tx, &destino_id, &lote_id, disp_remoto).map_err(|e| e.to_string())?;
+                    persistencia_local::registrar_lote_procesado(
+                        &tx,
+                        &destino_id,
+                        &lote_id,
+                        disp_remoto,
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
-                tx.commit().map_err(|e| format!("Error al confirmar lote en SQLite: {}", e))?;
+                tx.commit()
+                    .map_err(|e| format!("Error al confirmar lote en SQLite: {}", e))?;
             }
         }
 
         // -------------------------------------------------------------
         // 3. Enviar: empaquetar eventos locales no subidos
         // -------------------------------------------------------------
-        let eventos_ya_publicados = persistencia_local::obtener_eventos_publicados(conn, &destino_id).map_err(|e| e.to_string())?;
+        let eventos_ya_publicados =
+            persistencia_local::obtener_eventos_publicados(conn, &destino_id)
+                .map_err(|e| e.to_string())?;
         let pendientes_subida = obtener_eventos_pendientes_subida(conn, &eventos_ya_publicados)?;
 
         let mut enviados = 0usize;
@@ -464,50 +544,76 @@ impl<T: TransporteSincronizacion> OrquestadorSincronizacion<T> {
 
         if !pendientes_subida.is_empty() {
             // Reutilizar lote pendiente si un intento previo falló antes de confirmar
-            let lote_previo = persistencia_local::obtener_sync_config(conn, &clave_lote_pend).ok().flatten();
+            let lote_previo = persistencia_local::obtener_sync_config(conn, &clave_lote_pend)
+                .ok()
+                .flatten();
             let nombre_lote = match lote_previo {
                 Some(ref n) if !n.trim().is_empty() => n.trim().to_string(),
                 _ => {
-                    let secuencia = persistencia_local::obtener_siguiente_secuencia_lote(conn).map_err(|e| e.to_string())?;
+                    let secuencia = persistencia_local::obtener_siguiente_secuencia_lote(conn)
+                        .map_err(|e| e.to_string())?;
                     crate::adaptadores::generar_nombre_lote(&self.dispositivo_id, secuencia)
                 }
             };
 
             let ids: Vec<String> = pendientes_subida.iter().map(|(id, _)| id.clone()).collect();
-            let eventos_a_enviar: Vec<EventoLibro> = pendientes_subida.into_iter().map(|(_, ev)| ev).collect();
+            let eventos_a_enviar: Vec<EventoLibro> =
+                pendientes_subida.into_iter().map(|(_, ev)| ev).collect();
 
-            let mut ndjson = format!("CC_EXPORT_V1|{}|{}\n", chrono::Utc::now().to_rfc3339(), eventos_a_enviar.len());
+            let mut ndjson = format!(
+                "CC_EXPORT_V1|{}|{}\n",
+                chrono::Utc::now().to_rfc3339(),
+                eventos_a_enviar.len()
+            );
             for ev in &eventos_a_enviar {
-                let linea = serde_json::to_string(ev).map_err(|e| format!("Error serializando evento: {}", e))?;
+                let linea = serde_json::to_string(ev)
+                    .map_err(|e| format!("Error serializando evento: {}", e))?;
                 ndjson.push_str(&linea);
                 ndjson.push('\n');
             }
 
-            let datos_a_escribir = infraestructura::empaquetar_archivo_cifrado(ndjson.as_bytes(), pass)?;
+            let datos_a_escribir =
+                infraestructura::empaquetar_archivo_cifrado(ndjson.as_bytes(), pass)?;
 
-            self.transporte.escribir_lote(&nombre_lote, &datos_a_escribir).map_err(|e| e.to_string())?;
-            persistencia_local::guardar_sync_config(conn, &clave_lote_pend, &nombre_lote).map_err(|e| e.to_string())?;
+            self.transporte
+                .escribir_lote(&nombre_lote, &datos_a_escribir)
+                .map_err(|e| e.to_string())?;
+            persistencia_local::guardar_sync_config(conn, &clave_lote_pend, &nombre_lote)
+                .map_err(|e| e.to_string())?;
 
             // -------------------------------------------------------------
             // 4. Publicar: confirmar y empujar (si es Git)
             // -------------------------------------------------------------
-            self.transporte.publicar_cambios().map_err(|e| e.to_string())?;
+            self.transporte
+                .publicar_cambios()
+                .map_err(|e| e.to_string())?;
 
             // Una vez confirmado en el destino, marcar eventos y lote como procesados
-            persistencia_local::registrar_eventos_publicados(conn, &destino_id, &ids, &nombre_lote).map_err(|e| e.to_string())?;
-            persistencia_local::registrar_lote_procesado(conn, &destino_id, &nombre_lote, &self.dispositivo_id).map_err(|e| e.to_string())?;
+            persistencia_local::registrar_eventos_publicados(conn, &destino_id, &ids, &nombre_lote)
+                .map_err(|e| e.to_string())?;
+            persistencia_local::registrar_lote_procesado(
+                conn,
+                &destino_id,
+                &nombre_lote,
+                &self.dispositivo_id,
+            )
+            .map_err(|e| e.to_string())?;
             let _ = persistencia_local::guardar_sync_config(conn, &clave_lote_pend, "");
 
             enviados = eventos_a_enviar.len();
         } else {
             // Incluso sin eventos nuevos, asegurar publicación de commits pendientes en el transporte
-            self.transporte.publicar_cambios().map_err(|e| e.to_string())?;
+            self.transporte
+                .publicar_cambios()
+                .map_err(|e| e.to_string())?;
         }
 
         // Actualizar última sincronización exitosa únicamente al completar el ciclo completo
         let fecha_ahora = chrono::Utc::now().to_rfc3339();
-        persistencia_local::guardar_ultima_sincronizacion_destino(conn, &destino_id, &fecha_ahora).map_err(|e| e.to_string())?;
-        persistencia_local::guardar_sync_config(conn, "ultima_sincronizacion", &fecha_ahora).map_err(|e| e.to_string())?;
+        persistencia_local::guardar_ultima_sincronizacion_destino(conn, &destino_id, &fecha_ahora)
+            .map_err(|e| e.to_string())?;
+        persistencia_local::guardar_sync_config(conn, "ultima_sincronizacion", &fecha_ahora)
+            .map_err(|e| e.to_string())?;
 
         Ok(InformeSyncDto {
             enviados,

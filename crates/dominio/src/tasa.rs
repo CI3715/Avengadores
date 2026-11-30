@@ -221,12 +221,12 @@ impl HistorialTasas {
 
         if let Some(inversa) = inversas.first() {
             // Factor multiplicador = 1 / valor (sin redondeo prematuro INV-03)
-            let factor = Decimal::ONE
-                .checked_div(inversa.valor)
-                .ok_or_else(|| ErrorDominio::TasaInvalida {
+            let factor = Decimal::ONE.checked_div(inversa.valor).ok_or_else(|| {
+                ErrorDominio::TasaInvalida {
                     campo: "valor",
                     mensaje: "División por cero al calcular la tasa inversa.".to_string(),
-                })?;
+                }
+            })?;
 
             return Ok(TasaAplicada {
                 par_original: format!("{}/{}", inversa.moneda_origen, inversa.moneda_destino),

@@ -47,7 +47,9 @@ impl RepositorioEnMemoria {
 
     /// Recupera las monedas personalizadas creadas por el usuario en el libro (RF-CAM-01, INV-13).
     /// Descarta duplicados de código garantizando unicidad insensible a mayúsculas.
-    pub fn listar_monedas_personalizadas(&self) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
+    pub fn listar_monedas_personalizadas(
+        &self,
+    ) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
         let eventos = self.listar_eventos()?;
         let mut monedas = Vec::new();
         let mut codigos = std::collections::HashSet::new();
@@ -113,11 +115,8 @@ impl RepositorioImportacion for RepositorioEnMemoria {
         &mut self,
         eventos_candidatos: &[EventoLibro],
     ) -> Result<ResumenImportacionDto, ErrorAplicacion> {
-        let mut existentes: HashMap<Uuid, EventoLibro> = self
-            .eventos
-            .iter()
-            .map(|e| (e.id(), e.clone()))
-            .collect();
+        let mut existentes: HashMap<Uuid, EventoLibro> =
+            self.eventos.iter().map(|e| (e.id(), e.clone())).collect();
 
         let mut nuevos_eventos = Vec::new();
         let mut nuevos = 0usize;

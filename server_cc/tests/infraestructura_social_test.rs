@@ -30,7 +30,8 @@ fn test_ofuscacion_404_verificar_miembro_activo() {
     db::insertar_usuario(&pool, &carla).unwrap();
 
     // 1. Grupo inexistente -> debe responder 404 Not Found (ESC-08)
-    let err_inexistente = db::verificar_miembro_activo(&pool, "grupo_fantasma", &ana.id).unwrap_err();
+    let err_inexistente =
+        db::verificar_miembro_activo(&pool, "grupo_fantasma", &ana.id).unwrap_err();
     assert_eq!(err_inexistente.estado, axum::http::StatusCode::NOT_FOUND);
     assert_eq!(err_inexistente.cuerpo.mensaje, "Grupo no encontrado");
 
@@ -135,17 +136,29 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
     assert_eq!(detalle.gastos.len(), 1);
 
     // Balances
-    let b_ana = detalle.balances.iter().find(|b| b.username == "ana").unwrap();
+    let b_ana = detalle
+        .balances
+        .iter()
+        .find(|b| b.username == "ana")
+        .unwrap();
     assert_eq!(b_ana.pagado, dec!(100.00));
     assert_eq!(b_ana.le_corresponde, dec!(33.34));
     assert_eq!(b_ana.balance, dec!(66.66));
 
-    let b_beto = detalle.balances.iter().find(|b| b.username == "beto").unwrap();
+    let b_beto = detalle
+        .balances
+        .iter()
+        .find(|b| b.username == "beto")
+        .unwrap();
     assert_eq!(b_beto.pagado, dec!(0.00));
     assert_eq!(b_beto.le_corresponde, dec!(33.33));
     assert_eq!(b_beto.balance, dec!(-33.33));
 
-    let b_carla = detalle.balances.iter().find(|b| b.username == "carla").unwrap();
+    let b_carla = detalle
+        .balances
+        .iter()
+        .find(|b| b.username == "carla")
+        .unwrap();
     assert_eq!(b_carla.pagado, dec!(0.00));
     assert_eq!(b_carla.le_corresponde, dec!(33.33));
     assert_eq!(b_carla.balance, dec!(-33.33));
@@ -155,7 +168,8 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
     assert_eq!(suma_balances, dec!(0.00));
 
     // Verificar emisión atómica de eventos en usuario_cambios (ADR-15, Entrega 7)
-    let (cambios_ana, cursor_ana, mas_ana) = db::consultar_cambios_usuario(&pool, &ana.id, 0, 10).unwrap();
+    let (cambios_ana, cursor_ana, mas_ana) =
+        db::consultar_cambios_usuario(&pool, &ana.id, 0, 10).unwrap();
     assert_eq!(cambios_ana.len(), 1);
     assert_eq!(cursor_ana, 1);
     assert!(!mas_ana);
@@ -165,7 +179,8 @@ fn test_transaccion_atomica_gasto_y_detalle_con_balances() {
     assert_eq!(cambios_ana[0].monto, dec!(33.34));
     assert!(cambios_ana[0].incluye_redondeo);
 
-    let (cambios_beto, cursor_beto, mas_beto) = db::consultar_cambios_usuario(&pool, &beto.id, 0, 10).unwrap();
+    let (cambios_beto, cursor_beto, mas_beto) =
+        db::consultar_cambios_usuario(&pool, &beto.id, 0, 10).unwrap();
     assert_eq!(cambios_beto.len(), 1);
     assert_eq!(cursor_beto, 1);
     assert!(!mas_beto);
@@ -184,7 +199,9 @@ fn test_amistades_ciclo_completo_y_busqueda() {
     db::insertar_usuario(&pool, &beto).unwrap();
 
     // Búsqueda exacta de usuario sin correo
-    let perfil = db::buscar_perfil_publico_por_username(&pool, "ana").unwrap().unwrap();
+    let perfil = db::buscar_perfil_publico_por_username(&pool, "ana")
+        .unwrap()
+        .unwrap();
     assert_eq!(perfil.username, "ana");
     assert_eq!(perfil.nombre_visible, "Nombre ana");
 

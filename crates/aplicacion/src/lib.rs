@@ -1,8 +1,8 @@
-pub mod soporte_sync;
 pub mod casos_de_uso;
 pub mod dtos;
 pub mod errores;
 pub mod puertos;
+pub mod soporte_sync;
 
 pub use dtos::{
     CategoriaDto, ColisionImportacionDto, ConfigurarExportacionDto, CorregirMovimientoDto,
@@ -13,4 +13,3 @@ pub use dtos::{
 pub use errores::ErrorAplicacion;
 
 mod soporte_entrega4;
-

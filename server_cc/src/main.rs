@@ -25,7 +25,10 @@ async fn main() {
     println!("========================================================");
     println!(" Servidor Cuentas Claras activo en http://{}", bind_addr);
     println!(" Base de datos: {}", config.database_url);
-    println!(" Vigencia de tokens: {} minutos", config.jwt_expiracion_minutos);
+    println!(
+        " Vigencia de tokens: {} minutos",
+        config.jwt_expiracion_minutos
+    );
     println!("========================================================");
 
     // 4. Iniciar servicio Axum

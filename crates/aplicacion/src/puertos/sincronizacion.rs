@@ -8,10 +8,7 @@ use crate::{errores::ErrorAplicacion, puertos::RepositorioLibro};
 /// en una única transacción. Ante cualquier error, revierte todo.
 pub trait RepositorioSincronizacion: RepositorioLibro {
     /// Devuelve cero si este usuario todavía no ha sincronizado.
-    fn obtener_cursor(
-        &self,
-        usuario_id: &str,
-    ) -> Result<i64, ErrorAplicacion>;
+    fn obtener_cursor(&self, usuario_id: &str) -> Result<i64, ErrorAplicacion>;
 
     /// IDs del servidor ya aplicados al libro de este usuario.
     fn eventos_servidor_aplicados(

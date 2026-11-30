@@ -36,8 +36,14 @@ fn test_contrato_listado_de_lotes_y_dispositivos() {
     transporte.escribir_lote("lote_001", b"datos1").unwrap();
     transporte.escribir_lote("lote_002", b"datos2").unwrap();
 
-    let lotes = transporte.listar_lotes_dispositivo("dispositivo_alpha").unwrap();
-    assert_eq!(lotes, vec!["lote_001", "lote_002", "lote_003"], "Los lotes deben estar ordenados");
+    let lotes = transporte
+        .listar_lotes_dispositivo("dispositivo_alpha")
+        .unwrap();
+    assert_eq!(
+        lotes,
+        vec!["lote_001", "lote_002", "lote_003"],
+        "Los lotes deben estar ordenados"
+    );
 
     let dispositivos = transporte.listar_dispositivos().unwrap();
     assert_eq!(dispositivos, vec!["dispositivo_alpha"]);
@@ -66,7 +72,9 @@ fn test_contrato_simulacion_multi_dispositivo_sin_conflictos() {
     assert_eq!(contenido_1, b"datos_laptop_1");
 
     // 4. Telefono escribe su propio lote_001 (mismo nombre de lote, distinta carpeta de dispositivo)
-    telefono.escribir_lote("lote_001", b"datos_telefono_1").unwrap();
+    telefono
+        .escribir_lote("lote_001", b"datos_telefono_1")
+        .unwrap();
     telefono.publicar_cambios().unwrap();
 
     // 5. Laptop ve ambos dispositivos
@@ -79,7 +87,10 @@ fn test_contrato_simulacion_multi_dispositivo_sin_conflictos() {
 
     assert_eq!(lote_lap, b"datos_laptop_1");
     assert_eq!(lote_tel, b"datos_telefono_1");
-    assert_ne!(lote_lap, lote_tel, "Lotes de dispositivos distintos deben estar totalmente aislados");
+    assert_ne!(
+        lote_lap, lote_tel,
+        "Lotes de dispositivos distintos deben estar totalmente aislados"
+    );
 }
 
 #[test]

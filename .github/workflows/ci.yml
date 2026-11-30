@@ -1,0 +1,83 @@
+name: CI y Fitness Functions
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  calidad-y-pruebas:
+    name: Formato, Clippy, Tests y Fitness Functions
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Instalar dependencias del sistema (Tauri / SQLite / OpenSSL)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            pkg-config
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Verificar formato (cargo fmt --check)
+        run: cargo fmt --all -- --check
+
+      - name: Verificar linter estricto (clippy -D warnings)
+        run: cargo clippy -p dominio -p aplicacion -p infraestructura -p server_cc --all-targets -- -D warnings
+
+      - name: Ejecutar pruebas (dominio, aplicacion, infraestructura, server_cc)
+        run: cargo test -p dominio -p aplicacion -p infraestructura -p server_cc
+
+      - name: Fitness Function — Fronteras Hexagonales (Guia 2.5)
+        run: |
+          echo "Verificando que dominio no importe rusqlite, tauri ni reqwest..."
+          if cargo tree -p dominio | grep -E "rusqlite|tauri|reqwest|tokio"; then
+            echo "ERROR: dominio viola la regla de dependencia"
+            exit 1
+          fi
+          echo "Verificando que aplicacion no importe rusqlite, tauri ni reqwest..."
+          if cargo tree -p aplicacion | grep -E "rusqlite|tauri|reqwest"; then
+            echo "ERROR: aplicacion viola la regla de dependencia"
+            exit 1
+          fi
+
+      - name: Fitness Function — Sin coma flotante en dominio (INV-03)
+        run: |
+          if grep -rnE "\b(f32|f64)\b" crates/dominio/src/; then
+            echo "ERROR: se detecto f32/f64 en crates/dominio/src/"
+            exit 1
+          fi
+
+      - name: Fitness Function — Licencia presente
+        run: test -f LICENSE
+
+      - name: Build Frontend (TypeScript + Vite)
+        working-directory: tauri-app
+        run: |
+          npm ci
+          npm run build

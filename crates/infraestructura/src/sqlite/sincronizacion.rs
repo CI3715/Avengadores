@@ -1,9 +1,6 @@
 use std::collections::HashSet;
 
-use aplicacion::{
-    errores::ErrorAplicacion,
-    puertos::RepositorioSincronizacion,
-};
+use aplicacion::{errores::ErrorAplicacion, puertos::RepositorioSincronizacion};
 use dominio::{EventoLibro, GastoDeGrupoAplicado};
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -54,13 +51,14 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         let conn = self.conn.lock().map_err(error_sqlite)?;
         preparar_tablas(&conn)?;
 
-        let cursor = conn.query_row(
-            "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
-            params![usuario_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(error_sqlite)?;
+        let cursor = conn
+            .query_row(
+                "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
+                params![usuario_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(error_sqlite)?;
 
         Ok(cursor.unwrap_or(0))
     }
@@ -76,16 +74,17 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         let conn = self.conn.lock().map_err(error_sqlite)?;
         preparar_tablas(&conn)?;
 
-        let mut consulta = conn.prepare(
-            "SELECT evento_servidor_id FROM sync_aplicados WHERE usuario_id = ?1",
-        ).map_err(error_sqlite)?;
+        let mut consulta = conn
+            .prepare("SELECT evento_servidor_id FROM sync_aplicados WHERE usuario_id = ?1")
+            .map_err(error_sqlite)?;
 
-        let filas = consulta.query_map(
-            params![usuario_id],
-            |row| row.get::<_, String>(0),
-        ).map_err(error_sqlite)?;
+        let filas = consulta
+            .query_map(params![usuario_id], |row| row.get::<_, String>(0))
+            .map_err(error_sqlite)?;
 
-        filas.collect::<Result<HashSet<_>, _>>().map_err(error_sqlite)
+        filas
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(error_sqlite)
     }
 
     fn guardar_lote_con_cursor(
@@ -112,14 +111,15 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         preparar_tablas(&conn)?;
         let tx = conn.transaction().map_err(error_sqlite)?;
 
-        let actual: i64 = tx.query_row(
-            "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
-            params![usuario_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(error_sqlite)?
-        .unwrap_or(0);
+        let actual: i64 = tx
+            .query_row(
+                "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
+                params![usuario_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(error_sqlite)?
+            .unwrap_or(0);
 
         if actual != cursor_esperado {
             return Err(error_sqlite(
@@ -135,14 +135,16 @@ impl RepositorioSincronizacion for RepositorioSqlite {
                 return Err(error_sqlite("El identificador del evento es obligatorio"));
             }
 
-            let existe: bool = tx.query_row(
-                "SELECT EXISTS(
+            let existe: bool = tx
+                .query_row(
+                    "SELECT EXISTS(
                     SELECT 1 FROM sync_aplicados
                     WHERE usuario_id = ?1 AND evento_servidor_id = ?2
                 )",
-                params![usuario_id, id_servidor],
-                |row| row.get(0),
-            ).map_err(error_sqlite)?;
+                    params![usuario_id, id_servidor],
+                    |row| row.get(0),
+                )
+                .map_err(error_sqlite)?;
 
             if existe {
                 continue;
@@ -165,14 +167,16 @@ impl RepositorioSincronizacion for RepositorioSqlite {
                     evento.dispositivo_origen(),
                     payload,
                 ],
-            ).map_err(error_sqlite)?;
+            )
+            .map_err(error_sqlite)?;
 
             tx.execute(
                 "INSERT INTO sync_aplicados
                     (usuario_id, evento_servidor_id, evento_local_id)
                  VALUES (?1, ?2, ?3)",
                 params![usuario_id, id_servidor, id_local],
-            ).map_err(error_sqlite)?;
+            )
+            .map_err(error_sqlite)?;
 
             insertados += 1;
         }
@@ -182,7 +186,8 @@ impl RepositorioSincronizacion for RepositorioSqlite {
              VALUES (?1, ?2)
              ON CONFLICT(usuario_id) DO UPDATE SET cursor = excluded.cursor",
             params![usuario_id, cursor_nuevo],
-        ).map_err(error_sqlite)?;
+        )
+        .map_err(error_sqlite)?;
 
         tx.commit().map_err(error_sqlite)?;
         Ok(insertados)

@@ -1,21 +1,20 @@
 use axum::{
-    Json, Router,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{rejection::JsonRejection, Path, State},
     http::StatusCode,
     routing::{get, post},
+    Json, Router,
 };
 
 use crate::{
-    AppState,
     auth::AuthUser,
     db::{self, RolMiembro},
     dtos::{
         CrearGrupoRequestDto, GrupoResponseDto, InvitarMiembroGrupoRequestDto,
-        ListadoMisGruposResponseDto, MiembroGrupoResponseDto,
-        RespuestaInvitacionGrupoRequestDto,
+        ListadoMisGruposResponseDto, MiembroGrupoResponseDto, RespuestaInvitacionGrupoRequestDto,
     },
     errores::ApiError,
     validaciones_grupos::{validar_actividad_grupo, validar_moneda_grupo, validar_nombre_grupo},
+    AppState,
 };
 
 pub fn rutas() -> Router<AppState> {
@@ -33,9 +32,8 @@ async fn crear_grupo(
     State(state): State<AppState>,
     entrada: Result<Json<CrearGrupoRequestDto>, JsonRejection>,
 ) -> Result<(StatusCode, Json<GrupoResponseDto>), ApiError> {
-    let Json(dto) = entrada.map_err(|_| {
-        ApiError::bad_request("Se requiere un JSON válido para crear el grupo")
-    })?;
+    let Json(dto) = entrada
+        .map_err(|_| ApiError::bad_request("Se requiere un JSON válido para crear el grupo"))?;
 
     let nombre = validar_nombre_grupo(&dto.nombre)
         .map_err(|mensaje| ApiError::validacion(&mensaje, "nombre"))?;
@@ -73,19 +71,25 @@ async fn invitar_miembro_grupo(
     let rol = db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
 
     if !matches!(rol, RolMiembro::Admin) {
-        return Err(ApiError::prohibido("Solo el administrador puede invitar miembros"));
+        return Err(ApiError::prohibido(
+            "Solo el administrador puede invitar miembros",
+        ));
     }
 
-    let Json(dto) = entrada.map_err(|_| {
-        ApiError::bad_request("Se requiere un JSON con el usuario_id del invitado")
-    })?;
+    let Json(dto) = entrada
+        .map_err(|_| ApiError::bad_request("Se requiere un JSON con el usuario_id del invitado"))?;
 
     if dto.usuario_id.trim().is_empty() {
-        return Err(ApiError::validacion("El usuario invitado es obligatorio", "usuario_id"));
+        return Err(ApiError::validacion(
+            "El usuario invitado es obligatorio",
+            "usuario_id",
+        ));
     }
 
     if !db::son_amigos_confirmados(&state.pool, &claims.sub, &dto.usuario_id)? {
-        return Err(ApiError::prohibido("Solo puedes invitar a amigos confirmados"));
+        return Err(ApiError::prohibido(
+            "Solo puedes invitar a amigos confirmados",
+        ));
     }
 
     let invitacion = db::invitar_miembro_a_grupo(&state.pool, &grupo_id, &dto.usuario_id)?;
@@ -102,12 +106,7 @@ async fn responder_invitacion_grupo(
         ApiError::bad_request("Se requiere un JSON con el campo aceptar de tipo booleano")
     })?;
 
-    let miembro = db::responder_invitacion_grupo(
-        &state.pool,
-        &grupo_id,
-        &claims.sub,
-        dto.aceptar,
-    )?;
+    let miembro = db::responder_invitacion_grupo(&state.pool, &grupo_id, &claims.sub, dto.aceptar)?;
 
     Ok(Json(miembro))
 }

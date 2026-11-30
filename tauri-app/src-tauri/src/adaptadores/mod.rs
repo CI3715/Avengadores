@@ -15,16 +15,15 @@ pub fn generar_nombre_lote(dispositivo_id: &str, secuencia: u64) -> String {
 pub fn formatear_error_transporte(error_tipo: &str) -> String {
     match error_tipo {
         "AuthFailed" => "Las credenciales fueron rechazadas; cómo actualizarlas".to_string(),
-        "Unreachable" => "No se pudo llegar al repositorio o a la carpeta; se reintentará".to_string(),
+        "Unreachable" => {
+            "No se pudo llegar al repositorio o a la carpeta; se reintentará".to_string()
+        }
         otro => format!("Error de transporte: {}", otro),
     }
 }
 
 /// Filtra los identificadores de lotes remotos descartando aquellos ya procesados y ordenándolos cronológicamente.
-pub fn filtrar_lotes_no_procesados(
-    disp: &[String],
-    aplicados: &HashSet<String>,
-) -> Vec<String> {
+pub fn filtrar_lotes_no_procesados(disp: &[String], aplicados: &HashSet<String>) -> Vec<String> {
     let mut pendientes: Vec<String> = disp
         .iter()
         .filter(|lote| !aplicados.contains(*lote))
@@ -37,7 +36,10 @@ pub fn filtrar_lotes_no_procesados(
 
 /// Construye un mensaje semántico para commits automáticos de sincronización en Git.
 pub fn construir_mensaje_commit_sync(dispositivo_id: &str, cant: usize) -> String {
-    format!("sync: dispositivo {} publica {} evento(s)", dispositivo_id, cant)
+    format!(
+        "sync: dispositivo {} publica {} evento(s)",
+        dispositivo_id, cant
+    )
 }
 
 #[cfg(test)]

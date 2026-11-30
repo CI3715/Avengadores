@@ -7,9 +7,7 @@ use crate::{
     errores::ErrorAplicacion,
     puertos::{GeneradorId, Reloj, RepositorioSincronizacion},
     soporte_sync::{
-        construir_glosa_gasto_grupo,
-        existe_evento_servidor,
-        validar_coincidencia_moneda,
+        construir_glosa_gasto_grupo, existe_evento_servidor, validar_coincidencia_moneda,
     },
 };
 
@@ -119,24 +117,21 @@ where
                 ));
             }
 
-            let cuenta = eventos.iter().find_map(|evento| {
-                match evento {
-                    EventoLibro::CuentaCreada(cuenta)
-                        if cuenta.cuenta_id == cuota.cuenta_id => Some(cuenta),
+            let cuenta = eventos
+                .iter()
+                .find_map(|evento| match evento {
+                    EventoLibro::CuentaCreada(cuenta) if cuenta.cuenta_id == cuota.cuenta_id => {
+                        Some(cuenta)
+                    }
                     _ => None,
-                }
-            }).ok_or_else(|| {
-                validacion("cuenta_id", "La cuenta seleccionada no existe")
-            })?;
+                })
+                .ok_or_else(|| validacion("cuenta_id", "La cuenta seleccionada no existe"))?;
 
             validar_coincidencia_moneda(cuenta.moneda.as_str(), &cuota.moneda)
                 .map_err(|mensaje| validacion("moneda", &mensaje))?;
 
             if cuota.monto <= Decimal::ZERO {
-                return Err(validacion(
-                    "monto",
-                    "La cuota debe ser mayor que cero",
-                ));
+                return Err(validacion("monto", "La cuota debe ser mayor que cero"));
             }
 
             let monto = Monto::nuevo(cuota.monto, cuenta.moneda)?;

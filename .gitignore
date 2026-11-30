@@ -11,3 +11,6 @@ Thumbs.db
 *.db
 *.db-wal
 *.db-shm
+
+# Configuracion local de asistente AI
+.agents/

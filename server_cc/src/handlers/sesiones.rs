@@ -1,17 +1,17 @@
 use std::sync::OnceLock;
 
 use axum::{
-    Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{rejection::JsonRejection, State},
     http::StatusCode,
+    Json,
 };
 
 use crate::{
-    AppState,
     auth::{generar_token, hashear_password, verificar_password},
     db,
     dtos::{LoginRequestDto, LoginRespuestaDto},
     errores::ApiError,
+    AppState,
 };
 
 static HASH_ALTERNATIVO: OnceLock<Result<String, String>> = OnceLock::new();
@@ -47,7 +47,11 @@ pub async fn iniciar_sesion(
 
         let coincide = verificar_password(&dto.contrasena, hash);
 
-        if coincide { Ok(usuario) } else { Ok(None) }
+        if coincide {
+            Ok(usuario)
+        } else {
+            Ok(None)
+        }
     })
     .await
     .map_err(|_| ApiError::interno())??;

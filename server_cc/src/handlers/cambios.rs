@@ -1,17 +1,17 @@
 //! Handler para la sincronización de cambios del usuario (ADR-15, RF-COM-10).
 
 use axum::{
-    Json, Router,
     extract::{Query, State},
     routing::get,
+    Json, Router,
 };
 
 use crate::{
-    AppState,
     auth::AuthUser,
     db,
     dtos::{CambiosResponseDto, CursorParamsDto},
     errores::ApiError,
+    AppState,
 };
 
 pub fn rutas() -> Router<AppState> {

@@ -1,4 +1,6 @@
-use dominio::{catalogo_categorias_base, CategoriaCreada, ErrorDominio, EventoLibro, TipoCategoria};
+use dominio::{
+    catalogo_categorias_base, CategoriaCreada, ErrorDominio, EventoLibro, TipoCategoria,
+};
 
 use crate::dtos::{CategoriaDto, CrearCategoriaDto};
 use crate::errores::ErrorAplicacion;

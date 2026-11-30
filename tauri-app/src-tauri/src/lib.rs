@@ -13,7 +13,8 @@ use aplicacion::casos_de_uso::{
     ConsultarPatrimonioUseCase, CorregirMovimientoUseCase, CrearCategoriaUseCase, CrearCuentaCmd,
     CrearCuentaUseCase, EliminarTasaUseCase, ExportarLibroUseCase, GestionarMonedaBaseUseCase,
     GestionarMonedasUseCase, ImportarLibroUseCase, ListarCategoriasUseCase, ListarCuentasUseCase,
-    ListarTasasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoUseCase, RegistrarTasaUseCase,
+    ListarTasasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoUseCase,
+    RegistrarTasaUseCase,
 };
 use aplicacion::dtos::{
     CambiarMonedaBaseDto, CategoriaDto, ConfigurarExportacionDto, CorregirMovimientoDto,
@@ -29,8 +30,8 @@ use servicios_remotos::{
     ParticipanteGastoRemoto, RegistrarGastoRemoto, RegistroPayload, ReglaDivision,
     UsuarioPublicoRemoto, UsuarioRemoto,
 };
-use vista_grupos::{GrupoDetalleDto, VistaPreviaDivisionDto, VistaPreviaPayload};
 use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
+use vista_grupos::{GrupoDetalleDto, VistaPreviaDivisionDto, VistaPreviaPayload};
 
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
 /// Gestiona la instancia del repositorio SQLite enlazada al sistema de archivos local,
@@ -502,12 +503,19 @@ async fn buscar_usuario(
     usuario: String,
 ) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.buscar_usuario(&token, usuario.trim()).await)
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .buscar_usuario(&token, usuario.trim())
+            .await,
+    )
 }
 
 /// Comando IPC para listar amigos e invitaciones pendientes enviadas y recibidas (RF-SOC-05).
 #[tauri::command]
-async fn listar_amistades(state: State<'_, AppState>) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
+async fn listar_amistades(
+    state: State<'_, AppState>,
+) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(state.cliente_servidor.listar_amistades(&token).await)
 }
@@ -519,7 +527,12 @@ async fn invitar_amigo(
     payload: InvitarAmigoPayload,
 ) -> Result<AmistadRemota, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.invitar_amigo(&token, &payload.usuario_id).await)
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .invitar_amigo(&token, &payload.usuario_id)
+            .await,
+    )
 }
 
 /// Comando IPC para aceptar o rechazar una invitación recibida (solo el destinatario, RF-SOC-05).
@@ -544,7 +557,12 @@ async fn eliminar_amistad(
     payload: EliminarAmistadPayload,
 ) -> Result<(), ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.eliminar_amistad(&token, &payload.amistad_id).await)
+    purgar_si_vencida(
+        state
+            .cliente_servidor
+            .eliminar_amistad(&token, &payload.amistad_id)
+            .await,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -606,7 +624,11 @@ pub struct GastoGrupoOfflinePayload {
 }
 
 /// Convierte un texto con punto decimal en un decimal exacto; si no se puede, error en el campo indicado.
-fn decimal_de_texto(texto: &str, campo: &str, mensaje: &str) -> Result<rust_decimal::Decimal, ErrorValidacionDto> {
+fn decimal_de_texto(
+    texto: &str,
+    campo: &str,
+    mensaje: &str,
+) -> Result<rust_decimal::Decimal, ErrorValidacionDto> {
     texto
         .trim()
         .parse::<rust_decimal::Decimal>()
@@ -615,7 +637,9 @@ fn decimal_de_texto(texto: &str, campo: &str, mensaje: &str) -> Result<rust_deci
 
 /// Comando IPC para listar mis grupos y mis invitaciones pendientes a grupos.
 #[tauri::command]
-async fn listar_grupos(state: State<'_, AppState>) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
+async fn listar_grupos(
+    state: State<'_, AppState>,
+) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     match state.cliente_servidor.listar_grupos(&token).await {
         Ok(listado) => {
@@ -632,7 +656,9 @@ async fn listar_grupos(state: State<'_, AppState>) -> Result<ListadoGruposRemoto
             // Sin conexión: responder desde copia local (Punto 13)
             let repo = state.repo.lock().map_err(error_sistema)?;
             let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-            if let Ok(Some((json_str, actualizado_en))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
+            if let Ok(Some((json_str, actualizado_en))) =
+                sincronizacion::obtener_copia_listado_grupos(&conn)
+            {
                 if let Ok(mut copia) = serde_json::from_str::<ListadoGruposRemoto>(&json_str) {
                     copia.es_copia_local = true;
                     copia.actualizado_en = Some(actualizado_en);
@@ -692,13 +718,22 @@ async fn obtener_grupo(
     payload: GrupoPayload,
 ) -> Result<GrupoDetalleDto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    match state.cliente_servidor.obtener_grupo(&token, &payload.grupo_id).await {
+    match state
+        .cliente_servidor
+        .obtener_grupo(&token, &payload.grupo_id)
+        .await
+    {
         Ok(detalle) => {
             if let Ok(repo) = state.repo.lock() {
                 if let Ok(conn) = repo.conexion_mutex().lock() {
                     let ahora = chrono::Utc::now().to_rfc3339();
                     let json_str = serde_json::to_string(&detalle).unwrap_or_default();
-                    let _ = sincronizacion::guardar_copia_grupo(&conn, &payload.grupo_id, &json_str, &ahora);
+                    let _ = sincronizacion::guardar_copia_grupo(
+                        &conn,
+                        &payload.grupo_id,
+                        &json_str,
+                        &ahora,
+                    );
                 }
             }
             Ok(detalle.into())
@@ -716,7 +751,9 @@ async fn obtener_grupo(
             // Sin conexión: responder desde copia local (Punto 13)
             let repo = state.repo.lock().map_err(error_sistema)?;
             let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-            if let Ok(Some((json_str, actualizado_en))) = sincronizacion::obtener_copia_grupo(&conn, &payload.grupo_id) {
+            if let Ok(Some((json_str, actualizado_en))) =
+                sincronizacion::obtener_copia_grupo(&conn, &payload.grupo_id)
+            {
                 if let Ok(detalle_remoto) = serde_json::from_str::<GrupoDetalleRemoto>(&json_str) {
                     let mut dto: GrupoDetalleDto = detalle_remoto.into();
                     dto.es_copia_local = true;
@@ -737,7 +774,11 @@ async fn registrar_gasto(
     state: State<'_, AppState>,
     payload: RegistrarGastoPayload,
 ) -> Result<GastoRemoto, ErrorValidacionDto> {
-    let monto = decimal_de_texto(&payload.monto, "monto", "Escribe un monto válido, por ejemplo 100,00.")?;
+    let monto = decimal_de_texto(
+        &payload.monto,
+        "monto",
+        "Escribe un monto válido, por ejemplo 100,00.",
+    )?;
     let participantes = payload
         .participantes
         .iter()
@@ -782,16 +823,28 @@ async fn registrar_gasto(
                 if let Ok(repo) = state.repo.lock() {
                     if let Ok(conn) = repo.conexion_mutex().lock() {
                         let mut val = serde_json::to_value(&gasto).unwrap_or_default();
-                        if let Ok(Some((listado_json, _))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
-                            if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_json) {
-                                if let Some(g) = listado.grupos.iter().find(|g| g.id == payload.grupo_id) {
-                                    val["nombre_grupo"] = serde_json::Value::String(g.nombre.clone());
+                        if let Ok(Some((listado_json, _))) =
+                            sincronizacion::obtener_copia_listado_grupos(&conn)
+                        {
+                            if let Ok(listado) =
+                                serde_json::from_str::<ListadoGruposRemoto>(&listado_json)
+                            {
+                                if let Some(g) =
+                                    listado.grupos.iter().find(|g| g.id == payload.grupo_id)
+                                {
+                                    val["nombre_grupo"] =
+                                        serde_json::Value::String(g.nombre.clone());
                                     val["moneda"] = serde_json::Value::String(g.moneda.clone());
                                 }
                             }
                         }
                         let payload_json = serde_json::to_string(&val).unwrap_or_default();
-                        let _ = sincronizacion::guardar_en_cola_offline(&conn, &key, &payload.grupo_id, &payload_json);
+                        let _ = sincronizacion::guardar_en_cola_offline(
+                            &conn,
+                            &key,
+                            &payload.grupo_id,
+                            &payload_json,
+                        );
                     }
                 }
             }
@@ -830,7 +883,9 @@ async fn asociar_cuenta_grupo(
         // Validar compatibilidad de moneda contra grupo si tenemos su información
         if let Ok(Some((json_str, _))) = sincronizacion::obtener_copia_grupo(&conn, &grupo_id) {
             if let Ok(grupo_remoto) = serde_json::from_str::<GrupoDetalleRemoto>(&json_str) {
-                if grupo_remoto.grupo.moneda.trim().to_uppercase() != cuenta.moneda.trim().to_uppercase() {
+                if grupo_remoto.grupo.moneda.trim().to_uppercase()
+                    != cuenta.moneda.trim().to_uppercase()
+                {
                     return Err(error_campo(
                         "cuenta_id",
                         format!(
@@ -840,7 +895,9 @@ async fn asociar_cuenta_grupo(
                     ));
                 }
             }
-        } else if let Ok(Some((listado_str, _))) = sincronizacion::obtener_copia_listado_grupos(&conn) {
+        } else if let Ok(Some((listado_str, _))) =
+            sincronizacion::obtener_copia_listado_grupos(&conn)
+        {
             if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_str) {
                 if let Some(g) = listado.grupos.iter().find(|g| g.id == grupo_id) {
                     if g.moneda.trim().to_uppercase() != cuenta.moneda.trim().to_uppercase() {
@@ -964,13 +1021,20 @@ fn registrar_gasto_grupo_offline(
         return Err(error_campo("concepto", "El concepto no puede estar vacío."));
     }
 
-    let monto = decimal_de_texto(&payload.monto, "monto", "Escribe un monto válido, por ejemplo 100,00.")?;
+    let monto = decimal_de_texto(
+        &payload.monto,
+        "monto",
+        "Escribe un monto válido, por ejemplo 100,00.",
+    )?;
     if monto <= rust_decimal::Decimal::ZERO {
         return Err(error_campo("monto", "El monto debe ser mayor a cero."));
     }
 
     if chrono::NaiveDate::parse_from_str(&payload.fecha, "%Y-%m-%d").is_err() {
-        return Err(error_campo("fecha", "La fecha debe tener el formato AAAA-MM-DD."));
+        return Err(error_campo(
+            "fecha",
+            "La fecha debe tener el formato AAAA-MM-DD.",
+        ));
     }
 
     let participantes = payload
@@ -1021,18 +1085,18 @@ fn obtener_estado_sincronizacion(
 ) -> Result<sincronizacion::EstadoSincronizacionDto, ErrorValidacionDto> {
     let repo = state.repo.lock().map_err(error_sistema)?;
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-    let usuario_id = sincronizacion::obtener_usuario_activo(&conn).unwrap_or_else(|| "usuario_local".to_string());
+    let usuario_id = sincronizacion::obtener_usuario_activo(&conn)
+        .unwrap_or_else(|| "usuario_local".to_string());
     sincronizacion::obtener_estado_sincronizacion(&conn, &usuario_id).map_err(error_sistema)
 }
 
 /// Reinicia a cero el cursor de sincronización para pruebas de idempotencia (Punto 2).
 #[tauri::command]
-fn reiniciar_cursor_sincronizacion(
-    state: State<'_, AppState>,
-) -> Result<(), ErrorValidacionDto> {
+fn reiniciar_cursor_sincronizacion(state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
     let repo = state.repo.lock().map_err(error_sistema)?;
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-    let usuario_id = sincronizacion::obtener_usuario_activo(&conn).unwrap_or_else(|| "usuario_local".to_string());
+    let usuario_id = sincronizacion::obtener_usuario_activo(&conn)
+        .unwrap_or_else(|| "usuario_local".to_string());
     sincronizacion::reiniciar_cursor_local(&conn, &usuario_id).map_err(error_sistema)
 }
 
@@ -1139,20 +1203,33 @@ fn configurar_sincronizacion_multidispositivo(
 ) -> Result<(), ErrorValidacionDto> {
     let tipo = payload.tipo_destino.trim().to_uppercase();
     if tipo != "CARPETA" && tipo != "GIT" {
-        return Err(error_campo("tipo_destino", "El destino debe ser CARPETA o GIT."));
+        return Err(error_campo(
+            "tipo_destino",
+            "El destino debe ser CARPETA o GIT.",
+        ));
     }
 
     if payload.ruta_destino.trim().is_empty() {
-        return Err(error_campo("ruta_destino", "La ruta de destino es obligatoria."));
+        return Err(error_campo(
+            "ruta_destino",
+            "La ruta de destino es obligatoria.",
+        ));
     }
 
     let (url_limpia, rama_limpia) = if tipo == "GIT" {
         let url = payload.url_git.as_deref().unwrap_or("").trim();
         if url.is_empty() {
-            return Err(error_campo("url_git", "La URL del repositorio Git es obligatoria."));
+            return Err(error_campo(
+                "url_git",
+                "La URL del repositorio Git es obligatoria.",
+            ));
         }
         let rama = payload.rama_git.as_deref().unwrap_or("").trim();
-        let rama_final = if rama.is_empty() { "main".to_string() } else { rama.to_string() };
+        let rama_final = if rama.is_empty() {
+            "main".to_string()
+        } else {
+            rama.to_string()
+        };
         (Some(url.to_string()), Some(rama_final))
     } else {
         (None, None)
@@ -1163,13 +1240,19 @@ fn configurar_sincronizacion_multidispositivo(
     let frase_a_guardar = match payload.frase_paso {
         Some(ref f) if !f.trim().is_empty() => {
             if f.trim().len() < 12 {
-                return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
+                return Err(error_campo(
+                    "frase_paso",
+                    "La frase de paso debe tener al menos 12 caracteres.",
+                ));
             }
             Some(f.trim().to_string())
         }
         _ => {
             if sesion::recuperar_frase_paso_sync().is_none() {
-                return Err(error_campo("frase_paso", "Debes ingresar una frase de paso de al menos 12 caracteres."));
+                return Err(error_campo(
+                    "frase_paso",
+                    "Debes ingresar una frase de paso de al menos 12 caracteres.",
+                ));
             }
             None
         }
@@ -1192,7 +1275,8 @@ fn configurar_sincronizacion_multidispositivo(
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
 
     sincronizacion::guardar_sync_config(&conn, "tipo_destino", &tipo).map_err(error_sistema)?;
-    sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim()).map_err(error_sistema)?;
+    sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim())
+        .map_err(error_sistema)?;
     if let Some(url) = url_limpia {
         sincronizacion::guardar_sync_config(&conn, "url_git", &url).map_err(error_sistema)?;
     } else {
@@ -1214,32 +1298,44 @@ fn obtener_configuracion_sincronizacion(
     let repo = state.repo.lock().map_err(error_sistema)?;
     let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
 
-    let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino").map_err(error_sistema)?
+    let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
+        .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty());
-    let ruta_destino = sincronizacion::obtener_sync_config(&conn, "ruta_destino").map_err(error_sistema)?
+    let ruta_destino = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
+        .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty());
-    let url_git = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?
+    let url_git = sincronizacion::obtener_sync_config(&conn, "url_git")
+        .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty());
-    let rama_git = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?
+    let rama_git = sincronizacion::obtener_sync_config(&conn, "rama_git")
+        .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty());
 
     let tiene_frase_paso = sesion::recuperar_frase_paso_sync().is_some();
     let tiene_credenciales_git = sesion::recuperar_credenciales_git_sync().is_some();
 
-    let ultima_sincronizacion = if let (Some(ref tipo), Some(ref ruta)) = (&tipo_destino, &ruta_destino) {
-        let destino_id = if tipo == "GIT" {
-            let url = url_git.as_deref().unwrap_or("");
-            let rama = rama_git.as_deref().unwrap_or("main");
-            format!("git:{}:{}", url, rama)
-        } else {
-            format!("carpeta:{}", ruta)
-        };
-        sincronizacion::persistencia_local::obtener_ultima_sincronizacion_destino(&conn, &destino_id)
+    let ultima_sincronizacion =
+        if let (Some(ref tipo), Some(ref ruta)) = (&tipo_destino, &ruta_destino) {
+            let destino_id = if tipo == "GIT" {
+                let url = url_git.as_deref().unwrap_or("");
+                let rama = rama_git.as_deref().unwrap_or("main");
+                format!("git:{}:{}", url, rama)
+            } else {
+                format!("carpeta:{}", ruta)
+            };
+            sincronizacion::persistencia_local::obtener_ultima_sincronizacion_destino(
+                &conn,
+                &destino_id,
+            )
             .map_err(error_sistema)?
-            .or_else(|| sincronizacion::obtener_sync_config(&conn, "ultima_sincronizacion").ok().flatten())
-    } else {
-        None
-    };
+            .or_else(|| {
+                sincronizacion::obtener_sync_config(&conn, "ultima_sincronizacion")
+                    .ok()
+                    .flatten()
+            })
+        } else {
+            None
+        };
 
     Ok(ConfigSyncDto {
         tipo_destino,
@@ -1272,9 +1368,17 @@ fn desactivar_sincronizacion_multidispositivo(
 
 fn mapear_error_sync(e: &str) -> ErrorValidacionDto {
     if e.contains("Las credenciales fueron rechazadas") || e.contains("AuthFailed") {
-        error_campo("credenciales_git", "Las credenciales fueron rechazadas; cómo actualizarlas")
-    } else if e.contains("No se pudo llegar al repositorio o a la carpeta") || e.contains("Unreachable") {
-        error_campo("transporte", "No se pudo llegar al repositorio o a la carpeta; se reintentará")
+        error_campo(
+            "credenciales_git",
+            "Las credenciales fueron rechazadas; cómo actualizarlas",
+        )
+    } else if e.contains("No se pudo llegar al repositorio o a la carpeta")
+        || e.contains("Unreachable")
+    {
+        error_campo(
+            "transporte",
+            "No se pudo llegar al repositorio o a la carpeta; se reintentará",
+        )
     } else if e.contains("Frase de paso incorrecta o archivo dañado") {
         error_campo("cifrado", "Frase de paso incorrecta o archivo dañado")
     } else if e.starts_with("Versión de formato no soportada") {
@@ -1294,32 +1398,65 @@ fn sincronizar_dispositivos(
     let tipo = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
         .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| error_campo("configuracion", "No hay destino de sincronización configurado."))?;
+        .ok_or_else(|| {
+            error_campo(
+                "configuracion",
+                "No hay destino de sincronización configurado.",
+            )
+        })?;
 
     let ruta = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
         .map_err(error_sistema)?
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| error_campo("configuracion", "Ruta de destino no configurada."))?;
 
-    let frase_paso = sesion::recuperar_frase_paso_sync()
-        .ok_or_else(|| error_campo("frase_paso", "Frase de paso no configurada en el llavero seguro."))?;
+    let frase_paso = sesion::recuperar_frase_paso_sync().ok_or_else(|| {
+        error_campo(
+            "frase_paso",
+            "Frase de paso no configurada en el llavero seguro.",
+        )
+    })?;
 
     match tipo.to_uppercase().as_str() {
         "CARPETA" => {
-            let transporte = adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
-            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, Some(frase_paso));
-            orquestador.sincronizar_ahora(&conn).map_err(|e| mapear_error_sync(&e))
+            let transporte =
+                adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(
+                transporte,
+                &state.dispositivo,
+                Some(frase_paso),
+            );
+            orquestador
+                .sincronizar_ahora(&conn)
+                .map_err(|e| mapear_error_sync(&e))
         }
         "GIT" => {
-            let url = sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
-            let rama = sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
+            let url =
+                sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
+            let rama =
+                sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
             let credenciales = sesion::recuperar_credenciales_git_sync();
-            let transporte = adaptadores::TransporteGit::nuevo_con_credenciales(&ruta, &state.dispositivo, url, rama, credenciales)
-                .map_err(|e| mapear_error_sync(&e))?;
-            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(transporte, &state.dispositivo, Some(frase_paso));
-            orquestador.sincronizar_ahora(&conn).map_err(|e| mapear_error_sync(&e))
+            let transporte = adaptadores::TransporteGit::nuevo_con_credenciales(
+                &ruta,
+                &state.dispositivo,
+                url,
+                rama,
+                credenciales,
+            )
+            .map_err(|e| mapear_error_sync(&e))?;
+            let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(
+                transporte,
+                &state.dispositivo,
+                Some(frase_paso),
+            );
+            orquestador
+                .sincronizar_ahora(&conn)
+                .map_err(|e| mapear_error_sync(&e))
         }
-        otro => Err(error_campo("tipo_destino", format!("Tipo de destino desconocido: {}", otro))),
+        otro => Err(error_campo(
+            "tipo_destino",
+            format!("Tipo de destino desconocido: {}", otro),
+        )),
     }
 }
 
@@ -1330,7 +1467,10 @@ fn exportar_copia_seguridad(
 ) -> Result<usize, ErrorValidacionDto> {
     if let Some(ref f) = payload.frase_paso {
         if !f.trim().is_empty() && f.trim().len() < 12 {
-            return Err(error_campo("frase_paso", "La frase de paso debe tener al menos 12 caracteres."));
+            return Err(error_campo(
+                "frase_paso",
+                "La frase de paso debe tener al menos 12 caracteres.",
+            ));
         }
     }
 
@@ -1344,8 +1484,12 @@ fn exportar_copia_seguridad(
 
     let resultado = use_case.ejecutar(cfg).map_err(a_dto)?;
 
-    std::fs::write(&payload.ruta_archivo, &resultado.bytes)
-        .map_err(|e| error_campo("archivo", format!("No se pudo escribir el archivo de exportación: {}", e)))?;
+    std::fs::write(&payload.ruta_archivo, &resultado.bytes).map_err(|e| {
+        error_campo(
+            "archivo",
+            format!("No se pudo escribir el archivo de exportación: {}", e),
+        )
+    })?;
 
     Ok(resultado.cantidad_eventos)
 }
@@ -1403,7 +1547,10 @@ fn inspeccionar_copia_seguridad(
 
     if bytes.starts_with(infraestructura::MAGIC_BYTES) {
         if bytes.len() < infraestructura::HEADER_LEN + 16 {
-            return Err(error_campo("archivo", "Frase de paso incorrecta o archivo dañado"));
+            return Err(error_campo(
+                "archivo",
+                "Frase de paso incorrecta o archivo dañado",
+            ));
         }
         let version = bytes[4];
         if version != infraestructura::VERSION_SOPORTADA {
@@ -1424,7 +1571,10 @@ fn inspeccionar_copia_seguridad(
     let primera_linea = texto.lines().next().unwrap_or("");
     let partes: Vec<&str> = primera_linea.split('|').collect();
     if partes.len() < 3 {
-        return Err(error_campo("formato", "Formato de archivo de respaldo no reconocido"));
+        return Err(error_campo(
+            "formato",
+            "Formato de archivo de respaldo no reconocido",
+        ));
     }
     let version = partes[0];
     if version != "CC_EXPORT_V1" && version != "CC_BACKUP_V1" {
@@ -1434,7 +1584,10 @@ fn inspeccionar_copia_seguridad(
                 format!("Versión de formato no soportada: {}", version),
             ));
         }
-        return Err(error_campo("formato", "Encabezado de respaldo no reconocido"));
+        return Err(error_campo(
+            "formato",
+            "Encabezado de respaldo no reconocido",
+        ));
     }
 
     Ok(InspeccionCopiaSeguridadDto { cifrada: false })
@@ -1447,23 +1600,25 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Resolucion del directorio de datos estandar segun la plataforma (RES-05, RNF-12).
-            let app_data = app
-                .path()
-                .app_data_dir()
-                .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
+            let app_data = app.path().app_data_dir().map_err(|e| {
+                Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+            })?;
 
             fs::create_dir_all(&app_data)?;
             let db_path = app_data.join("cuentas_claras.db");
 
-            let repo = RepositorioSqlite::abrir_en_archivo(db_path)
-                .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
+            let repo = RepositorioSqlite::abrir_en_archivo(db_path).map_err(|e| {
+                Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+            })?;
 
             let dispositivo_id = {
                 let conn = repo.conexion_mutex().lock().unwrap();
-                sincronizacion::inicializar_tablas_locales(&conn)
-                    .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?;
-                sincronizacion::obtener_o_crear_dispositivo_id(&conn)
-                    .map_err(|e| Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>)?
+                sincronizacion::inicializar_tablas_locales(&conn).map_err(|e| {
+                    Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+                })?;
+                sincronizacion::obtener_o_crear_dispositivo_id(&conn).map_err(|e| {
+                    Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+                })?
             };
 
             app.manage(AppState {

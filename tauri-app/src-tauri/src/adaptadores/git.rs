@@ -33,7 +33,8 @@ impl TransporteGit {
         credenciales: Option<String>,
     ) -> Result<Self, String> {
         let ruta = ruta_repo.as_ref().to_path_buf();
-        fs::create_dir_all(&ruta).map_err(|e| format!("Error al crear directorio para repositorio Git: {}", e))?;
+        fs::create_dir_all(&ruta)
+            .map_err(|e| format!("Error al crear directorio para repositorio Git: {}", e))?;
 
         let disp_id = dispositivo_id.into();
         let branch = rama.unwrap_or_else(|| "main".to_string());
@@ -138,7 +139,9 @@ impl TransporteGit {
             return Ok(());
         }
 
-        let remote_target = self.url_efimera_autenticada().unwrap_or_else(|| "origin".to_string());
+        let remote_target = self
+            .url_efimera_autenticada()
+            .unwrap_or_else(|| "origin".to_string());
 
         let salida = Command::new("git")
             .current_dir(&self.ruta_repo)
@@ -150,7 +153,10 @@ impl TransporteGit {
             Ok(s) => {
                 if !s.status.success() {
                     let err = String::from_utf8_lossy(&s.stderr);
-                    if err.contains("Authentication failed") || err.contains("Permission denied") || err.contains("terminal prompts disabled") {
+                    if err.contains("Authentication failed")
+                        || err.contains("Permission denied")
+                        || err.contains("terminal prompts disabled")
+                    {
                         return Err(super::formatear_error_transporte("AuthFailed"));
                     }
                     // Si el remoto está vacío aún o es nuevo, no es error fatal
@@ -168,14 +174,20 @@ impl TransporteGit {
 impl TransporteSincronizacion for TransporteGit {
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
         let dir_dispositivo = self.ruta_repo.join(&self.dispositivo_id);
-        fs::create_dir_all(&dir_dispositivo).map_err(|e| format!("Error al crear directorio Git de dispositivo: {}", e))?;
+        fs::create_dir_all(&dir_dispositivo)
+            .map_err(|e| format!("Error al crear directorio Git de dispositivo: {}", e))?;
 
         let (nombre_tmp, nombre_final) = Self::normalizar_nombre_lote(lote_id);
         let archivo_tmp = dir_dispositivo.join(&nombre_tmp);
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
-        let mut file = File::create(&archivo_tmp)
-            .map_err(|e| format!("Error al crear archivo temporal {}: {}", archivo_tmp.display(), e))?;
+        let mut file = File::create(&archivo_tmp).map_err(|e| {
+            format!(
+                "Error al crear archivo temporal {}: {}",
+                archivo_tmp.display(),
+                e
+            )
+        })?;
         file.write_all(datos_cifrados)
             .map_err(|e| format!("Error al escribir lote: {}", e))?;
         file.sync_all()
@@ -190,14 +202,20 @@ impl TransporteSincronizacion for TransporteGit {
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
         let dir_dispositivo = self.ruta_repo.join(dispositivo_id);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
-            return Err(format!("Dispositivo '{}' no encontrado en el destino", dispositivo_id));
+            return Err(format!(
+                "Dispositivo '{}' no encontrado en el destino",
+                dispositivo_id
+            ));
         }
 
         let (_, nombre_final) = Self::normalizar_nombre_lote(lote_id);
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
         if !archivo_final.exists() {
-            return Err(format!("Lote '{}' no encontrado para el dispositivo '{}'", lote_id, dispositivo_id));
+            return Err(format!(
+                "Lote '{}' no encontrado para el dispositivo '{}'",
+                lote_id, dispositivo_id
+            ));
         }
 
         fs::read(&archivo_final)
@@ -211,8 +229,13 @@ impl TransporteSincronizacion for TransporteGit {
         }
 
         let mut lotes = Vec::new();
-        let entries = fs::read_dir(&dir_dispositivo)
-            .map_err(|e| format!("Error al listar directorio {}: {}", dir_dispositivo.display(), e))?;
+        let entries = fs::read_dir(&dir_dispositivo).map_err(|e| {
+            format!(
+                "Error al listar directorio {}: {}",
+                dir_dispositivo.display(),
+                e
+            )
+        })?;
 
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -238,8 +261,13 @@ impl TransporteSincronizacion for TransporteGit {
         }
 
         let mut dispositivos = Vec::new();
-        let entries = fs::read_dir(&self.ruta_repo)
-            .map_err(|e| format!("Error al listar directorio Git {}: {}", self.ruta_repo.display(), e))?;
+        let entries = fs::read_dir(&self.ruta_repo).map_err(|e| {
+            format!(
+                "Error al listar directorio Git {}: {}",
+                self.ruta_repo.display(),
+                e
+            )
+        })?;
 
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -310,7 +338,9 @@ impl TransporteSincronizacion for TransporteGit {
 
         // 4. Si hay URL remota, push con reintentos (cubre commits recién hechos o pendientes)
         if self.url_remota.is_some() {
-            let remote_target = self.url_efimera_autenticada().unwrap_or_else(|| "origin".to_string());
+            let remote_target = self
+                .url_efimera_autenticada()
+                .unwrap_or_else(|| "origin".to_string());
             let max_reintentos = 3;
             let mut exito = false;
 
@@ -328,7 +358,10 @@ impl TransporteSincronizacion for TransporteGit {
                     }
                     Ok(out) => {
                         let err_msg = String::from_utf8_lossy(&out.stderr);
-                        if err_msg.contains("Authentication failed") || err_msg.contains("Permission denied") || err_msg.contains("terminal prompts disabled") {
+                        if err_msg.contains("Authentication failed")
+                            || err_msg.contains("Permission denied")
+                            || err_msg.contains("terminal prompts disabled")
+                        {
                             return Err(super::formatear_error_transporte("AuthFailed"));
                         }
 
@@ -366,18 +399,26 @@ mod tests {
         let transporte = TransporteGit::nuevo(&temp_dir, "dispositivo_git_1", None, None).unwrap();
 
         // 1. Escribir lotes
-        transporte.escribir_lote("lote_001", b"datos_git_1").unwrap();
-        transporte.escribir_lote("lote_002", b"datos_git_2").unwrap();
+        transporte
+            .escribir_lote("lote_001", b"datos_git_1")
+            .unwrap();
+        transporte
+            .escribir_lote("lote_002", b"datos_git_2")
+            .unwrap();
 
         // 2. Publicar cambios (git commit)
         transporte.publicar_cambios().unwrap();
 
         // 3. Leer lote
-        let leido = transporte.leer_lote("dispositivo_git_1", "lote_001").unwrap();
+        let leido = transporte
+            .leer_lote("dispositivo_git_1", "lote_001")
+            .unwrap();
         assert_eq!(leido, b"datos_git_1");
 
         // 4. Listar lotes ordenados
-        let lotes = transporte.listar_lotes_dispositivo("dispositivo_git_1").unwrap();
+        let lotes = transporte
+            .listar_lotes_dispositivo("dispositivo_git_1")
+            .unwrap();
         assert_eq!(lotes, vec!["lote_001", "lote_002"]);
 
         // 5. Listar dispositivos
@@ -388,4 +429,3 @@ mod tests {
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }
-

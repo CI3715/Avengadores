@@ -127,9 +127,12 @@ pub fn borrar_frase_paso_sync() -> Result<(), String> {
 pub fn guardar_credenciales_git_sync(creds: &str) -> Result<(), String> {
     let entry = Entry::new(SERVICE_NAME, KEY_GIT_CREDS)
         .map_err(|e| format!("Error accediendo al llavero seguro: {}", e))?;
-    entry
-        .set_password(creds)
-        .map_err(|e| format!("Error guardando credenciales Git en el llavero seguro: {}", e))?;
+    entry.set_password(creds).map_err(|e| {
+        format!(
+            "Error guardando credenciales Git en el llavero seguro: {}",
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -149,7 +152,6 @@ pub fn borrar_credenciales_git_sync() -> Result<(), String> {
     }
     Ok(())
 }
-
 
 fn guardar_en_fallback(token: &str) -> Result<(), String> {
     if let Some(ruta) = ruta_archivo_fallback() {

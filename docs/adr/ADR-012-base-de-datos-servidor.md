@@ -1,4 +1,4 @@
-# ADR-005: Selección del Motor de Base de Datos para el Servidor Central (server_cc)
+# ADR-012: Selección del Motor de Base de Datos para el Servidor Central (server_cc)
 
 * **Estado:** Aceptada
 * **Fecha:** 2026-11-05

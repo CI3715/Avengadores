@@ -9,7 +9,7 @@ pub mod sincronizacion_helpers;
 pub mod validaciones;
 pub mod validaciones_grupos;
 
-use axum::{Json, Router, routing::get};
+use axum::{routing::get, Json, Router};
 use chrono::Utc;
 use config::Config;
 use db::DbPool;
@@ -33,7 +33,6 @@ pub fn router(state: AppState) -> Router {
         // Salud y Monitoreo (Entrega 1)
         // =====================================================================
         .route("/ping", get(ping))
-
         // =====================================================================
         // Autenticación y Cuentas (Entrega 5)
         // =====================================================================
@@ -48,7 +47,6 @@ pub fn router(state: AppState) -> Router {
                 .get(handlers::usuarios::buscar_usuario_exacto),
         )
         .route("/usuarios/yo", get(handlers::usuarios::obtener_perfil))
-
         // =====================================================================
         // Red Social y Amistades (Entrega 6 - RF-SOC-05, RF-SOC-06, INV-10)
         // =====================================================================
@@ -68,18 +66,15 @@ pub fn router(state: AppState) -> Router {
             "/amistades/{id}",
             axum::routing::delete(handlers::amistades::eliminar_amistad),
         )
-
         // =====================================================================
         // Grupos Colaborativos y Gastos Compartidos (Entrega 6 - RF-COM-01..08)
         // =====================================================================
         .merge(handlers::grupos::rutas())
         .merge(handlers::gastos::rutas())
-
         // =====================================================================
         // Sincronización y Log de Cambios (Entrega 7 - ADR-15, RF-COM-10)
         // =====================================================================
         .merge(handlers::cambios::rutas())
-
         // Capa de CORS permisiva y asociación de estado global compartido
         .layer(CorsLayer::permissive())
         .with_state(state)

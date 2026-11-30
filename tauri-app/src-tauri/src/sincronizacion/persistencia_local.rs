@@ -174,10 +174,7 @@ pub fn obtener_cuenta_grupo(
 }
 
 /// Elimina la asociación de un grupo con su cuenta personal.
-pub fn desasociar_grupo_cuenta(
-    conn: &Connection,
-    grupo_id: &str,
-) -> Result<(), rusqlite::Error> {
+pub fn desasociar_grupo_cuenta(conn: &Connection, grupo_id: &str) -> Result<(), rusqlite::Error> {
     conn.execute(
         "DELETE FROM grupo_cuentas WHERE grupo_id = ?1",
         params![grupo_id],
@@ -229,9 +226,7 @@ pub fn guardar_parte_pendiente(
 }
 
 /// Lista todas las partes pendientes de aplicar retenidas en el dispositivo.
-pub fn listar_partes_pendientes(
-    conn: &Connection,
-) -> Result<Vec<PartePendiente>, rusqlite::Error> {
+pub fn listar_partes_pendientes(conn: &Connection) -> Result<Vec<PartePendiente>, rusqlite::Error> {
     let mut stmt = conn.prepare(
         "SELECT id, grupo_id, evento_json, recibido_en
          FROM partes_pendientes
@@ -279,26 +274,16 @@ pub fn listar_partes_pendientes_por_grupo(
 }
 
 /// Elimina una cuota de la bandeja de pendientes tras haber sido aplicada exitosamente.
-pub fn eliminar_parte_pendiente(
-    conn: &Connection,
-    id: &str,
-) -> Result<(), rusqlite::Error> {
-    conn.execute(
-        "DELETE FROM partes_pendientes WHERE id = ?1",
-        params![id],
-    )?;
+pub fn eliminar_parte_pendiente(conn: &Connection, id: &str) -> Result<(), rusqlite::Error> {
+    conn.execute("DELETE FROM partes_pendientes WHERE id = ?1", params![id])?;
     Ok(())
 }
 
 /// Cuenta cuántas partes pendientes existen en total.
-pub fn contar_partes_pendientes(
-    conn: &Connection,
-) -> Result<usize, rusqlite::Error> {
-    let total: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM partes_pendientes",
-        [],
-        |row| row.get(0),
-    )?;
+pub fn contar_partes_pendientes(conn: &Connection) -> Result<usize, rusqlite::Error> {
+    let total: i64 = conn.query_row("SELECT COUNT(*) FROM partes_pendientes", [], |row| {
+        row.get(0)
+    })?;
     Ok(total as usize)
 }
 
@@ -378,14 +363,8 @@ pub fn listar_gastos_offline_pendientes(
 }
 
 /// Elimina una operación de la cola tras confirmación o descarte.
-pub fn eliminar_gasto_offline(
-    conn: &Connection,
-    id: &str,
-) -> Result<(), rusqlite::Error> {
-    conn.execute(
-        "DELETE FROM cola_gastos_offline WHERE id = ?1",
-        params![id],
-    )?;
+pub fn eliminar_gasto_offline(conn: &Connection, id: &str) -> Result<(), rusqlite::Error> {
+    conn.execute("DELETE FROM cola_gastos_offline WHERE id = ?1", params![id])?;
     Ok(())
 }
 
@@ -403,9 +382,7 @@ pub fn marcar_gasto_offline_fallido(
 }
 
 /// Cuenta cuántas operaciones pendientes quedan en la cola de salida.
-pub fn contar_gastos_offline_pendientes(
-    conn: &Connection,
-) -> Result<usize, rusqlite::Error> {
+pub fn contar_gastos_offline_pendientes(conn: &Connection) -> Result<usize, rusqlite::Error> {
     let total: i64 = conn.query_row(
         "SELECT COUNT(*) FROM cola_gastos_offline WHERE estado = 'PENDIENTE'",
         [],
@@ -416,9 +393,9 @@ pub fn contar_gastos_offline_pendientes(
 
 // Aliases para compatibilidad con módulos de sincronización y Tauri
 pub use asociar_grupo_cuenta as asociar_cuenta_a_grupo;
-pub use obtener_cuenta_grupo as obtener_cuenta_de_grupo;
-pub use listar_gastos_offline_pendientes as listar_cola_offline;
 pub use eliminar_gasto_offline as eliminar_de_cola;
+pub use listar_gastos_offline_pendientes as listar_cola_offline;
+pub use obtener_cuenta_grupo as obtener_cuenta_de_grupo;
 pub type PartePendienteLocal = PartePendiente;
 pub type ElementoColaOffline = GastoOfflineItem;
 
@@ -449,9 +426,7 @@ pub fn guardar_ultima_sincronizacion(
     Ok(())
 }
 
-pub fn obtener_ultima_sincronizacion(
-    conn: &Connection,
-) -> Result<Option<String>, rusqlite::Error> {
+pub fn obtener_ultima_sincronizacion(conn: &Connection) -> Result<Option<String>, rusqlite::Error> {
     conn.query_row(
         "SELECT valor FROM sincronizacion_metadatos WHERE clave = 'ultima_sincronizacion'",
         [],
@@ -460,10 +435,7 @@ pub fn obtener_ultima_sincronizacion(
     .optional()
 }
 
-pub fn guardar_usuario_activo(
-    conn: &Connection,
-    usuario_id: &str,
-) -> Result<(), rusqlite::Error> {
+pub fn guardar_usuario_activo(conn: &Connection, usuario_id: &str) -> Result<(), rusqlite::Error> {
     conn.execute(
         "INSERT INTO sincronizacion_metadatos (clave, valor)
          VALUES ('usuario_activo_id', ?1)
@@ -473,9 +445,7 @@ pub fn guardar_usuario_activo(
     Ok(())
 }
 
-pub fn obtener_usuario_activo(
-    conn: &Connection,
-) -> Option<String> {
+pub fn obtener_usuario_activo(conn: &Connection) -> Option<String> {
     conn.query_row(
         "SELECT valor FROM sincronizacion_metadatos WHERE clave = 'usuario_activo_id'",
         [],
@@ -484,9 +454,7 @@ pub fn obtener_usuario_activo(
     .ok()
 }
 
-pub fn limpiar_usuario_activo(
-    conn: &Connection,
-) -> Result<(), rusqlite::Error> {
+pub fn limpiar_usuario_activo(conn: &Connection) -> Result<(), rusqlite::Error> {
     conn.execute(
         "DELETE FROM sincronizacion_metadatos WHERE clave = 'usuario_activo_id'",
         [],
@@ -494,10 +462,7 @@ pub fn limpiar_usuario_activo(
     Ok(())
 }
 
-pub fn reiniciar_cursor_local(
-    conn: &Connection,
-    usuario_id: &str,
-) -> Result<(), rusqlite::Error> {
+pub fn reiniciar_cursor_local(conn: &Connection, usuario_id: &str) -> Result<(), rusqlite::Error> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS sync_cursores (
             usuario_id TEXT PRIMARY KEY,
@@ -546,11 +511,9 @@ pub fn obtener_estado_sincronizacion(
         .unwrap_or(0);
 
     let partes_pendientes: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM partes_pendientes",
-            [],
-            |row| row.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM partes_pendientes", [], |row| {
+            row.get(0)
+        })
         .unwrap_or(0);
 
     let gastos_en_cola: i64 = conn
@@ -612,10 +575,7 @@ pub fn obtener_copia_grupo(
     .optional()
 }
 
-pub fn eliminar_copia_grupo(
-    conn: &Connection,
-    grupo_id: &str,
-) -> Result<(), rusqlite::Error> {
+pub fn eliminar_copia_grupo(conn: &Connection, grupo_id: &str) -> Result<(), rusqlite::Error> {
     conn.execute(
         "DELETE FROM grupos_cache_local WHERE id = ?1",
         params![grupo_id],
@@ -670,22 +630,10 @@ pub fn listar_cola_offline_dtos(
         let error_mensaje: Option<String> = row.get(4)?;
 
         let val: serde_json::Value = serde_json::from_str(&payload_json).unwrap_or_default();
-        let nombre_grupo = val["nombre_grupo"]
-            .as_str()
-            .unwrap_or("Grupo")
-            .to_string();
-        let concepto = val["concepto"]
-            .as_str()
-            .unwrap_or("Gasto")
-            .to_string();
-        let fecha = val["fecha"]
-            .as_str()
-            .unwrap_or("")
-            .to_string();
-        let moneda = val["moneda"]
-            .as_str()
-            .unwrap_or("USD")
-            .to_string();
+        let nombre_grupo = val["nombre_grupo"].as_str().unwrap_or("Grupo").to_string();
+        let concepto = val["concepto"].as_str().unwrap_or("Gasto").to_string();
+        let fecha = val["fecha"].as_str().unwrap_or("").to_string();
+        let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
 
         let monto_raw = if let Some(s) = val["monto"].as_str() {
             s.to_string()
@@ -694,7 +642,9 @@ pub fn listar_cola_offline_dtos(
         } else {
             "0.00".to_string()
         };
-        let monto_dec = monto_raw.parse::<rust_decimal::Decimal>().unwrap_or_default();
+        let monto_dec = monto_raw
+            .parse::<rust_decimal::Decimal>()
+            .unwrap_or_default();
         let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
 
         Ok(GastoColaOfflineDto {
@@ -717,10 +667,7 @@ pub fn listar_cola_offline_dtos(
     Ok(lista)
 }
 
-pub fn descartar_gasto_fallido(
-    conn: &Connection,
-    id: &str,
-) -> Result<(), (String, String)> {
+pub fn descartar_gasto_fallido(conn: &Connection, id: &str) -> Result<(), (String, String)> {
     let estado_opt: Option<String> = conn
         .query_row(
             "SELECT estado FROM cola_gastos_offline WHERE id = ?1",
@@ -732,11 +679,13 @@ pub fn descartar_gasto_fallido(
 
     match estado_opt {
         Some(estado) if estado == "FALLIDO" => {
-            conn.execute(
-                "DELETE FROM cola_gastos_offline WHERE id = ?1",
-                params![id],
-            )
-            .map_err(|e| ("sistema".into(), format!("Error al eliminar de cola: {}", e)))?;
+            conn.execute("DELETE FROM cola_gastos_offline WHERE id = ?1", params![id])
+                .map_err(|e| {
+                    (
+                        "sistema".into(),
+                        format!("Error al eliminar de cola: {}", e),
+                    )
+                })?;
             Ok(())
         }
         Some(_) => Err((
@@ -774,22 +723,10 @@ pub fn listar_partes_pendientes_dtos(
         let evento_json: String = row.get(2)?;
 
         let val: serde_json::Value = serde_json::from_str(&evento_json).unwrap_or_default();
-        let nombre_grupo = val["nombre_grupo"]
-            .as_str()
-            .unwrap_or("Grupo")
-            .to_string();
-        let concepto = val["concepto"]
-            .as_str()
-            .unwrap_or("Gasto")
-            .to_string();
-        let fecha = val["fecha"]
-            .as_str()
-            .unwrap_or("")
-            .to_string();
-        let moneda = val["moneda"]
-            .as_str()
-            .unwrap_or("USD")
-            .to_string();
+        let nombre_grupo = val["nombre_grupo"].as_str().unwrap_or("Grupo").to_string();
+        let concepto = val["concepto"].as_str().unwrap_or("Gasto").to_string();
+        let fecha = val["fecha"].as_str().unwrap_or("").to_string();
+        let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
 
         let monto_dec = if let Some(m) = val["monto"].as_str() {
             m.parse::<rust_decimal::Decimal>().unwrap_or_default()
@@ -842,7 +779,8 @@ pub fn obtener_lotes_procesados(
     conn: &Connection,
     destino_id: &str,
 ) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
-    let mut stmt = conn.prepare("SELECT lote_id FROM sync_lotes_procesados WHERE destino_id = ?1")?;
+    let mut stmt =
+        conn.prepare("SELECT lote_id FROM sync_lotes_procesados WHERE destino_id = ?1")?;
     let rows = stmt.query_map(params![destino_id], |row| row.get(0))?;
     let mut lotes = std::collections::HashSet::new();
     for r in rows {
@@ -871,7 +809,8 @@ pub fn obtener_eventos_publicados(
     conn: &Connection,
     destino_id: &str,
 ) -> Result<std::collections::HashSet<String>, rusqlite::Error> {
-    let mut stmt = conn.prepare("SELECT evento_id FROM sync_eventos_publicados WHERE destino_id = ?1")?;
+    let mut stmt =
+        conn.prepare("SELECT evento_id FROM sync_eventos_publicados WHERE destino_id = ?1")?;
     let rows = stmt.query_map(params![destino_id], |row| row.get(0))?;
     let mut eventos = std::collections::HashSet::new();
     for r in rows {
@@ -915,7 +854,10 @@ pub fn obtener_ultima_sincronizacion_destino(
     obtener_sync_config(conn, &clave)
 }
 
-pub fn obtener_sync_config(conn: &Connection, clave: &str) -> Result<Option<String>, rusqlite::Error> {
+pub fn obtener_sync_config(
+    conn: &Connection,
+    clave: &str,
+) -> Result<Option<String>, rusqlite::Error> {
     let mut stmt = conn.prepare("SELECT valor FROM sync_configuracion WHERE clave = ?1")?;
     let mut rows = stmt.query(params![clave])?;
     if let Some(row) = rows.next()? {
@@ -925,7 +867,11 @@ pub fn obtener_sync_config(conn: &Connection, clave: &str) -> Result<Option<Stri
     }
 }
 
-pub fn guardar_sync_config(conn: &Connection, clave: &str, valor: &str) -> Result<(), rusqlite::Error> {
+pub fn guardar_sync_config(
+    conn: &Connection,
+    clave: &str,
+    valor: &str,
+) -> Result<(), rusqlite::Error> {
     conn.execute(
         "INSERT INTO sync_configuracion (clave, valor)
          VALUES (?1, ?2)
@@ -1144,7 +1090,13 @@ mod tests {
         registrar_lote_procesado(&conn, destino_a, "lote_002", "disp_2").unwrap();
 
         // Registrar eventos en destino A
-        registrar_eventos_publicados(&conn, destino_a, &["ev_1".to_string(), "ev_2".to_string()], "lote_001").unwrap();
+        registrar_eventos_publicados(
+            &conn,
+            destino_a,
+            &["ev_1".to_string(), "ev_2".to_string()],
+            "lote_001",
+        )
+        .unwrap();
 
         // En destino A deben estar presentes
         let lotes_a = obtener_lotes_procesados(&conn, destino_a).unwrap();
@@ -1169,6 +1121,9 @@ mod tests {
             obtener_ultima_sincronizacion_destino(&conn, destino_a).unwrap(),
             Some("2026-11-26T10:00:00Z".to_string())
         );
-        assert_eq!(obtener_ultima_sincronizacion_destino(&conn, destino_b).unwrap(), None);
+        assert_eq!(
+            obtener_ultima_sincronizacion_destino(&conn, destino_b).unwrap(),
+            None
+        );
     }
 }
