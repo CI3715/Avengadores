@@ -1,10 +1,7 @@
 // Funciones generadas con pi del laboratorio para la Entrega 7.
 // Revisadas antes de integrarlas en los casos de uso locales.
 
-pub fn validar_coincidencia_moneda(
-    cuenta_mon: &str,
-    cuota_mon: &str,
-) -> Result<(), String> {
+pub fn validar_coincidencia_moneda(cuenta_mon: &str, cuota_mon: &str) -> Result<(), String> {
     let cuenta_mon = cuenta_mon.trim();
     let cuota_mon = cuota_mon.trim();
 
@@ -19,11 +16,7 @@ pub fn validar_coincidencia_moneda(
     }
 }
 
-pub fn construir_glosa_gasto_grupo(
-    grupo: &str,
-    desc: &str,
-    redondeo: bool,
-) -> String {
+pub fn construir_glosa_gasto_grupo(grupo: &str, desc: &str, redondeo: bool) -> String {
     let grupo = grupo.trim();
     let desc = desc.trim();
 

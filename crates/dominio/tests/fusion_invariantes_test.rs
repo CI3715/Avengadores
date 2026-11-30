@@ -1,7 +1,7 @@
 use chrono::{NaiveDate, TimeZone, Utc};
 use dominio::{
-    fusionar_evento, ordenar_eventos_canonicamente, CodigoMoneda, CuentaCreada, EventoLibro,
-    Monto, MovimientoRegistrado, ResultadoFusion, TipoCuenta, TipoMovimiento,
+    fusionar_evento, ordenar_eventos_canonicamente, CodigoMoneda, CuentaCreada, EventoLibro, Monto,
+    MovimientoRegistrado, ResultadoFusion, TipoCuenta, TipoMovimiento,
 };
 use rust_decimal::Decimal;
 use std::collections::HashMap;
@@ -68,14 +68,8 @@ fn test_fusion_rechazo_colision_mismo_id_contenido_distinto() {
     let id_compartido = Uuid::new_v4();
     let cuenta_id = Uuid::new_v4();
 
-    let evento_original = crear_evento_movimiento(
-        id_compartido,
-        cuenta_id,
-        50,
-        "Almuerzo",
-        "laptop",
-        1500,
-    );
+    let evento_original =
+        crear_evento_movimiento(id_compartido, cuenta_id, 50, "Almuerzo", "laptop", 1500);
     existentes.insert(id_compartido, evento_original);
 
     // Evento entrante con el mismo ID pero con monto alterado
@@ -94,7 +88,10 @@ fn test_fusion_rechazo_colision_mismo_id_contenido_distinto() {
             assert_eq!(id, id_compartido);
             assert!(motivo.contains("contenido distinto"));
         }
-        _ => panic!("Se esperaba RechazadoColision pero se obtuvo {:?}", resultado),
+        _ => panic!(
+            "Se esperaba RechazadoColision pero se obtuvo {:?}",
+            resultado
+        ),
     }
 
     // Evento entrante con el mismo ID pero con descripción alterada

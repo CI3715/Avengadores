@@ -1,15 +1,18 @@
 use axum::{
-    Router,
-    body::{Body, to_bytes},
+    body::{to_bytes, Body},
     http::{Request, StatusCode},
+    Router,
 };
 use rust_decimal_macros::dec;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use server_cc::{
-    AppState, auth::generar_token, config::Config, db,
-    dtos::{GastoResponseDto, GrupoDetalleResponseDto}, router,
+    auth::generar_token,
+    config::Config,
+    db,
+    dtos::{GastoResponseDto, GrupoDetalleResponseDto},
+    router, AppState,
 };
 
 fn preparar() -> (Router, AppState) {
@@ -28,17 +31,23 @@ fn preparar() -> (Router, AppState) {
 
 fn crear_usuario(state: &AppState, id: &str, nombre: &str) -> String {
     let correo = format!("{nombre}@example.com");
-    db::insertar_usuario(&state.pool, &db::UsuarioDb {
-        id: id.into(),
-        username: nombre.into(),
-        nombre_visible: nombre.into(),
-        correo_normalizado: correo.clone(),
-        correo_original: correo,
-        password_hash: "no-se-usa-en-esta-prueba".into(),
-        creado_en: "2026-11-10T00:00:00Z".into(),
-    }).unwrap();
+    db::insertar_usuario(
+        &state.pool,
+        &db::UsuarioDb {
+            id: id.into(),
+            username: nombre.into(),
+            nombre_visible: nombre.into(),
+            correo_normalizado: correo.clone(),
+            correo_original: correo,
+            password_hash: "no-se-usa-en-esta-prueba".into(),
+            creado_en: "2026-11-10T00:00:00Z".into(),
+        },
+    )
+    .unwrap();
 
-    generar_token(id, nombre, &state.config.jwt_secret, 60).unwrap().0
+    generar_token(id, nombre, &state.config.jwt_secret, 60)
+        .unwrap()
+        .0
 }
 
 async fn solicitar(
@@ -77,7 +86,11 @@ async fn solicitar_con_header(
         None => Body::empty(),
     };
 
-    let respuesta = app.clone().oneshot(solicitud.body(body).unwrap()).await.unwrap();
+    let respuesta = app
+        .clone()
+        .oneshot(solicitud.body(body).unwrap())
+        .await
+        .unwrap();
     let estado = respuesta.status();
     let bytes = to_bytes(respuesta.into_body(), 1024 * 1024).await.unwrap();
     let json = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
@@ -97,10 +110,17 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     let beto = crear_usuario(&state, beto_id, "beto");
     let carla = crear_usuario(&state, carla_id, "carla");
 
-    let (estado, grupo) = solicitar(&app, "POST", "/grupos", &ana, Some(json!({
-        "nombre": "  Viaje a Mérida  ",
-        "moneda": " usd "
-    }))).await;
+    let (estado, grupo) = solicitar(
+        &app,
+        "POST",
+        "/grupos",
+        &ana,
+        Some(json!({
+            "nombre": "  Viaje a Mérida  ",
+            "moneda": " usd "
+        })),
+    )
+    .await;
     assert_eq!(estado, StatusCode::CREATED, "{grupo}");
     assert_eq!(grupo["nombre"], "Viaje a Mérida");
     assert_eq!(grupo["moneda"], "USD");
@@ -120,31 +140,46 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
 
     let datos_invitacion = json!({"usuario_id": beto_id});
     let (estado, _) = solicitar(
-        &app, "POST", &miembros, &ana, Some(datos_invitacion.clone())
-    ).await;
+        &app,
+        "POST",
+        &miembros,
+        &ana,
+        Some(datos_invitacion.clone()),
+    )
+    .await;
     assert_eq!(estado, StatusCode::FORBIDDEN);
 
     let amistad = db::crear_invitacion_amistad(&state.pool, ana_id, beto_id).unwrap();
     db::responder_invitacion_amistad(&state.pool, &amistad.id, true).unwrap();
 
-    let (estado, invitacion) = solicitar(
-        &app, "POST", &miembros, &ana, Some(datos_invitacion)
-    ).await;
+    let (estado, invitacion) =
+        solicitar(&app, "POST", &miembros, &ana, Some(datos_invitacion)).await;
     assert_eq!(estado, StatusCode::CREATED, "{invitacion}");
     assert_eq!(invitacion["estado"], "PENDIENTE");
 
     let (estado, listado) = solicitar(&app, "GET", "/grupos", &beto, None).await;
     assert_eq!(estado, StatusCode::OK, "{listado}");
     assert_eq!(listado["invitaciones_pendientes"][0]["grupo_id"], grupo_id);
-    assert_eq!(listado["invitaciones_pendientes"][0]["invitado_por_username"], "ana");
-    assert_eq!(listado["invitaciones_pendientes"][0]["invitado_por_nombre"], "ana");
+    assert_eq!(
+        listado["invitaciones_pendientes"][0]["invitado_por_username"],
+        "ana"
+    );
+    assert_eq!(
+        listado["invitaciones_pendientes"][0]["invitado_por_nombre"],
+        "ana"
+    );
 
     let inexistente = "/grupos/00000000-0000-4000-8000-000000000099";
     let gastos_inexistentes = format!("{inexistente}/gastos");
 
     for (metodo, real, falso, body) in [
         ("GET", detalle.as_str(), inexistente, None),
-        ("POST", gastos.as_str(), gastos_inexistentes.as_str(), Some(json!({}))),
+        (
+            "POST",
+            gastos.as_str(),
+            gastos_inexistentes.as_str(),
+            Some(json!({})),
+        ),
     ] {
         let esperado = solicitar(&app, metodo, falso, &ana, body.clone()).await;
         assert_eq!(esperado.0, StatusCode::NOT_FOUND);
@@ -157,14 +192,24 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
 
     let respuesta = format!("{miembros}/yo/respuesta");
     let (estado, miembro) = solicitar(
-        &app, "POST", &respuesta, &beto, Some(json!({"aceptar": true}))
-    ).await;
+        &app,
+        "POST",
+        &respuesta,
+        &beto,
+        Some(json!({"aceptar": true})),
+    )
+    .await;
     assert_eq!(estado, StatusCode::OK, "{miembro}");
     assert_eq!(miembro["estado"], "ACEPTADO");
 
     let (estado, _) = solicitar(
-        &app, "POST", &miembros, &beto, Some(json!({"usuario_id": carla_id}))
-    ).await;
+        &app,
+        "POST",
+        &miembros,
+        &beto,
+        Some(json!({"usuario_id": carla_id})),
+    )
+    .await;
     assert_eq!(estado, StatusCode::FORBIDDEN);
 
     let gasto = json!({
@@ -203,8 +248,16 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     assert_eq!(estado, StatusCode::CREATED, "{creado}");
     let creado: GastoResponseDto = serde_json::from_value(creado).unwrap();
 
-    let cuota_ana = creado.divisiones.iter().find(|cuota| cuota.usuario_id == ana_id).unwrap();
-    let cuota_beto = creado.divisiones.iter().find(|cuota| cuota.usuario_id == beto_id).unwrap();
+    let cuota_ana = creado
+        .divisiones
+        .iter()
+        .find(|cuota| cuota.usuario_id == ana_id)
+        .unwrap();
+    let cuota_beto = creado
+        .divisiones
+        .iter()
+        .find(|cuota| cuota.usuario_id == beto_id)
+        .unwrap();
     assert_eq!(cuota_ana.monto, dec!(5.01));
     assert_eq!(cuota_beto.monto, dec!(5.00));
 
@@ -215,8 +268,16 @@ async fn flujo_de_grupo_invitacion_gasto_y_balances() {
     assert_eq!(resultado.gastos.len(), 1);
     assert_eq!(resultado.grupo.cantidad_miembros, 2);
     assert_eq!(resultado.grupo.cantidad_gastos, 1);
-    let balance_ana = resultado.balances.iter().find(|b| b.usuario_id == ana_id).unwrap();
-    let balance_beto = resultado.balances.iter().find(|b| b.usuario_id == beto_id).unwrap();
+    let balance_ana = resultado
+        .balances
+        .iter()
+        .find(|b| b.usuario_id == ana_id)
+        .unwrap();
+    let balance_beto = resultado
+        .balances
+        .iter()
+        .find(|b| b.usuario_id == beto_id)
+        .unwrap();
     assert_eq!(balance_ana.balance, dec!(5.00));
     assert_eq!(balance_beto.balance, dec!(-5.00));
     assert_eq!(balance_ana.balance + balance_beto.balance, dec!(0));
@@ -256,10 +317,17 @@ async fn test_idempotencia_gastos_201_200_409() {
     let ana = crear_usuario(&state, ana_id, "ana");
     let beto = crear_usuario(&state, beto_id, "beto");
 
-    let (_, grupo) = solicitar(&app, "POST", "/grupos", &ana, Some(json!({
-        "nombre": "Grupo Idempotencia",
-        "moneda": "USD"
-    }))).await;
+    let (_, grupo) = solicitar(
+        &app,
+        "POST",
+        "/grupos",
+        &ana,
+        Some(json!({
+            "nombre": "Grupo Idempotencia",
+            "moneda": "USD"
+        })),
+    )
+    .await;
     let grupo_id = grupo["id"].as_str().unwrap();
 
     // Hacemos amigos a Ana y Beto para poder invitarlo
@@ -267,9 +335,16 @@ async fn test_idempotencia_gastos_201_200_409() {
     db::responder_invitacion_amistad(&state.pool, &amistad.id, true).unwrap();
 
     // Invitar y aceptar a beto
-    let (estado_inv, invitacion) = solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros"), &ana, Some(json!({
-        "usuario_id": beto_id
-    }))).await;
+    let (estado_inv, invitacion) = solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros"),
+        &ana,
+        Some(json!({
+            "usuario_id": beto_id
+        })),
+    )
+    .await;
     assert_eq!(estado_inv, StatusCode::CREATED, "{invitacion}");
 
     let (estado_resp, miembro) = solicitar(
@@ -278,7 +353,8 @@ async fn test_idempotencia_gastos_201_200_409() {
         &format!("/grupos/{grupo_id}/miembros/yo/respuesta"),
         &beto,
         Some(json!({"aceptar": true})),
-    ).await;
+    )
+    .await;
     assert_eq!(estado_resp, StatusCode::OK, "{miembro}");
 
     let payload_gasto = json!({
@@ -305,7 +381,8 @@ async fn test_idempotencia_gastos_201_200_409() {
         Some(payload_gasto.clone()),
         Some(header_key),
         Some(idempotency_val),
-    ).await;
+    )
+    .await;
     assert_eq!(status1, StatusCode::CREATED, "{resp1}");
     let gasto_id = resp1["id"].as_str().unwrap();
     assert_eq!(resp1["concepto"], "Cena Compartida");
@@ -319,7 +396,8 @@ async fn test_idempotencia_gastos_201_200_409() {
         Some(payload_gasto.clone()),
         Some(header_key),
         Some(idempotency_val),
-    ).await;
+    )
+    .await;
     assert_eq!(status2, StatusCode::OK, "{resp2}");
     assert_eq!(resp2["id"].as_str().unwrap(), gasto_id);
 
@@ -347,7 +425,8 @@ async fn test_idempotencia_gastos_201_200_409() {
         Some(payload_modificado),
         Some(header_key),
         Some(idempotency_val),
-    ).await;
+    )
+    .await;
     assert_eq!(status3, StatusCode::CONFLICT, "{resp3}");
     assert_eq!(resp3["codigo"], "CONFLICTO");
 }

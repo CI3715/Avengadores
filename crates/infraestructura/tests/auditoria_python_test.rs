@@ -200,7 +200,11 @@ fn verificar_paridad_rust_python(
         assert_eq!(p["nombre"].as_str(), Some(r.nombre.as_str()));
         assert_eq!(p["moneda"].as_str(), Some(r.moneda.as_str()));
         let saldo_py = dec(p["saldo"].as_str().expect("saldo string"));
-        assert_eq!(saldo_py, r.saldo, "Desajuste de saldo en cuenta {}", r.nombre);
+        assert_eq!(
+            saldo_py, r.saldo,
+            "Desajuste de saldo en cuenta {}",
+            r.nombre
+        );
     }
 
     let subtotales_py = json_py["subtotales"].as_array().expect("array subtotales");
@@ -221,10 +225,7 @@ fn verificar_paridad_rust_python(
                 .as_str()
                 .expect("total_consolidado string cuando no faltan tasas");
             assert_eq!(dec(total_py_str), total_rust);
-            assert_eq!(
-                json_py["tasas_faltantes"].as_array().unwrap().len(),
-                0
-            );
+            assert_eq!(json_py["tasas_faltantes"].as_array().unwrap().len(), 0);
             assert!(patrimonio_rust.tasas_faltantes.is_none());
         }
         None => {
@@ -429,8 +430,11 @@ fn paridad_exacta_rust_vs_python_en_libro_complejo_y_tasas_faltantes() {
             id: gen.nuevo_id(),
             cuenta_id: Uuid::parse_str(&cta_btc.id).unwrap(),
             tipo: dominio::TipoMovimiento::Ingreso,
-            monto: dominio::Monto::nuevo(dec("0.25000000"), dominio::CodigoMoneda::de_str("BTC").unwrap())
-                .unwrap(),
+            monto: dominio::Monto::nuevo(
+                dec("0.25000000"),
+                dominio::CodigoMoneda::de_str("BTC").unwrap(),
+            )
+            .unwrap(),
             categoria_id: "cat_otros".into(),
             descripcion: "Minería".into(),
             fecha: fecha(2026, 11, 16),

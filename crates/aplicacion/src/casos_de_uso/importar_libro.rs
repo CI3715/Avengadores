@@ -50,9 +50,9 @@ impl<'a, R: RepositorioImportacion> ImportarLibroUseCase<'a, R> {
                 )
             })?;
 
-            let cifrador = self.cifrador.ok_or_else(|| {
-                validacion("cifrador", "No hay motor de cifrado configurado.")
-            })?;
+            let cifrador = self
+                .cifrador
+                .ok_or_else(|| validacion("cifrador", "No hay motor de cifrado configurado."))?;
 
             if passphrase.trim().is_empty() {
                 return Err(validacion("archivo", MSG_ERROR_ARCHIVO_O_FRASE));
@@ -139,7 +139,10 @@ fn validar_cabecera(cabecera: &str) -> Result<usize, ErrorAplicacion> {
     chrono::DateTime::parse_from_rfc3339(partes[1])
         .map_err(|_| validacion("archivo", "Cabecera de respaldo con fecha inválida"))?;
 
-    partes[2]
-        .parse::<usize>()
-        .map_err(|_| validacion("archivo", "Cabecera de respaldo con cantidad de eventos inválida"))
+    partes[2].parse::<usize>().map_err(|_| {
+        validacion(
+            "archivo",
+            "Cabecera de respaldo con cantidad de eventos inválida",
+        )
+    })
 }

@@ -816,9 +816,9 @@ fn test_catalogo_categorias_base_y_personalizadas() {
         let listar_uc = ListarCategoriasUseCase::nuevo(&repo);
         let cats_actual = listar_uc.ejecutar().unwrap();
         assert_eq!(cats_actual.len(), 12);
-        assert!(cats_actual
-            .iter()
-            .any(|c| c.nombre == "Consultoría Externa" && c.es_personalizada && c.tipo == "ingreso"));
+        assert!(cats_actual.iter().any(|c| c.nombre == "Consultoría Externa"
+            && c.es_personalizada
+            && c.tipo == "ingreso"));
     }
 
     // 4. Intentar duplicar categoría base existente (case-insensitive) -> Rechazo
@@ -1065,7 +1065,11 @@ fn test_punto_1_moneda_personalizada_simbolo_decimales_y_rechazo_escala() {
     assert_eq!(cuenta_resumen.simbolo_moneda, "^");
     assert_eq!(cuenta_resumen.saldo_formateado, "^ 500,00");
 
-    let subtotal_djsd = resumen.subtotales.iter().find(|s| s.moneda == "DJSD").unwrap();
+    let subtotal_djsd = resumen
+        .subtotales
+        .iter()
+        .find(|s| s.moneda == "DJSD")
+        .unwrap();
     assert_eq!(subtotal_djsd.simbolo, "^");
     assert_eq!(subtotal_djsd.total_formateado, "^ 500,00");
 }

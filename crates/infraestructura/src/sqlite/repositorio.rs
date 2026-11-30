@@ -17,7 +17,10 @@ impl RepositorioSqlite {
     /// La ruta debe provenir del directorio estandar de datos de la aplicacion (app_data_dir).
     pub fn abrir_en_archivo<P: AsRef<Path>>(ruta: P) -> Result<Self, ErrorAplicacion> {
         let conn = Connection::open(ruta).map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("No fue posible abrir el archivo SQLite local: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "No fue posible abrir el archivo SQLite local: {}",
+                e
+            ))
         })?;
 
         let repo = Self {
@@ -31,7 +34,10 @@ impl RepositorioSqlite {
     /// aisladas del sistema de archivos.
     pub fn abrir_en_memoria() -> Result<Self, ErrorAplicacion> {
         let conn = Connection::open_in_memory().map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("No fue posible inicializar SQLite en memoria: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "No fue posible inicializar SQLite en memoria: {}",
+                e
+            ))
         })?;
 
         let repo = Self {
@@ -46,7 +52,10 @@ impl RepositorioSqlite {
     /// La clave primaria en la columna 'id' respalda la propiedad de idempotencia (INV-13).
     pub fn inicializar_tablas(&self) -> Result<(), ErrorAplicacion> {
         let conn = self.conn.lock().map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
         })?;
 
         conn.execute(
@@ -70,7 +79,10 @@ impl RepositorioSqlite {
             [],
         )
         .map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Fallo al indexar eventos por marca temporal: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al indexar eventos por marca temporal: {}",
+                e
+            ))
         })?;
 
         Ok(())
@@ -93,7 +105,7 @@ impl RepositorioSqlite {
                 eliminadas.insert(e.tasa_id);
             }
         }
-        
+
         let mut tasas = Vec::new();
         // Agrega solo las tasas que no han sido eliminadas
         for evento in eventos {
@@ -109,7 +121,9 @@ impl RepositorioSqlite {
 
     /// Recupera las monedas personalizadas creadas por el usuario en el libro (RF-CAM-01, INV-13).
     /// Descarta duplicados de código garantizando unicidad insensible a mayúsculas.
-    pub fn listar_monedas_personalizadas(&self) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
+    pub fn listar_monedas_personalizadas(
+        &self,
+    ) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
         let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
         let mut monedas = Vec::new();
         let mut codigos = std::collections::HashSet::new();
@@ -151,11 +165,17 @@ impl RepositorioLibro for RepositorioSqlite {
         let timestamp_str = evento.timestamp().to_rfc3339();
         let dispositivo = evento.dispositivo_origen();
         let payload_json = serde_json::to_string(evento).map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Error serializando payload del evento {}: {}", id_str, e))
+            ErrorAplicacion::Repositorio(format!(
+                "Error serializando payload del evento {}: {}",
+                id_str, e
+            ))
         })?;
 
         let conn = self.conn.lock().map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
         })?;
 
         conn.execute(
@@ -165,7 +185,10 @@ impl RepositorioLibro for RepositorioSqlite {
             params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
         )
         .map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Error ejecutando insercion de evento en SQLite: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "Error ejecutando insercion de evento en SQLite: {}",
+                e
+            ))
         })?;
 
         Ok(())
@@ -175,7 +198,10 @@ impl RepositorioLibro for RepositorioSqlite {
     /// A partir de esta coleccion, la capa de aplicacion calcula el estado proyectado de las cuentas.
     fn listar_eventos(&self) -> Result<Vec<EventoLibro>, ErrorAplicacion> {
         let conn = self.conn.lock().map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Fallo al adquirir bloqueo de conexion SQLite: {}", e))
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
         })?;
 
         let mut stmt = conn
@@ -198,9 +224,13 @@ impl RepositorioLibro for RepositorioSqlite {
             let payload = row.map_err(|e| {
                 ErrorAplicacion::Repositorio(format!("Error extrayendo registro de evento: {}", e))
             })?;
-            let evento_deserializado: EventoLibro = serde_json::from_str(&payload).map_err(|e| {
-                ErrorAplicacion::Repositorio(format!("Corrupcion detectada en payload JSON del libro: {}", e))
-            })?;
+            let evento_deserializado: EventoLibro =
+                serde_json::from_str(&payload).map_err(|e| {
+                    ErrorAplicacion::Repositorio(format!(
+                        "Corrupcion detectada en payload JSON del libro: {}",
+                        e
+                    ))
+                })?;
             eventos.push(evento_deserializado);
         }
 

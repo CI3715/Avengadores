@@ -30,9 +30,7 @@ pub use registrar_tasa::RegistrarTasaUseCase;
 
 pub mod aplicar_cuota_de_grupo;
 pub use aplicar_cuota_de_grupo::{
-    derivar_uuid_cuota_servidor,
-    AplicarCuotaDeGrupoDto,
-    AplicarCuotaDeGrupoUseCase,
+    derivar_uuid_cuota_servidor, AplicarCuotaDeGrupoDto, AplicarCuotaDeGrupoUseCase,
     ReporteAplicarCuotas,
 };
 

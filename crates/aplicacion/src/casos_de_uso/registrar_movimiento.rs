@@ -128,7 +128,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
         let mut categoria_info = None;
         for cat in catalogo_categorias_base() {
             if cat.id == cmd.categoria_id.trim()
-                || cat.nombre.trim().eq_ignore_ascii_case(cmd.categoria_id.trim())
+                || cat
+                    .nombre
+                    .trim()
+                    .eq_ignore_ascii_case(cmd.categoria_id.trim())
             {
                 categoria_info = Some((cat.nombre, cat.tipo));
                 break;

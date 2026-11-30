@@ -267,8 +267,7 @@ pub fn buscar_por_id(pool: &DbPool, id: &str) -> Result<Option<UsuarioDb>> {
          FROM usuarios WHERE id = ?1",
     )?;
 
-    stmt.query_row(params![id], mapear_fila_usuario)
-        .optional()
+    stmt.query_row(params![id], mapear_fila_usuario).optional()
 }
 
 /// Búsqueda exacta de usuario que NO expone el correo electrónico (RF-SOC-04).
@@ -734,9 +733,13 @@ pub fn invitar_miembro_a_grupo(
 
     if let Some(estado) = existe {
         if estado == "ACEPTADO" {
-            return Err(ApiError::conflicto("El usuario ya es miembro de este grupo"));
+            return Err(ApiError::conflicto(
+                "El usuario ya es miembro de este grupo",
+            ));
         } else if estado == "PENDIENTE" {
-            return Err(ApiError::conflicto("Ya existe una invitación pendiente para este usuario"));
+            return Err(ApiError::conflicto(
+                "Ya existe una invitación pendiente para este usuario",
+            ));
         }
     }
 
@@ -796,11 +799,15 @@ pub fn responder_invitacion_grupo(
         .map_err(|_| ApiError::interno())?;
 
     let Some(estado) = estado_actual else {
-        return Err(ApiError::no_encontrado("No tienes invitaciones pendientes en este grupo"));
+        return Err(ApiError::no_encontrado(
+            "No tienes invitaciones pendientes en este grupo",
+        ));
     };
 
     if estado != "PENDIENTE" {
-        return Err(ApiError::conflicto("La invitación ya fue respondida anteriormente"));
+        return Err(ApiError::conflicto(
+            "La invitación ya fue respondida anteriormente",
+        ));
     }
 
     let nuevo_estado = if aceptar { "ACEPTADO" } else { "RECHAZADO" };
@@ -1121,7 +1128,14 @@ pub fn obtener_detalle_grupo_con_balances(
         .collect();
 
     let balances_calc = division::calcular_balances(&miembros_tuplas, &gastos_para_balance)
-        .map_err(|e| ApiError::nuevo(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "ERROR_CALCULO", &e, None))?;
+        .map_err(|e| {
+            ApiError::nuevo(
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                "ERROR_CALCULO",
+                &e,
+                None,
+            )
+        })?;
 
     let balances: Vec<BalanceMiembroDto> = balances_calc
         .into_iter()
@@ -1241,18 +1255,12 @@ pub fn consultar_cambios_usuario(
         cambios_db.truncate(limite);
     }
 
-    let nuevo_cursor = cambios_db
-        .last()
-        .map(|c| c.posicion)
-        .unwrap_or(desde);
+    let nuevo_cursor = cambios_db.last().map(|c| c.posicion).unwrap_or(desde);
 
     let eventos = cambios_db
         .into_iter()
         .map(|c| {
-            let monto = c
-                .monto_cuota
-                .parse::<Decimal>()
-                .unwrap_or(Decimal::ZERO);
+            let monto = c.monto_cuota.parse::<Decimal>().unwrap_or(Decimal::ZERO);
             CambioEventoDto {
                 id: c.id,
                 posicion: c.posicion,

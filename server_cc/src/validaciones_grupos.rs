@@ -62,7 +62,9 @@ pub fn verificar_suma_cero(balances_centavos: &[i64]) -> Result<(), String> {
     let suma: i128 = balances_centavos.iter().map(|&x| i128::from(x)).sum();
 
     if suma != 0 {
-        return Err(format!("La suma de los balances es {suma:+} centavos y debe ser cero"));
+        return Err(format!(
+            "La suma de los balances es {suma:+} centavos y debe ser cero"
+        ));
     }
 
     Ok(())

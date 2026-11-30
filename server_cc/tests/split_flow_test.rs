@@ -235,12 +235,18 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     assert!(!cuota_ana_g2.incluye_redondeo);
 
     // Beto: 25% de 60 = 15.00
-    let cuota_beto_g2 = cuotas_gasto_2.iter().find(|c| c.username == "beto").unwrap();
+    let cuota_beto_g2 = cuotas_gasto_2
+        .iter()
+        .find(|c| c.username == "beto")
+        .unwrap();
     assert_eq!(cuota_beto_g2.monto, dec!(15.00));
     assert_eq!(cuota_beto_g2.porcentaje, Some(dec!(25.00)));
 
     // Carla: 25% de 60 = 15.00
-    let cuota_carla_g2 = cuotas_gasto_2.iter().find(|c| c.username == "carla").unwrap();
+    let cuota_carla_g2 = cuotas_gasto_2
+        .iter()
+        .find(|c| c.username == "carla")
+        .unwrap();
     assert_eq!(cuota_carla_g2.monto, dec!(15.00));
     assert_eq!(cuota_carla_g2.porcentaje, Some(dec!(25.00)));
 
@@ -263,7 +269,10 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     assert_eq!(gasto_2.monto, dec!(60.00));
     // Verificar que gasto_2.divisiones también retorne los porcentajes
     for div in &gasto_2.divisiones {
-        assert!(div.porcentaje.is_some(), "Las divisiones por porcentaje deben retornar el porcentaje asignado");
+        assert!(
+            div.porcentaje.is_some(),
+            "Las divisiones por porcentaje deben retornar el porcentaje asignado"
+        );
     }
 
     // =========================================================================
@@ -279,16 +288,23 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
         GastoParaBalance {
             pagado_por: ana.id.clone(),
             monto: dec!(100.00),
-            cuotas: cuotas_gasto_1.iter().map(|c| (c.usuario_id.clone(), c.monto)).collect(),
+            cuotas: cuotas_gasto_1
+                .iter()
+                .map(|c| (c.usuario_id.clone(), c.monto))
+                .collect(),
         },
         GastoParaBalance {
             pagado_por: beto.id.clone(),
             monto: dec!(60.00),
-            cuotas: cuotas_gasto_2.iter().map(|c| (c.usuario_id.clone(), c.monto)).collect(),
+            cuotas: cuotas_gasto_2
+                .iter()
+                .map(|c| (c.usuario_id.clone(), c.monto))
+                .collect(),
         },
     ];
 
-    let balances = calcular_balances(&miembros_grupo, &gastos_balance).expect("Balances calculados");
+    let balances =
+        calcular_balances(&miembros_grupo, &gastos_balance).expect("Balances calculados");
 
     // Ana: pagó 100.00, le corresponde (33.34 + 30.00 = 63.34) -> Balance = +36.66
     let bal_ana = balances.iter().find(|b| b.username == "ana").unwrap();
@@ -324,6 +340,10 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     assert_eq!(grupo_recuperado.miembros.len(), 3);
     assert_eq!(grupo_recuperado.balances.len(), 3);
 
-    let bal_carla_post = grupo_recuperado.balances.iter().find(|b| b.username == "carla").unwrap();
+    let bal_carla_post = grupo_recuperado
+        .balances
+        .iter()
+        .find(|b| b.username == "carla")
+        .unwrap();
     assert_eq!(bal_carla_post.balance, dec!(-48.33));
 }

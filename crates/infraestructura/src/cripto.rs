@@ -55,7 +55,10 @@ pub fn derivar_clave_argon2id(
 }
 
 /// Cifra un payload con XChaCha20-Poly1305 generando un nonce aleatorio de 192 bits (24 bytes).
-pub fn cifrar_payload(key: &[u8; 32], plaintext: &[u8]) -> Result<(Vec<u8>, [u8; NONCE_LEN]), String> {
+pub fn cifrar_payload(
+    key: &[u8; 32],
+    plaintext: &[u8],
+) -> Result<(Vec<u8>, [u8; NONCE_LEN]), String> {
     let mut nonce_bytes = [0u8; NONCE_LEN];
     OsRng.fill_bytes(&mut nonce_bytes);
 
@@ -111,7 +114,10 @@ pub fn empaquetar_archivo_cifrado(plaintext: &[u8], passphrase: &str) -> Result<
 }
 
 /// Desempaqueta y descifra un archivo de respaldo o lote verificando integridad y versión.
-pub fn desempaquetar_archivo_cifrado(datos_archivo: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
+pub fn desempaquetar_archivo_cifrado(
+    datos_archivo: &[u8],
+    passphrase: &str,
+) -> Result<Vec<u8>, String> {
     // 73 bytes de encabezado + 16 bytes mínimos de tag Poly1305
     if datos_archivo.len() < HEADER_LEN + 16 {
         return Err(MSG_ERROR_CIFRADO.to_string());
@@ -177,7 +183,11 @@ impl CifradorRespaldo for CifradorXChaCha20 {
         })
     }
 
-    fn descifrar(&self, datos_cifrados: &[u8], passphrase: &str) -> Result<Vec<u8>, ErrorAplicacion> {
+    fn descifrar(
+        &self,
+        datos_cifrados: &[u8],
+        passphrase: &str,
+    ) -> Result<Vec<u8>, ErrorAplicacion> {
         desempaquetar_archivo_cifrado(datos_cifrados, passphrase).map_err(|mensaje| {
             ErrorAplicacion::Validacion {
                 campo: "archivo",

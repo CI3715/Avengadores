@@ -15,11 +15,20 @@ fn test_derivar_uuid_cuota_servidor_es_determinista() {
     let uuid2 = derivar_uuid_cuota_servidor(evt_id);
     let uuid_con_espacios = derivar_uuid_cuota_servidor(&format!("  {}  ", evt_id));
 
-    assert_eq!(uuid1, uuid2, "Mismo evento_servidor_id debe producir el mismo UUID v5");
-    assert_eq!(uuid1, uuid_con_espacios, "Trim debe normalizar el identificador");
+    assert_eq!(
+        uuid1, uuid2,
+        "Mismo evento_servidor_id debe producir el mismo UUID v5"
+    );
+    assert_eq!(
+        uuid1, uuid_con_espacios,
+        "Trim debe normalizar el identificador"
+    );
 
     let uuid_otro = derivar_uuid_cuota_servidor("srv_cambio_uuid_888");
-    assert_ne!(uuid1, uuid_otro, "Eventos de servidor diferentes deben tener UUIDs distintos");
+    assert_ne!(
+        uuid1, uuid_otro,
+        "Eventos de servidor diferentes deben tener UUIDs distintos"
+    );
 }
 
 #[test]
@@ -61,7 +70,10 @@ fn test_dos_dispositivos_producen_el_mismo_evento_y_fusion_los_deduplica() {
     });
 
     // Certificar igualdad estricta de ambos eventos
-    assert_eq!(evento_laptop, evento_telefono, "Ambos dispositivos deben generar eventos idénticos");
+    assert_eq!(
+        evento_laptop, evento_telefono,
+        "Ambos dispositivos deben generar eventos idénticos"
+    );
 
     // Simular que Dispositivo 1 ya tiene el evento en su libro local
     let mut mapa_existentes = HashMap::new();

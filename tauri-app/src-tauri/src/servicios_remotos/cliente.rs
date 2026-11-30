@@ -135,8 +135,8 @@ pub struct ClienteServidor {
 
 impl Default for ClienteServidor {
     fn default() -> Self {
-        let url_base = std::env::var("SERVER_URL")
-            .unwrap_or_else(|_| "http://127.0.0.1:3000".to_string());
+        let url_base =
+            std::env::var("SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string());
         Self::nuevo(url_base)
     }
 }
@@ -171,10 +171,13 @@ impl ClienteServidor {
 
         let status = resp.status();
         if status.is_success() {
-            let usuario = resp.json::<UsuarioRemoto>().await.map_err(|e| ErrorValidacionDto {
-                campo: "servidor".into(),
-                mensaje: format!("Respuesta inválida del servidor: {}", e),
-            })?;
+            let usuario = resp
+                .json::<UsuarioRemoto>()
+                .await
+                .map_err(|e| ErrorValidacionDto {
+                    campo: "servidor".into(),
+                    mensaje: format!("Respuesta inválida del servidor: {}", e),
+                })?;
             Ok(usuario)
         } else {
             Err(Self::mapear_error_respuesta(status, resp).await)
@@ -197,13 +200,13 @@ impl ClienteServidor {
 
         let status = resp.status();
         if status.is_success() {
-            let res = resp
-                .json::<LoginRespuestaRemota>()
-                .await
-                .map_err(|e| ErrorValidacionDto {
-                    campo: "servidor".into(),
-                    mensaje: format!("Respuesta inválida del servidor: {}", e),
-                })?;
+            let res =
+                resp.json::<LoginRespuestaRemota>()
+                    .await
+                    .map_err(|e| ErrorValidacionDto {
+                        campo: "servidor".into(),
+                        mensaje: format!("Respuesta inválida del servidor: {}", e),
+                    })?;
             Ok(res)
         } else {
             Err(Self::mapear_error_respuesta(status, resp).await)
@@ -223,10 +226,13 @@ impl ClienteServidor {
 
         let status = resp.status();
         if status == StatusCode::OK {
-            let usuario = resp.json::<UsuarioRemoto>().await.map_err(|e| ErrorValidacionDto {
-                campo: "servidor".into(),
-                mensaje: format!("Respuesta inválida del servidor: {}", e),
-            })?;
+            let usuario = resp
+                .json::<UsuarioRemoto>()
+                .await
+                .map_err(|e| ErrorValidacionDto {
+                    campo: "servidor".into(),
+                    mensaje: format!("Respuesta inválida del servidor: {}", e),
+                })?;
             Ok(usuario)
         } else if status == StatusCode::UNAUTHORIZED {
             // Manejo de Token Vencido o inválido (RNF-17 / RF-SOC-02)
@@ -249,24 +255,36 @@ impl ClienteServidor {
         token: &str,
         usuario: &str,
     ) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
-        let url = Url::parse_with_params(&format!("{}/usuarios", self.url_base), &[("usuario", usuario)])
-            .map_err(|_| Self::error_url())?;
+        let url = Url::parse_with_params(
+            &format!("{}/usuarios", self.url_base),
+            &[("usuario", usuario)],
+        )
+        .map_err(|_| Self::error_url())?;
         let resp = self.enviar_protegido(self.http.get(url), token).await?;
         Self::leer_json(resp).await
     }
 
     /// GET /amistades: amigos e invitaciones pendientes, enviadas y recibidas (RF-SOC-05).
-    pub async fn listar_amistades(&self, token: &str) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
+    pub async fn listar_amistades(
+        &self,
+        token: &str,
+    ) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
         let url = format!("{}/amistades", self.url_base);
         let resp = self.enviar_protegido(self.http.get(&url), token).await?;
         Self::leer_json(resp).await
     }
 
     /// POST /amistades: envía una invitación de amistad (INV-10: la amistad existe solo cuando se acepta).
-    pub async fn invitar_amigo(&self, token: &str, usuario_id: &str) -> Result<AmistadRemota, ErrorValidacionDto> {
+    pub async fn invitar_amigo(
+        &self,
+        token: &str,
+        usuario_id: &str,
+    ) -> Result<AmistadRemota, ErrorValidacionDto> {
         let url = format!("{}/amistades", self.url_base);
         let cuerpo = serde_json::json!({ "usuario_id": usuario_id });
-        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        let resp = self
+            .enviar_protegido(self.http.post(&url).json(&cuerpo), token)
+            .await?;
         Self::leer_json(resp).await
     }
 
@@ -277,15 +295,29 @@ impl ClienteServidor {
         amistad_id: &str,
         aceptar: bool,
     ) -> Result<AmistadRemota, ErrorValidacionDto> {
-        let url = format!("{}/amistades/{}/respuesta", self.url_base, Self::segmento_seguro(amistad_id)?);
+        let url = format!(
+            "{}/amistades/{}/respuesta",
+            self.url_base,
+            Self::segmento_seguro(amistad_id)?
+        );
         let cuerpo = serde_json::json!({ "aceptar": aceptar });
-        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        let resp = self
+            .enviar_protegido(self.http.post(&url).json(&cuerpo), token)
+            .await?;
         Self::leer_json(resp).await
     }
 
     /// DELETE /amistades/{id}: cualquiera de los dos elimina la amistad; los grupos y gastos compartidos no cambian (RF-SOC-06).
-    pub async fn eliminar_amistad(&self, token: &str, amistad_id: &str) -> Result<(), ErrorValidacionDto> {
-        let url = format!("{}/amistades/{}", self.url_base, Self::segmento_seguro(amistad_id)?);
+    pub async fn eliminar_amistad(
+        &self,
+        token: &str,
+        amistad_id: &str,
+    ) -> Result<(), ErrorValidacionDto> {
+        let url = format!(
+            "{}/amistades/{}",
+            self.url_base,
+            Self::segmento_seguro(amistad_id)?
+        );
         self.enviar_protegido(self.http.delete(&url), token).await?;
         Ok(())
     }
@@ -310,7 +342,11 @@ impl ClienteServidor {
     // -----------------------------------------------------------------------
 
     /// Envía una petición con el token (Authorization: Bearer) y traduce cualquier respuesta de error.
-    pub(super) async fn enviar_protegido(&self, peticion: RequestBuilder, token: &str) -> Result<Response, ErrorValidacionDto> {
+    pub(super) async fn enviar_protegido(
+        &self,
+        peticion: RequestBuilder,
+        token: &str,
+    ) -> Result<Response, ErrorValidacionDto> {
         let resp = peticion
             .bearer_auth(token)
             .send()
@@ -326,12 +362,15 @@ impl ClienteServidor {
     }
 
     /// Lee la respuesta JSON del servidor; si no tiene la forma esperada, da un mensaje claro (el detalle queda en consola).
-    pub(super) async fn leer_json<T: DeserializeOwned>(resp: Response) -> Result<T, ErrorValidacionDto> {
+    pub(super) async fn leer_json<T: DeserializeOwned>(
+        resp: Response,
+    ) -> Result<T, ErrorValidacionDto> {
         resp.json::<T>().await.map_err(|e| {
             eprintln!("[Servidor] Respuesta con formato inesperado: {}", e);
             ErrorValidacionDto {
                 campo: "servidor".into(),
-                mensaje: "El servidor central respondió algo inesperado. Intenta nuevamente.".into(),
+                mensaje: "El servidor central respondió algo inesperado. Intenta nuevamente."
+                    .into(),
             }
         })
     }
@@ -378,7 +417,9 @@ impl ClienteServidor {
                 eprintln!("[Servidor] Respuesta inesperada HTTP {}", status.as_u16());
                 return ErrorValidacionDto {
                     campo: "servidor".into(),
-                    mensaje: "El servidor central no pudo completar la solicitud. Intenta nuevamente.".into(),
+                    mensaje:
+                        "El servidor central no pudo completar la solicitud. Intenta nuevamente."
+                            .into(),
                 };
             }
         };
@@ -405,14 +446,19 @@ impl ClienteServidor {
     }
 
     /// Traduce códigos HTTP 400 y 409 al contrato ErrorValidacionDto { campo, mensaje } (RNF-18).
-    async fn mapear_error_respuesta(status: StatusCode, resp: reqwest::Response) -> ErrorValidacionDto {
+    async fn mapear_error_respuesta(
+        status: StatusCode,
+        resp: reqwest::Response,
+    ) -> ErrorValidacionDto {
         let err_body = resp.json::<ErrorServidorRemoto>().await.ok();
         match status {
             StatusCode::BAD_REQUEST => {
                 if let Some(err) = err_body {
                     ErrorValidacionDto {
                         campo: err.campo.unwrap_or_else(|| "formulario".into()),
-                        mensaje: err.mensaje.unwrap_or_else(|| "Datos de formulario inválidos".into()),
+                        mensaje: err
+                            .mensaje
+                            .unwrap_or_else(|| "Datos de formulario inválidos".into()),
                     }
                 } else {
                     ErrorValidacionDto {
@@ -425,7 +471,9 @@ impl ClienteServidor {
                 if let Some(err) = err_body {
                     ErrorValidacionDto {
                         campo: err.campo.unwrap_or_else(|| "formulario".into()),
-                        mensaje: err.mensaje.unwrap_or_else(|| "El usuario o correo ya está registrado".into()),
+                        mensaje: err
+                            .mensaje
+                            .unwrap_or_else(|| "El usuario o correo ya está registrado".into()),
                     }
                 } else {
                     ErrorValidacionDto {

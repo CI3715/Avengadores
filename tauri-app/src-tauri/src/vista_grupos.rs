@@ -36,7 +36,12 @@ pub fn formatear_monto(valor: Decimal) -> String {
         }
         agrupado.push(cifra);
     }
-    format!("{}{},{}", if negativo { "−" } else { "" }, agrupado, fraccion)
+    format!(
+        "{}{},{}",
+        if negativo { "−" } else { "" },
+        agrupado,
+        fraccion
+    )
 }
 
 /// Monto con signo delante: "+36,66", "−48,33" o "0,00".
@@ -98,9 +103,9 @@ pub struct BalanceDto {
     pub nombre_visible: String,
     pub pagado_formateado: String,
     pub le_corresponde_formateado: String,
-    pub balance_formateado: String,     // con signo, ej. "+36,66"
-    pub signo: &'static str,            // "positivo", "negativo" o "cero"
-    pub proporcion_barra: u8,           // 0 a 100: largo de la barra respecto al balance más grande
+    pub balance_formateado: String, // con signo, ej. "+36,66"
+    pub signo: &'static str,        // "positivo", "negativo" o "cero"
+    pub proporcion_barra: u8,       // 0 a 100: largo de la barra respecto al balance más grande
 }
 
 /// Grupo con todo lo que muestra su pantalla de detalle.
@@ -110,8 +115,8 @@ pub struct GrupoDetalleDto {
     pub miembros: Vec<MiembroDto>,
     pub gastos: Vec<GastoDto>,
     pub balances: Vec<BalanceDto>,
-    pub total_gastado_formateado: String,  // suma de los gastos del grupo
-    pub suma_balances_formateada: String,  // siempre "0,00" (INV-08); se muestra como comprobación
+    pub total_gastado_formateado: String, // suma de los gastos del grupo
+    pub suma_balances_formateada: String, // siempre "0,00" (INV-08); se muestra como comprobación
     #[serde(default)]
     pub es_copia_local: bool,
     #[serde(default)]
@@ -141,7 +146,11 @@ impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
         };
 
         let total_gastado: Decimal = detalle.gastos.iter().map(|g| g.monto).sum();
-        let gastos = detalle.gastos.iter().map(|g| gasto_para_pantalla(g, &nombre_de)).collect();
+        let gastos = detalle
+            .gastos
+            .iter()
+            .map(|g| gasto_para_pantalla(g, &nombre_de))
+            .collect();
 
         let mayor_balance = detalle
             .balances
@@ -256,9 +265,9 @@ pub struct ParteVistaPrevia {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct VistaPreviaDivisionDto {
     pub valida: bool,
-    pub mensaje: Option<String>,            // ej. "Los porcentajes suman 95; faltan 5"
-    pub partes: Vec<ParteVistaPrevia>,      // en orden alfabético de usuario
-    pub total_formateado: Option<String>,   // suma de las partes (igual al monto cuando es válida)
+    pub mensaje: Option<String>, // ej. "Los porcentajes suman 95; faltan 5"
+    pub partes: Vec<ParteVistaPrevia>, // en orden alfabético de usuario
+    pub total_formateado: Option<String>, // suma de las partes (igual al monto cuando es válida)
 }
 
 fn invalida(mensaje: impl Into<String>) -> VistaPreviaDivisionDto {
@@ -329,7 +338,11 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 } else {
                     format!("sobran {}", formatear_porcentaje(suma - cien))
                 };
-                return invalida(format!("Los porcentajes suman {}; {}", formatear_porcentaje(suma), diferencia));
+                return invalida(format!(
+                    "Los porcentajes suman {}; {}",
+                    formatear_porcentaje(suma),
+                    diferencia
+                ));
             }
             lista
                 .into_iter()
@@ -359,7 +372,11 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 } else {
                     format!("sobran {}", formatear_monto(suma - monto))
                 };
-                return invalida(format!("Los montos suman {}; {}", formatear_monto(suma), diferencia));
+                return invalida(format!(
+                    "Los montos suman {}; {}",
+                    formatear_monto(suma),
+                    diferencia
+                ));
             }
             lista
         }
@@ -414,7 +431,13 @@ mod tests {
         vista
             .partes
             .iter()
-            .map(|p| (p.username.as_str(), p.monto_formateado.as_str(), p.incluye_redondeo))
+            .map(|p| {
+                (
+                    p.username.as_str(),
+                    p.monto_formateado.as_str(),
+                    p.incluye_redondeo,
+                )
+            })
             .collect()
     }
 
@@ -433,10 +456,21 @@ mod tests {
         let vista = previsualizar_division(&VistaPreviaPayload {
             monto: "100.00".into(),
             regla: ReglaDivision::PartesIguales,
-            participantes: vec![participante("carla", None), participante("ana", None), participante("beto", None)],
+            participantes: vec![
+                participante("carla", None),
+                participante("ana", None),
+                participante("beto", None),
+            ],
         });
         assert!(vista.valida);
-        assert_eq!(montos(&vista), vec![("ana", "33,34", true), ("beto", "33,33", false), ("carla", "33,33", false)]);
+        assert_eq!(
+            montos(&vista),
+            vec![
+                ("ana", "33,34", true),
+                ("beto", "33,33", false),
+                ("carla", "33,33", false)
+            ]
+        );
         assert_eq!(vista.total_formateado.as_deref(), Some("100,00"));
     }
 
@@ -451,7 +485,14 @@ mod tests {
                 participante("carla", Some("33.34")),
             ],
         });
-        assert_eq!(montos(&vista), vec![("ana", "3,34", true), ("beto", "3,33", false), ("carla", "3,33", false)]);
+        assert_eq!(
+            montos(&vista),
+            vec![
+                ("ana", "3,34", true),
+                ("beto", "3,33", false),
+                ("carla", "3,33", false)
+            ]
+        );
     }
 
     #[test]
@@ -465,7 +506,14 @@ mod tests {
                 participante("carla", Some("30.00")),
             ],
         });
-        assert_eq!(montos(&vista), vec![("ana", "50,00", false), ("beto", "40,00", false), ("carla", "30,00", false)]);
+        assert_eq!(
+            montos(&vista),
+            vec![
+                ("ana", "50,00", false),
+                ("beto", "40,00", false),
+                ("carla", "30,00", false)
+            ]
+        );
     }
 
     #[test]
@@ -480,7 +528,10 @@ mod tests {
             ],
         });
         assert!(!vista.valida);
-        assert_eq!(vista.mensaje.as_deref(), Some("Los porcentajes suman 95; faltan 5"));
+        assert_eq!(
+            vista.mensaje.as_deref(),
+            Some("Los porcentajes suman 95; faltan 5")
+        );
     }
 
     #[test]
@@ -488,9 +539,15 @@ mod tests {
         let vista = previsualizar_division(&VistaPreviaPayload {
             monto: "120.00".into(),
             regla: ReglaDivision::MontosFijos,
-            participantes: vec![participante("ana", Some("50")), participante("beto", Some("68"))],
+            participantes: vec![
+                participante("ana", Some("50")),
+                participante("beto", Some("68")),
+            ],
         });
-        assert_eq!(vista.mensaje.as_deref(), Some("Los montos suman 118,00; faltan 2,00"));
+        assert_eq!(
+            vista.mensaje.as_deref(),
+            Some("Los montos suman 118,00; faltan 2,00")
+        );
     }
 
     #[test]

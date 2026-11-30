@@ -1,17 +1,20 @@
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
-use dominio::monto::Monto;
-use dominio::moneda::CodigoMoneda;
 use dominio::cuenta::{Cuenta, TipoCuenta};
 use dominio::errores::ErrorDominio;
+use dominio::moneda::CodigoMoneda;
+use dominio::monto::Monto;
 
 /// INV-01 / INV-03: Validación de escala decimal con rust_decimal.
 #[test]
 fn monto_decimal_scale_validation() {
     // Valido: 1.23 con 2 decimales
     let ok = Monto::nuevo(Decimal::new(123, 2), CodigoMoneda::USD);
-    assert!(ok.is_ok(), "El Monto válido debe construirse con 2 decimales");
+    assert!(
+        ok.is_ok(),
+        "El Monto válido debe construirse con 2 decimales"
+    );
 
     // Inválido: 1.234 con 3 decimales para moneda con 2 decimales
     let err = Monto::nuevo(Decimal::new(1234, 3), CodigoMoneda::USD);
@@ -28,7 +31,7 @@ fn monto_decimal_scale_validation() {
 #[test]
 fn sumar_distintas_monedas_error() {
     let a = Monto::nuevo(Decimal::new(10000, 2), CodigoMoneda::USD).unwrap(); // 100.00 USD
-    let b = Monto::nuevo(Decimal::new(5000, 2), CodigoMoneda::VES).unwrap();  // 50.00 VES
+    let b = Monto::nuevo(Decimal::new(5000, 2), CodigoMoneda::VES).unwrap(); // 50.00 VES
 
     let res = a.sumar(&b);
     assert!(matches!(res, Err(ErrorDominio::MonedasDistintas { .. })));

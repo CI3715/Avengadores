@@ -1,0 +1,33 @@
+# THIRD-PARTY-NOTICES — Cuentas Claras (Equipo Avengadores)
+
+Este proyecto se distribuye bajo la licencia **Apache-2.0** (ver `LICENSE`).
+Todas las dependencias directas de Rust y Node.js/TypeScript son compatibles con Apache-2.0 (licencias permisivas MIT / Apache-2.0 / BSD / ISC).
+
+## 1. Dependencias Directas del Workspace Rust (`Cargo.toml`)
+
+| Crate | Uso principal | Licencia |
+| :--- | :--- | :--- |
+| `rust_decimal` | Aritmética decimal exacta sin coma flotante | MIT |
+| `serde`, `serde_json` | Serialización/deserialización de eventos y DTOs | MIT OR Apache-2.0 |
+| `thiserror` | Definición tipada de errores de dominio y aplicación | MIT OR Apache-2.0 |
+| `chrono` | Fechas contables (`NaiveDate`) y timestamps UTC | MIT OR Apache-2.0 |
+| `uuid` | Identificadores únicos v4 y derivación determinista v5 | Apache-2.0 OR MIT |
+| `rusqlite` (`bundled`) | Almacenamiento local y de servidor en SQLite | MIT |
+| `argon2` | Derivación lenta de claves y hash de contraseñas | MIT OR Apache-2.0 |
+| `chacha20poly1305` | Cifrado autenticado AEAD para respaldos `.ccbk` | Apache-2.0 OR MIT |
+| `rand_core` | Generación criptográfica de sales y nonces (`OsRng`) | MIT OR Apache-2.0 |
+| `axum`, `tokio`, `tower-http` | Servidor REST colaborativo (`server_cc`) | MIT |
+| `jsonwebtoken` | Emisión y validación de tokens JWT (`HS256`) | MIT |
+| `dotenvy` | Carga de variables de entorno (`.env`) | MIT |
+| `git2` | Adaptador `TransporteGit` para sincronización | MIT OR Apache-2.0 |
+| `tauri`, `keyring`, `reqwest` | Shell de escritorio, llavero del SO y cliente HTTP | Apache-2.0 / MIT |
+| `proptest` | Pruebas basadas en propiedades (`server_cc`) | MIT OR Apache-2.0 |
+
+## 2. Dependencias Directas del Frontend (`tauri-app/package.json`)
+
+| Paquete | Uso principal | Licencia |
+| :--- | :--- | :--- |
+| `react`, `react-dom` | Interfaz de usuario declarativa | MIT |
+| `@tauri-apps/api`, `@tauri-apps/plugin-*` | Puente IPC `invoke()` y diálogos nativos | Apache-2.0 / MIT |
+| `axios` | Cliente HTTP (en migración hacia `invoke()`) | MIT |
+| `vite`, `typescript` | Empaquetado estático y tipado | MIT / Apache-2.0 |

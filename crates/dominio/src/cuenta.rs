@@ -1,6 +1,6 @@
-use std::collections::HashSet;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::errores::ErrorDominio;
@@ -63,7 +63,8 @@ impl Cuenta {
         if saldo_inicial < Decimal::ZERO {
             return Err(ErrorDominio::SaldoInvalido {
                 campo: "saldo_inicial",
-                mensaje: "El saldo inicial no puede ser negativo ni tener más de 2 decimales.".to_string(),
+                mensaje: "El saldo inicial no puede ser negativo ni tener más de 2 decimales."
+                    .to_string(),
             });
         }
         Ok(Self {
@@ -87,7 +88,10 @@ impl Cuenta {
     }
 
     /// Calcula la composición detallada del saldo (saldo inicial, ingresos, gastos, ajustes).
-    pub fn calcular_composicion(&self, eventos: &[EventoLibro]) -> Result<ComposicionSaldo, ErrorDominio> {
+    pub fn calcular_composicion(
+        &self,
+        eventos: &[EventoLibro],
+    ) -> Result<ComposicionSaldo, ErrorDominio> {
         calcular_composicion_cuenta(self.id, self.saldo_inicial, self.moneda, eventos)
     }
 }

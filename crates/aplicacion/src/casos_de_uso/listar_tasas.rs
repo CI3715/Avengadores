@@ -106,7 +106,8 @@ impl<'a, R: RepositorioLibro> ListarTasasUseCase<'a, R> {
                     let signo = if sube { "+" } else { "-" };
                     let diff_fmt = formatear_decimal(diff.abs());
                     let pct_fmt = format!("{:.2}", pct.abs()).replace('.', ",");
-                    tasas[i].variacion_formateada = Some(format!("{}{} ({} %)", signo, diff_fmt, pct_fmt));
+                    tasas[i].variacion_formateada =
+                        Some(format!("{}{} ({} %)", signo, diff_fmt, pct_fmt));
                     tasas[i].variacion_sube = Some(sube);
                 }
             }

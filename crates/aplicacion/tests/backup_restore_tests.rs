@@ -20,8 +20,7 @@ use aplicacion::{
 use chrono::{DateTime, NaiveDate, Utc};
 use dominio::{
     fusionar_evento, ordenar_eventos_canonicamente, CodigoMoneda, CuentaCreada, EventoLibro,
-    GastoDeGrupoAplicado, Monto, MovimientoRegistrado, ResultadoFusion, TipoCuenta,
-    TipoMovimiento,
+    GastoDeGrupoAplicado, Monto, MovimientoRegistrado, ResultadoFusion, TipoCuenta, TipoMovimiento,
 };
 use rust_decimal::Decimal;
 use uuid::Uuid;
@@ -61,11 +60,8 @@ impl RepositorioImportacion for RepositorioImportacionEnMemoria {
         &mut self,
         eventos_candidatos: &[EventoLibro],
     ) -> Result<ResumenImportacionDto, ErrorAplicacion> {
-        let mut existentes: HashMap<Uuid, EventoLibro> = self
-            .eventos
-            .iter()
-            .map(|e| (e.id(), e.clone()))
-            .collect();
+        let mut existentes: HashMap<Uuid, EventoLibro> =
+            self.eventos.iter().map(|e| (e.id(), e.clone())).collect();
 
         let mut nuevos_eventos = Vec::new();
         let mut nuevos = 0usize;
@@ -157,7 +153,11 @@ impl CifradorRespaldo for CifradorFake {
         Ok(salida)
     }
 
-    fn descifrar(&self, datos_cifrados: &[u8], passphrase: &str) -> Result<Vec<u8>, ErrorAplicacion> {
+    fn descifrar(
+        &self,
+        datos_cifrados: &[u8],
+        passphrase: &str,
+    ) -> Result<Vec<u8>, ErrorAplicacion> {
         let err = || ErrorAplicacion::Validacion {
             campo: "archivo",
             mensaje: "Frase de paso incorrecta o archivo dañado".into(),
@@ -308,11 +308,7 @@ fn exportacion_en_claro_advertencia_y_orden_canonico_inv05() {
     assert_eq!(res.cantidad_eventos, 4);
     assert_eq!(res.fecha_exportacion, "2026-11-24T15:30:45Z");
     assert!(res.advertencia.is_some());
-    assert!(res
-        .advertencia
-        .as_deref()
-        .unwrap()
-        .contains("sin cifrado"));
+    assert!(res.advertencia.as_deref().unwrap().contains("sin cifrado"));
 
     // Libro permanece inalterado tras exportar
     assert_eq!(repo.listar_eventos().unwrap(), antes);
@@ -820,7 +816,10 @@ fn restauracion_en_frio_esc_03_libro_completo_y_paridad_patrimonio() {
         .ejecutar(Some(fecha("2026-11-24")))
         .unwrap();
 
-    assert_eq!(patrimonio_destino.moneda_base, patrimonio_origen.moneda_base);
+    assert_eq!(
+        patrimonio_destino.moneda_base,
+        patrimonio_origen.moneda_base
+    );
     assert_eq!(
         patrimonio_destino.total_consolidado,
         patrimonio_origen.total_consolidado
@@ -835,7 +834,10 @@ fn restauracion_en_frio_esc_03_libro_completo_y_paridad_patrimonio() {
     // Total: 30375.00 USD
     assert_eq!(patrimonio_destino.total_consolidado, Some(d("30375.00")));
 
-    assert_eq!(patrimonio_destino.cuentas.len(), patrimonio_origen.cuentas.len());
+    assert_eq!(
+        patrimonio_destino.cuentas.len(),
+        patrimonio_origen.cuentas.len()
+    );
     for (c_dest, c_orig) in patrimonio_destino
         .cuentas
         .iter()
@@ -995,7 +997,11 @@ fn corrupcion_y_truncamiento_ndjson_es_atomico_con_cero_inserciones() {
         ("vacío", b"".to_vec()),
         (
             "línea truncada",
-            format!("{}\n{}\n{{\"tipo_evento\":\"Movimiento", lineas[0], lineas[1]).into_bytes(),
+            format!(
+                "{}\n{}\n{{\"tipo_evento\":\"Movimiento",
+                lineas[0], lineas[1]
+            )
+            .into_bytes(),
         ),
         (
             "conteo alterado en cabecera",
@@ -1023,11 +1029,7 @@ fn corrupcion_y_truncamiento_ndjson_es_atomico_con_cero_inserciones() {
         ),
         (
             "fecha inválida en cabecera",
-            format!(
-                "CC_EXPORT_V1|no-es-fecha|2\n{}\n{}\n",
-                lineas[1], lineas[2]
-            )
-            .into_bytes(),
+            format!("CC_EXPORT_V1|no-es-fecha|2\n{}\n{}\n", lineas[1], lineas[2]).into_bytes(),
         ),
         ("bytes no UTF-8", vec![0xFF, 0xFE, 0x00, 0x80]),
     ];

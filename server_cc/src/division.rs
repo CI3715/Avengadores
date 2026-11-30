@@ -171,8 +171,12 @@ pub fn dividir_porcentajes(
     let porcentajes: Vec<Decimal> = participantes
         .iter()
         .map(|p| {
-            p.valor
-                .ok_or_else(|| format!("El participante {} no tiene porcentaje asignado", p.username))
+            p.valor.ok_or_else(|| {
+                format!(
+                    "El participante {} no tiene porcentaje asignado",
+                    p.username
+                )
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -254,9 +258,9 @@ pub fn dividir_montos_fijos(
     let mut resultado = Vec::with_capacity(participantes.len());
 
     for p in participantes {
-        let monto_asignado = p.valor.ok_or_else(|| {
-            format!("El participante {} no tiene monto asignado", p.username)
-        })?;
+        let monto_asignado = p
+            .valor
+            .ok_or_else(|| format!("El participante {} no tiene monto asignado", p.username))?;
 
         if monto_asignado <= Decimal::ZERO {
             return Err("Cada monto fijo debe ser estrictamente positivo".to_string());
@@ -569,4 +573,3 @@ mod tests {
         assert_eq!(suma, dec!(0.00));
     }
 }
-

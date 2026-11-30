@@ -1,14 +1,13 @@
 use axum::{
-    Router,
-    body::{Body, to_bytes},
+    body::{to_bytes, Body},
     http::{Request, StatusCode},
+    Router,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use server_cc::{
-    AppState, auth::generar_token, config::Config, db,
-    dtos::CambiosResponseDto, router,
+    auth::generar_token, config::Config, db, dtos::CambiosResponseDto, router, AppState,
 };
 
 fn preparar() -> (Router, AppState) {
@@ -27,17 +26,23 @@ fn preparar() -> (Router, AppState) {
 
 fn crear_usuario(state: &AppState, id: &str, nombre: &str) -> String {
     let correo = format!("{nombre}@example.com");
-    db::insertar_usuario(&state.pool, &db::UsuarioDb {
-        id: id.into(),
-        username: nombre.into(),
-        nombre_visible: nombre.into(),
-        correo_normalizado: correo.clone(),
-        correo_original: correo,
-        password_hash: "no-se-usa-en-esta-prueba".into(),
-        creado_en: "2026-11-18T00:00:00Z".into(),
-    }).unwrap();
+    db::insertar_usuario(
+        &state.pool,
+        &db::UsuarioDb {
+            id: id.into(),
+            username: nombre.into(),
+            nombre_visible: nombre.into(),
+            correo_normalizado: correo.clone(),
+            correo_original: correo,
+            password_hash: "no-se-usa-en-esta-prueba".into(),
+            creado_en: "2026-11-18T00:00:00Z".into(),
+        },
+    )
+    .unwrap();
 
-    generar_token(id, nombre, &state.config.jwt_secret, 60).unwrap().0
+    generar_token(id, nombre, &state.config.jwt_secret, 60)
+        .unwrap()
+        .0
 }
 
 async fn solicitar(
@@ -67,7 +72,11 @@ async fn solicitar(
         None => Body::empty(),
     };
 
-    let respuesta = app.clone().oneshot(solicitud.body(body).unwrap()).await.unwrap();
+    let respuesta = app
+        .clone()
+        .oneshot(solicitud.body(body).unwrap())
+        .await
+        .unwrap();
     let estado = respuesta.status();
     let bytes = to_bytes(respuesta.into_body(), 1024 * 1024).await.unwrap();
     let json = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
@@ -92,7 +101,16 @@ async fn test_cambios_usuario_stream_vacio() {
     let user_id = "00000000-0000-4000-8000-000000000001";
     let token = crear_usuario(&state, user_id, "carlos");
 
-    let (status, resp) = solicitar(&app, "GET", "/cambios?desde=0", Some(&token), None, None, None).await;
+    let (status, resp) = solicitar(
+        &app,
+        "GET",
+        "/cambios?desde=0",
+        Some(&token),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{resp}");
     let cambios: CambiosResponseDto = serde_json::from_value(resp).unwrap();
     assert!(cambios.eventos.is_empty());
@@ -110,22 +128,49 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
     let beto = crear_usuario(&state, beto_id, "beto");
 
     // Crear grupo y añadir a beto
-    let (_, grupo) = solicitar(&app, "POST", "/grupos", Some(&ana), Some(json!({
-        "nombre": "Grupo Sincronizacion",
-        "moneda": "USD"
-    })), None, None).await;
+    let (_, grupo) = solicitar(
+        &app,
+        "POST",
+        "/grupos",
+        Some(&ana),
+        Some(json!({
+            "nombre": "Grupo Sincronizacion",
+            "moneda": "USD"
+        })),
+        None,
+        None,
+    )
+    .await;
     let grupo_id = grupo["id"].as_str().unwrap();
 
     let amistad = db::crear_invitacion_amistad(&state.pool, ana_id, beto_id).unwrap();
     db::responder_invitacion_amistad(&state.pool, &amistad.id, true).unwrap();
 
-    solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros"), Some(&ana), Some(json!({
-        "usuario_id": beto_id
-    })), None, None).await;
+    solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros"),
+        Some(&ana),
+        Some(json!({
+            "usuario_id": beto_id
+        })),
+        None,
+        None,
+    )
+    .await;
 
-    solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros/yo/respuesta"), Some(&beto), Some(json!({
-        "aceptar": true
-    })), None, None).await;
+    solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros/yo/respuesta"),
+        Some(&beto),
+        Some(json!({
+            "aceptar": true
+        })),
+        None,
+        None,
+    )
+    .await;
 
     // Registrar 3 gastos compartidos
     for i in 1..=3 {
@@ -148,7 +193,8 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
             Some(payload),
             None,
             None,
-        ).await;
+        )
+        .await;
         assert_eq!(status, StatusCode::CREATED);
     }
 
@@ -161,7 +207,8 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
         None,
         None,
         None,
-    ).await;
+    )
+    .await;
     assert_eq!(status1, StatusCode::OK, "{resp1}");
     let p1: CambiosResponseDto = serde_json::from_value(resp1).unwrap();
     assert_eq!(p1.eventos.len(), 2);
@@ -183,7 +230,8 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
         None,
         None,
         None,
-    ).await;
+    )
+    .await;
     assert_eq!(status2, StatusCode::OK, "{resp2}");
     let p2: CambiosResponseDto = serde_json::from_value(resp2).unwrap();
     assert_eq!(p2.eventos.len(), 1);
@@ -202,7 +250,8 @@ async fn test_cambios_cursor_paginacion_y_orden_secuencial() {
         None,
         None,
         None,
-    ).await;
+    )
+    .await;
     assert_eq!(status3, StatusCode::OK, "{resp3}");
     let p3: CambiosResponseDto = serde_json::from_value(resp3).unwrap();
     assert!(p3.eventos.is_empty());
@@ -219,22 +268,49 @@ async fn test_idempotencia_exhaustiva_servidor() {
     let ana = crear_usuario(&state, ana_id, "ana");
     let beto = crear_usuario(&state, beto_id, "beto");
 
-    let (_, grupo) = solicitar(&app, "POST", "/grupos", Some(&ana), Some(json!({
-        "nombre": "Grupo Idemp Exh",
-        "moneda": "USD"
-    })), None, None).await;
+    let (_, grupo) = solicitar(
+        &app,
+        "POST",
+        "/grupos",
+        Some(&ana),
+        Some(json!({
+            "nombre": "Grupo Idemp Exh",
+            "moneda": "USD"
+        })),
+        None,
+        None,
+    )
+    .await;
     let grupo_id = grupo["id"].as_str().unwrap();
 
     let amistad = db::crear_invitacion_amistad(&state.pool, ana_id, beto_id).unwrap();
     db::responder_invitacion_amistad(&state.pool, &amistad.id, true).unwrap();
 
-    solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros"), Some(&ana), Some(json!({
-        "usuario_id": beto_id
-    })), None, None).await;
+    solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros"),
+        Some(&ana),
+        Some(json!({
+            "usuario_id": beto_id
+        })),
+        None,
+        None,
+    )
+    .await;
 
-    solicitar(&app, "POST", &format!("/grupos/{grupo_id}/miembros/yo/respuesta"), Some(&beto), Some(json!({
-        "aceptar": true
-    })), None, None).await;
+    solicitar(
+        &app,
+        "POST",
+        &format!("/grupos/{grupo_id}/miembros/yo/respuesta"),
+        Some(&beto),
+        Some(json!({
+            "aceptar": true
+        })),
+        None,
+        None,
+    )
+    .await;
 
     let clave = "clave-idempotencia-exhaustiva-001";
     let ruta_gasto = format!("/grupos/{grupo_id}/gastos");
@@ -260,7 +336,8 @@ async fn test_idempotencia_exhaustiva_servidor() {
         Some(payload1.clone()),
         Some("Idempotency-Key"),
         Some(clave),
-    ).await;
+    )
+    .await;
     assert_eq!(s1, StatusCode::CREATED, "{r1}");
     let gasto_id = r1["id"].as_str().unwrap();
 
@@ -273,7 +350,8 @@ async fn test_idempotencia_exhaustiva_servidor() {
         Some(payload1.clone()),
         Some("Idempotency-Key"),
         Some(clave),
-    ).await;
+    )
+    .await;
     assert_eq!(s2, StatusCode::OK, "{r2}");
     assert_eq!(r2["id"].as_str().unwrap(), gasto_id);
 
@@ -288,7 +366,8 @@ async fn test_idempotencia_exhaustiva_servidor() {
         Some(payload_alterado),
         Some("Idempotency-Key"),
         Some(clave),
-    ).await;
+    )
+    .await;
     assert_eq!(s3, StatusCode::CONFLICT, "{r3}");
     assert_eq!(r3["codigo"], "CONFLICTO");
 
@@ -312,7 +391,8 @@ async fn test_idempotencia_exhaustiva_servidor() {
         Some(payload_beto),
         Some("Idempotency-Key"),
         Some(clave),
-    ).await;
+    )
+    .await;
     assert_eq!(s4, StatusCode::CREATED, "{r4}");
     assert_ne!(r4["id"].as_str().unwrap(), gasto_id);
 }

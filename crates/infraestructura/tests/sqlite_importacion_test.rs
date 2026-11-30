@@ -15,16 +15,13 @@ use aplicacion::{
         CambiarMonedaBaseDto, ConfigurarExportacionDto, CrearMonedaDto, ImportarLibroDto,
         RegistrarTasaDto,
     },
-    puertos::{
-        CifradorRespaldo, GeneradorId, Reloj, RepositorioImportacion, RepositorioLibro,
-    },
+    puertos::{CifradorRespaldo, GeneradorId, Reloj, RepositorioImportacion, RepositorioLibro},
     ErrorAplicacion,
 };
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use dominio::{
-    catalogo_categorias_base, CodigoMoneda, CuentaCreada, EventoLibro, Monto,
-    MovimientoCorregido, MovimientoRegistrado, TasaRegistrada, TipoCategoria, TipoCuenta,
-    TipoMovimiento,
+    catalogo_categorias_base, CodigoMoneda, CuentaCreada, EventoLibro, Monto, MovimientoCorregido,
+    MovimientoRegistrado, TasaRegistrada, TipoCategoria, TipoCuenta, TipoMovimiento,
 };
 use infraestructura::{
     CifradorXChaCha20, RepositorioEnMemoria, RepositorioSqlite, HEADER_LEN, MAGIC_BYTES,
@@ -168,18 +165,17 @@ fn round_trip_cifrado_real_en_disco_sqlite() {
         })
         .expect("registrar ingreso USD");
 
-    let gasto_usd =
-        RegistrarMovimientoUseCase::nuevo(&mut repo_origen, &reloj, &gen, "pc-origen")
-            .ejecutar(RegistrarMovimientoCmd {
-                cuenta_id: cuenta_usd.id.clone(),
-                tipo_movimiento: "Gasto".into(),
-                monto: dec("100.00"),
-                moneda: "USD".into(),
-                categoria_id: cat_gasto,
-                descripcion: "Compra equipo".into(),
-                fecha: fecha(2026, 11, 21),
-            })
-            .expect("registrar gasto USD");
+    let gasto_usd = RegistrarMovimientoUseCase::nuevo(&mut repo_origen, &reloj, &gen, "pc-origen")
+        .ejecutar(RegistrarMovimientoCmd {
+            cuenta_id: cuenta_usd.id.clone(),
+            tipo_movimiento: "Gasto".into(),
+            monto: dec("100.00"),
+            moneda: "USD".into(),
+            categoria_id: cat_gasto,
+            descripcion: "Compra equipo".into(),
+            fecha: fecha(2026, 11, 21),
+        })
+        .expect("registrar gasto USD");
 
     CorregirMovimientoUseCase::nuevo(&mut repo_origen, &reloj, &gen, "pc-origen")
         .ejecutar(CorregirMovimientoCmd {
@@ -301,7 +297,10 @@ fn round_trip_cifrado_real_en_disco_sqlite() {
         .ejecutar(Some(fecha(2026, 11, 24)))
         .expect("patrimonio destino");
 
-    assert_eq!(patrimonio_destino.moneda_base, patrimonio_origen.moneda_base);
+    assert_eq!(
+        patrimonio_destino.moneda_base,
+        patrimonio_origen.moneda_base
+    );
     assert_eq!(
         patrimonio_destino.total_consolidado,
         patrimonio_origen.total_consolidado
@@ -446,7 +445,8 @@ fn colision_maliciosa_rf_int_02_duplicados_intra_archivo_y_atomicidad_acid() {
         timestamp: ts_base,
         dispositivo_origen: "pc-local".into(),
     });
-    repo.guardar_evento(&evento_local).expect("guardar evento local");
+    repo.guardar_evento(&evento_local)
+        .expect("guardar evento local");
 
     // Archivo importado con: evento válido 1, colisión maliciosa sobre id_colision,
     // evento válido 2 y un duplicado idéntico intra-archivo de evento válido 2.
@@ -551,7 +551,8 @@ fn colision_maliciosa_rf_int_02_duplicados_intra_archivo_y_atomicidad_acid() {
              END;",
             ev_dispara_fallo.id()
         );
-        conn.execute_batch(&sql_trigger).expect("crear trigger temporal");
+        conn.execute_batch(&sql_trigger)
+            .expect("crear trigger temporal");
     }
 
     let err_tx = repo
@@ -562,10 +563,13 @@ fn colision_maliciosa_rf_int_02_duplicados_intra_archivo_y_atomicidad_acid() {
     // Verificar en memoria y reabriendo desde disco que ev_antes_fallo fue revertido (rollback)
     let eventos_post_rollback = repo.listar_eventos().unwrap();
     assert_eq!(eventos_post_rollback.len(), 3);
-    assert!(!eventos_post_rollback.iter().any(|e| e.id() == ev_antes_fallo.id()));
+    assert!(!eventos_post_rollback
+        .iter()
+        .any(|e| e.id() == ev_antes_fallo.id()));
 
     drop(repo);
-    let repo_reabierto = RepositorioSqlite::abrir_en_archivo(&db_path.ruta).expect("reabrir SQLite");
+    let repo_reabierto =
+        RepositorioSqlite::abrir_en_archivo(&db_path.ruta).expect("reabrir SQLite");
     assert_eq!(repo_reabierto.listar_eventos().unwrap().len(), 3);
 }
 

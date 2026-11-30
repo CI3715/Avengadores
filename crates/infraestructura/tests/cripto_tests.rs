@@ -27,8 +27,8 @@ fn test_cripto_frase_incorrecta_retorna_error_amigable() {
     let passphrase_incorrecta = "frase_incorrecta_totalmente_erronea";
     let contenido = b"Datos confidenciales del libro contable";
 
-    let empaquetado = empaquetar_archivo_cifrado(contenido, passphrase_correcta)
-        .expect("Empaquetado exitoso");
+    let empaquetado =
+        empaquetar_archivo_cifrado(contenido, passphrase_correcta).expect("Empaquetado exitoso");
 
     let resultado = desempaquetar_archivo_cifrado(&empaquetado, passphrase_incorrecta);
     match resultado {
@@ -42,8 +42,8 @@ fn test_cripto_tamper_en_ciphertext_falla_autenticacion() {
     let passphrase = "frase_para_prueba_de_manipulacion";
     let contenido = b"Transferencia bancaria de 1000 USD a Banesco";
 
-    let mut empaquetado = empaquetar_archivo_cifrado(contenido, passphrase)
-        .expect("Empaquetado exitoso");
+    let mut empaquetado =
+        empaquetar_archivo_cifrado(contenido, passphrase).expect("Empaquetado exitoso");
 
     // Alterar un byte en el área de payload cifrado
     let indice_alterar = HEADER_LEN + 5;
@@ -53,7 +53,9 @@ fn test_cripto_tamper_en_ciphertext_falla_autenticacion() {
     let resultado = desempaquetar_archivo_cifrado(&empaquetado, passphrase);
     match resultado {
         Err(e) => assert_eq!(e, MSG_ERROR_CIFRADO),
-        Ok(_) => panic!("El cifrado autenticado Poly1305 debió detectar la alteración del ciphertext"),
+        Ok(_) => {
+            panic!("El cifrado autenticado Poly1305 debió detectar la alteración del ciphertext")
+        }
     }
 }
 
@@ -62,8 +64,8 @@ fn test_cripto_tamper_en_nonce_o_salt_falla_autenticacion() {
     let passphrase = "frase_para_prueba_de_cabecera";
     let contenido = b"Saldos patrimoniales inmutables";
 
-    let mut empaquetado = empaquetar_archivo_cifrado(contenido, passphrase)
-        .expect("Empaquetado exitoso");
+    let mut empaquetado =
+        empaquetar_archivo_cifrado(contenido, passphrase).expect("Empaquetado exitoso");
 
     // Alterar un byte en la sal (índice 20)
     empaquetado[20] ^= 0x01;
@@ -82,8 +84,8 @@ fn test_cripto_version_no_soportada_explica_error() {
     let passphrase = "frase_de_prueba_de_version";
     let contenido = b"Payload de prueba de version";
 
-    let mut empaquetado = empaquetar_archivo_cifrado(contenido, passphrase)
-        .expect("Empaquetado exitoso");
+    let mut empaquetado =
+        empaquetar_archivo_cifrado(contenido, passphrase).expect("Empaquetado exitoso");
 
     // Cambiar versión a 0x02
     empaquetado[4] = 0x02;
@@ -104,8 +106,8 @@ fn test_cripto_privacidad_la_cabecera_no_revela_datos_del_libro() {
     let palabra_clave = "COMPRA_RESTAURANTE_MERCADONA";
     let contenido = format!("MovimientoRegistrado: {}", palabra_clave);
 
-    let empaquetado = empaquetar_archivo_cifrado(contenido.as_bytes(), passphrase)
-        .expect("Empaquetado exitoso");
+    let empaquetado =
+        empaquetar_archivo_cifrado(contenido.as_bytes(), passphrase).expect("Empaquetado exitoso");
 
     // Los primeros 73 bytes de cabecera solo deben contener magic bytes, versión, parámetros, sal y nonce
     let cabecera = &empaquetado[0..HEADER_LEN];

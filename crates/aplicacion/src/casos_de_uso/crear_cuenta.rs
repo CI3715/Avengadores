@@ -66,11 +66,12 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
                     campo: "moneda",
                     moneda: cmd.moneda.clone(),
                 })?;
-            let cod = dominio::CodigoMoneda::de_str(&encontrada.codigo)
-                .ok_or_else(|| ErrorDominio::MonedaDesconocida {
+            let cod = dominio::CodigoMoneda::de_str(&encontrada.codigo).ok_or_else(|| {
+                ErrorDominio::MonedaDesconocida {
                     campo: "moneda",
                     moneda: cmd.moneda.clone(),
-                })?;
+                }
+            })?;
             (cod, encontrada.decimales)
         };
 
@@ -83,7 +84,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
                     max_decimales,
                     moneda.as_str()
                 ),
-            }.into());
+            }
+            .into());
         }
         Monto::nuevo(cmd.saldo_inicial, moneda)?;
         let tipo = match cmd.tipo.as_str() {

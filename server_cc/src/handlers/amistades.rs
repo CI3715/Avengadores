@@ -11,13 +11,12 @@
 //! - RNF-07: Verificación estricta de autorización mediante token JWT (`AuthUser`).
 
 use axum::{
-    Json,
     extract::{Path, State},
     http::StatusCode,
+    Json,
 };
 
 use crate::{
-    AppState,
     auth::AuthUser,
     db,
     dtos::{
@@ -25,6 +24,7 @@ use crate::{
         RespuestaAmistadRequestDto,
     },
     errores::ApiError,
+    AppState,
 };
 
 /// Enviar invitación de amistad (RF-SOC-05, INV-10).
@@ -58,14 +58,13 @@ pub async fn invitar_amigo(
 
     // Validación 3: Consultar si existe un vínculo previo activo o solicitud pendiente
     // en cualquiera de los dos sentidos (bilateralidad de la relación)
-    if let Some((_id, estado)) = db::consultar_estado_amistad(&state.pool, emisor_id, receptor_id)? {
+    if let Some((_id, estado)) = db::consultar_estado_amistad(&state.pool, emisor_id, receptor_id)?
+    {
         if estado == "ACEPTADA" {
             return Err(ApiError::conflicto("Ya son amigos"));
         }
         if estado == "PENDIENTE" {
-            return Err(ApiError::conflicto(
-                "Ya existe una invitación pendiente",
-            ));
+            return Err(ApiError::conflicto("Ya existe una invitación pendiente"));
         }
     }
 
@@ -124,22 +123,24 @@ pub async fn listar_amistades(
 /// Eliminar bilateralmente una relación de amistad existente (RF-SOC-06).
 /// Disuelve el vínculo de amistad entre dos personas.
 /// Generada mediante IA pi del laboratorio para la Entrega 6
- pub async fn eliminar_amistad(
-     auth: AuthUser,
-     Path(id): Path<String>,
-     State(state): State<AppState>
- ) -> Result<StatusCode, ApiError> {
-     // 1. Buscar la invitación/amistad en la base de datos
-     let invitation = db::obtener_amistad_por_id(&state.pool, &id)?
-         .ok_or(ApiError::no_encontrado("Amistad no encontrada"))?;
+pub async fn eliminar_amistad(
+    auth: AuthUser,
+    Path(id): Path<String>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    // 1. Buscar la invitación/amistad en la base de datos
+    let invitation = db::obtener_amistad_por_id(&state.pool, &id)?
+        .ok_or(ApiError::no_encontrado("Amistad no encontrada"))?;
 
-     // 2. Verificar que el usuario autenticado sea el emisor o receptor
-     if auth.0.sub != invitation.usuario_emisor_id && auth.0.sub != invitation.usuario_receptor_id {
-         return Err(ApiError::prohibido("No perteneces a esta relación de amistad"));
-     }
+    // 2. Verificar que el usuario autenticado sea el emisor o receptor
+    if auth.0.sub != invitation.usuario_emisor_id && auth.0.sub != invitation.usuario_receptor_id {
+        return Err(ApiError::prohibido(
+            "No perteneces a esta relación de amistad",
+        ));
+    }
 
-     // 3. Eliminar la amistad física si pertenece
-     db::eliminar_amistad_fisica(&state.pool, &id)?;
+    // 3. Eliminar la amistad física si pertenece
+    db::eliminar_amistad_fisica(&state.pool, &id)?;
 
-     Ok(StatusCode::NO_CONTENT)
- }
+    Ok(StatusCode::NO_CONTENT)
+}

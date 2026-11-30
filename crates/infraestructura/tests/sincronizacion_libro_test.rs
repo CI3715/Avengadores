@@ -2,17 +2,15 @@ use std::str::FromStr;
 
 use aplicacion::{
     casos_de_uso::{
-        AplicarCuotaDeGrupoDto, AplicarCuotaDeGrupoUseCase,
-        CorregirMovimientoCmd, CorregirMovimientoUseCase,
-        ObtenerDetalleCuentaUseCase,
+        AplicarCuotaDeGrupoDto, AplicarCuotaDeGrupoUseCase, CorregirMovimientoCmd,
+        CorregirMovimientoUseCase, ObtenerDetalleCuentaUseCase,
     },
     errores::ErrorAplicacion,
     puertos::{RepositorioLibro, RepositorioSincronizacion},
 };
 use chrono::{NaiveDate, TimeZone, Utc};
 use dominio::{
-    CodigoMoneda, CuentaCreada, ErrorDominio, EventoLibro,
-    GastoDeGrupoAplicado, Monto, TipoCuenta,
+    CodigoMoneda, CuentaCreada, ErrorDominio, EventoLibro, GastoDeGrupoAplicado, Monto, TipoCuenta,
 };
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use rust_decimal::Decimal;
@@ -39,7 +37,8 @@ fn preparar() -> (RepositorioSqlite, Uuid) {
         saldo_inicial: decimal("200.00"),
         timestamp: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
         dispositivo_origen: "prueba".into(),
-    })).unwrap();
+    }))
+    .unwrap();
 
     (repo, cuenta_id)
 }
@@ -66,13 +65,14 @@ fn aplicar(
     nuevo: i64,
     cuotas: &[AplicarCuotaDeGrupoDto],
 ) -> Result<usize, ErrorAplicacion> {
-    AplicarCuotaDeGrupoUseCase::nuevo(
-        repo, &RelojSistema, &GeneradorIdUuid, "prueba",
-    ).ejecutar("beto", anterior, nuevo, cuotas)
+    AplicarCuotaDeGrupoUseCase::nuevo(repo, &RelojSistema, &GeneradorIdUuid, "prueba")
+        .ejecutar("beto", anterior, nuevo, cuotas)
 }
 
 fn contar_cuotas(repo: &RepositorioSqlite) -> usize {
-    repo.listar_eventos().unwrap().iter()
+    repo.listar_eventos()
+        .unwrap()
+        .iter()
         .filter(|evento| matches!(evento, EventoLibro::GastoDeGrupoAplicado(_)))
         .count()
 }
@@ -82,11 +82,17 @@ fn aplicar_repetir_y_reiniciar_cursor_conserva_saldo() {
     let (mut repo, cuenta_id) = preparar();
     let datos = cuota(cuenta_id);
 
-    assert_eq!(aplicar(&mut repo, 0, 1, &[datos.clone()]).unwrap(), 1);
+    assert_eq!(
+        aplicar(&mut repo, 0, 1, std::slice::from_ref(&datos)).unwrap(),
+        1
+    );
     assert_eq!(repo.obtener_cursor("beto").unwrap(), 1);
 
     for _ in 0..3 {
-        assert_eq!(aplicar(&mut repo, 1, 1, &[datos.clone()]).unwrap(), 0);
+        assert_eq!(
+            aplicar(&mut repo, 1, 1, std::slice::from_ref(&datos)).unwrap(),
+            0
+        );
     }
 
     repo.guardar_lote_con_cursor("beto", 1, 0, &[]).unwrap();
@@ -95,7 +101,8 @@ fn aplicar_repetir_y_reiniciar_cursor_conserva_saldo() {
     assert_eq!(contar_cuotas(&repo), 1);
 
     let detalle = ObtenerDetalleCuentaUseCase::nuevo(&repo)
-        .ejecutar(&cuenta_id.to_string()).unwrap();
+        .ejecutar(&cuenta_id.to_string())
+        .unwrap();
 
     assert_eq!(detalle.saldo_actual, decimal("166.67"));
     assert_eq!(detalle.total_gastos, decimal("33.33"));
@@ -125,26 +132,32 @@ fn corregir_gasto_de_grupo_devuelve_error_formal() {
     let (mut repo, cuenta_id) = preparar();
     aplicar(&mut repo, 0, 1, &[cuota(cuenta_id)]).unwrap();
 
-    let movimiento_id = repo.listar_eventos().unwrap().iter()
+    let movimiento_id = repo
+        .listar_eventos()
+        .unwrap()
+        .iter()
         .find_map(|evento| match evento {
             EventoLibro::GastoDeGrupoAplicado(gasto) => Some(gasto.id),
             _ => None,
-        }).unwrap();
+        })
+        .unwrap();
 
-    let resultado = CorregirMovimientoUseCase::nuevo(
-        &mut repo, &RelojSistema, &GeneradorIdUuid, "prueba",
-    ).ejecutar(CorregirMovimientoCmd {
-        cuenta_id: cuenta_id.to_string(),
-        movimiento_original_id: movimiento_id.to_string(),
-        nuevo_monto: decimal("10.00"),
-        nueva_categoria_id: None,
-        nueva_descripcion: None,
-        nueva_fecha: None,
-    });
+    let resultado =
+        CorregirMovimientoUseCase::nuevo(&mut repo, &RelojSistema, &GeneradorIdUuid, "prueba")
+            .ejecutar(CorregirMovimientoCmd {
+                cuenta_id: cuenta_id.to_string(),
+                movimiento_original_id: movimiento_id.to_string(),
+                nuevo_monto: decimal("10.00"),
+                nueva_categoria_id: None,
+                nueva_descripcion: None,
+                nueva_fecha: None,
+            });
 
     assert!(matches!(
         resultado,
-        Err(ErrorAplicacion::Dominio(ErrorDominio::MovimientoDeGrupoNoEditable))
+        Err(ErrorAplicacion::Dominio(
+            ErrorDominio::MovimientoDeGrupoNoEditable
+        ))
     ));
     assert_eq!(contar_cuotas(&repo), 1);
 }
@@ -195,9 +208,9 @@ fn fallo_sqlite_a_mitad_del_lote_hace_rollback() {
     segunda.id = id_existente;
     segunda.evento_servidor_id = "evento-dos".into();
 
-    assert!(repo.guardar_lote_con_cursor(
-        "beto", 0, 2, &[primera, segunda],
-    ).is_err());
+    assert!(repo
+        .guardar_lote_con_cursor("beto", 0, 2, &[primera, segunda],)
+        .is_err());
 
     assert_eq!(repo.listar_eventos().unwrap().len(), 1);
     assert_eq!(repo.obtener_cursor("beto").unwrap(), 0);

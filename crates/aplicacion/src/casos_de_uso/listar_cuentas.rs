@@ -46,8 +46,7 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                 if let Some(anterior) = cuentas.get(&cuenta.id) {
                     if anterior != &cuenta {
                         return Err(ErrorAplicacion::Repositorio(
-                            "El libro contiene creaciones incompatibles de una misma cuenta"
-                                .into(),
+                            "El libro contiene creaciones incompatibles de una misma cuenta".into(),
                         ));
                     }
                 } else {
@@ -115,7 +114,11 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                 let mut cuentas_dto = Vec::new();
                 for (id, pct) in participaciones {
                     let pct_str = format!("{:.1}", pct);
-                    let pct_formateado = format!("{},{} %", pct.trunc(), (pct.fract().abs() * Decimal::from(10)).trunc());
+                    let pct_formateado = format!(
+                        "{},{} %",
+                        pct.trunc(),
+                        (pct.fract().abs() * Decimal::from(10)).trunc()
+                    );
                     cuentas_dto.push(ParticipacionCuentaDto {
                         cuenta_id: id,
                         porcentaje: pct_str,
@@ -141,7 +144,11 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                     total_formateado: formatear_monto(monto.cantidad, monto.moneda),
                 })
                 .collect(),
-            distribucion: if distribucion.is_empty() { None } else { Some(distribucion) },
+            distribucion: if distribucion.is_empty() {
+                None
+            } else {
+                Some(distribucion)
+            },
         })
     }
 }

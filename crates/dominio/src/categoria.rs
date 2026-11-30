@@ -87,7 +87,11 @@ pub fn catalogo_categorias_base() -> Vec<Categoria> {
         Categoria::nueva_base("cat-educ", "Educación", TipoCategoria::Gasto),
         Categoria::nueva_base("cat-entre", "Entretenimiento", TipoCategoria::Gasto),
         Categoria::nueva_base("cat-ropa", "Ropa", TipoCategoria::Gasto),
-        Categoria::nueva_base("cat-salario", "Salario / Ingresos Laborales", TipoCategoria::Ingreso),
+        Categoria::nueva_base(
+            "cat-salario",
+            "Salario / Ingresos Laborales",
+            TipoCategoria::Ingreso,
+        ),
         Categoria::nueva_base("cat-inv", "Inversiones", TipoCategoria::Ingreso),
         Categoria::nueva_base("cat-otros", "Otros", TipoCategoria::Gasto),
     ]

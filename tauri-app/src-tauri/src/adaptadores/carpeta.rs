@@ -46,14 +46,20 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
 
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
         let dir_dispositivo = self.ruta_raiz.join(&self.dispositivo_id);
-        fs::create_dir_all(&dir_dispositivo).map_err(|e| format!("Error al crear directorio de dispositivo: {}", e))?;
+        fs::create_dir_all(&dir_dispositivo)
+            .map_err(|e| format!("Error al crear directorio de dispositivo: {}", e))?;
 
         let (nombre_tmp, nombre_final) = Self::normalizar_nombre_lote(lote_id);
         let archivo_tmp = dir_dispositivo.join(&nombre_tmp);
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
-        let mut file = File::create(&archivo_tmp)
-            .map_err(|e| format!("Error al crear archivo temporal {}: {}", archivo_tmp.display(), e))?;
+        let mut file = File::create(&archivo_tmp).map_err(|e| {
+            format!(
+                "Error al crear archivo temporal {}: {}",
+                archivo_tmp.display(),
+                e
+            )
+        })?;
         file.write_all(datos_cifrados)
             .map_err(|e| format!("Error al escribir datos cifrados: {}", e))?;
         file.sync_all()
@@ -68,14 +74,20 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
         let dir_dispositivo = self.ruta_raiz.join(dispositivo_id);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
-            return Err(format!("Dispositivo '{}' no encontrado en el destino", dispositivo_id));
+            return Err(format!(
+                "Dispositivo '{}' no encontrado en el destino",
+                dispositivo_id
+            ));
         }
 
         let (_, nombre_final) = Self::normalizar_nombre_lote(lote_id);
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
         if !archivo_final.exists() {
-            return Err(format!("Lote '{}' no encontrado para el dispositivo '{}'", lote_id, dispositivo_id));
+            return Err(format!(
+                "Lote '{}' no encontrado para el dispositivo '{}'",
+                lote_id, dispositivo_id
+            ));
         }
 
         fs::read(&archivo_final)
@@ -89,8 +101,13 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
         }
 
         let mut lotes = Vec::new();
-        let entries = fs::read_dir(&dir_dispositivo)
-            .map_err(|e| format!("Error al listar directorio {}: {}", dir_dispositivo.display(), e))?;
+        let entries = fs::read_dir(&dir_dispositivo).map_err(|e| {
+            format!(
+                "Error al listar directorio {}: {}",
+                dir_dispositivo.display(),
+                e
+            )
+        })?;
 
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -116,8 +133,13 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
         }
 
         let mut dispositivos = Vec::new();
-        let entries = fs::read_dir(&self.ruta_raiz)
-            .map_err(|e| format!("Error al listar raíz de transporte {}: {}", self.ruta_raiz.display(), e))?;
+        let entries = fs::read_dir(&self.ruta_raiz).map_err(|e| {
+            format!(
+                "Error al listar raíz de transporte {}: {}",
+                self.ruta_raiz.display(),
+                e
+            )
+        })?;
 
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -148,12 +170,17 @@ mod tests {
 
     #[test]
     fn test_carpeta_contrato_escritura_lectura_y_listado() {
-        let temp_dir = std::env::temp_dir().join(format!("cc_test_carpeta_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("cc_test_carpeta_{}", uuid::Uuid::new_v4()));
         let transporte = TransporteCarpetaCompartida::nuevo(&temp_dir, "laptop_ana");
 
         // 1. Escritura de lotes
-        transporte.escribir_lote("lote_002", b"datos_lote_2").unwrap();
-        transporte.escribir_lote("lote_001", b"datos_lote_1").unwrap();
+        transporte
+            .escribir_lote("lote_002", b"datos_lote_2")
+            .unwrap();
+        transporte
+            .escribir_lote("lote_001", b"datos_lote_1")
+            .unwrap();
         transporte.publicar_cambios().unwrap();
 
         // 2. Lectura
@@ -174,11 +201,14 @@ mod tests {
 
     #[test]
     fn test_carpeta_escritura_atomica_y_resistencia_a_fallos() {
-        let temp_dir = std::env::temp_dir().join(format!("cc_test_atomica_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("cc_test_atomica_{}", uuid::Uuid::new_v4()));
         let transporte = TransporteCarpetaCompartida::nuevo(&temp_dir, "dispositivo_a");
 
         // Escribir lote válido
-        transporte.escribir_lote("lote_valido", b"contenido_valido").unwrap();
+        transporte
+            .escribir_lote("lote_valido", b"contenido_valido")
+            .unwrap();
 
         // Simular archivo temporal residual a medio escribir (interrupción)
         let dir_disp = temp_dir.join("dispositivo_a");
@@ -186,15 +216,18 @@ mod tests {
         fs::write(&archivo_tmp_incompleto, b"medio_escribir").unwrap();
 
         // Verificar que el listado de lotes NO incluye el .tmp
-        let lotes = transporte.listar_lotes_dispositivo("dispositivo_a").unwrap();
+        let lotes = transporte
+            .listar_lotes_dispositivo("dispositivo_a")
+            .unwrap();
         assert_eq!(lotes, vec!["lote_valido"]);
 
         // El lote válido se lee sin corrupción
-        let leido = transporte.leer_lote("dispositivo_a", "lote_valido").unwrap();
+        let leido = transporte
+            .leer_lote("dispositivo_a", "lote_valido")
+            .unwrap();
         assert_eq!(leido, b"contenido_valido");
 
         // Limpieza
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }
-

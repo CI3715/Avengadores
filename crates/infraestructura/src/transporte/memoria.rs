@@ -49,13 +49,19 @@ impl TransporteSincronizacion for TransporteEnMemoria {
 
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
         let guard = self.medio.lock().map_err(|e| e.to_string())?;
-        let lotes_dispositivo = guard
-            .get(dispositivo_id)
-            .ok_or_else(|| format!("Dispositivo '{}' no encontrado en el destino", dispositivo_id))?;
+        let lotes_dispositivo = guard.get(dispositivo_id).ok_or_else(|| {
+            format!(
+                "Dispositivo '{}' no encontrado en el destino",
+                dispositivo_id
+            )
+        })?;
 
-        let contenido = lotes_dispositivo
-            .get(lote_id)
-            .ok_or_else(|| format!("Lote '{}' no encontrado para el dispositivo '{}'", lote_id, dispositivo_id))?;
+        let contenido = lotes_dispositivo.get(lote_id).ok_or_else(|| {
+            format!(
+                "Lote '{}' no encontrado para el dispositivo '{}'",
+                lote_id, dispositivo_id
+            )
+        })?;
 
         Ok(contenido.clone())
     }

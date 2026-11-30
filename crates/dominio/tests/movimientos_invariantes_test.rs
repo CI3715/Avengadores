@@ -336,19 +336,40 @@ fn test_inv_03_aritmetica_decimal_exacta() {
 #[test]
 fn test_catalogo_base_categorias_inmutables() {
     let base = catalogo_categorias_base();
-    assert_eq!(base.len(), 11, "Deben existir exactamente 11 categorías base");
+    assert_eq!(
+        base.len(),
+        11,
+        "Deben existir exactamente 11 categorías base"
+    );
 
     let ids_esperados = [
-        "cat-alim", "cat-trans", "cat-viv", "cat-serv", "cat-salud",
-        "cat-educ", "cat-entre", "cat-ropa", "cat-salario", "cat-inv", "cat-otros",
+        "cat-alim",
+        "cat-trans",
+        "cat-viv",
+        "cat-serv",
+        "cat-salud",
+        "cat-educ",
+        "cat-entre",
+        "cat-ropa",
+        "cat-salario",
+        "cat-inv",
+        "cat-otros",
     ];
 
     for id in ids_esperados {
         let cat = base.iter().find(|c| c.id == id);
         assert!(cat.is_some(), "Falta categoría base: {}", id);
         let c = cat.unwrap();
-        assert!(!c.es_personalizada, "La categoría base {} no debe ser personalizada", id);
-        assert!(c.es_base(), "La categoría base {} debe retornar true en es_base()", id);
+        assert!(
+            !c.es_personalizada,
+            "La categoría base {} no debe ser personalizada",
+            id
+        );
+        assert!(
+            c.es_base(),
+            "La categoría base {} debe retornar true en es_base()",
+            id
+        );
         assert!(
             c.validar_eliminacion().is_err(),
             "Una categoría base no puede ser eliminada"

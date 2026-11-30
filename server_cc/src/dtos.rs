@@ -263,4 +263,3 @@ pub struct CursorParamsDto {
     pub desde: Option<i64>,
     pub limite: Option<usize>,
 }
-

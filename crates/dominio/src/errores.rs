@@ -12,16 +12,10 @@ pub enum ErrorDominio {
     NombreVacio { campo: &'static str },
 
     #[error("Ya existe una cuenta con el nombre '{nombre}'. Elige un nombre distinto.")]
-    NombreDuplicado {
-        campo: &'static str,
-        nombre: String,
-    },
+    NombreDuplicado { campo: &'static str, nombre: String },
 
     #[error("Selecciona una moneda válida del catálogo disponible.")]
-    MonedaDesconocida {
-        campo: &'static str,
-        moneda: String,
-    },
+    MonedaDesconocida { campo: &'static str, moneda: String },
 
     #[error("{mensaje}")]
     SaldoInvalido {

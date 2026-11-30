@@ -1,18 +1,20 @@
 use axum::{
-    Json,
-    extract::{Query, State, rejection::JsonRejection},
+    extract::{rejection::JsonRejection, Query, State},
     http::StatusCode,
+    Json,
 };
 use chrono::Utc;
 use uuid::Uuid;
 
 use crate::{
-    AppState,
-    auth::{AuthUser, hashear_password},
+    auth::{hashear_password, AuthUser},
     db::{self, UsuarioDb},
-    dtos::{BuscarUsuarioQueryDto, RegistroRequestDto, UsuarioPerfilPublicoDto, UsuarioRespuestaDto},
+    dtos::{
+        BuscarUsuarioQueryDto, RegistroRequestDto, UsuarioPerfilPublicoDto, UsuarioRespuestaDto,
+    },
     errores::ApiError,
     validaciones::validar_registro,
+    AppState,
 };
 
 pub async fn registrar_usuario(
@@ -122,7 +124,9 @@ pub async fn buscar_usuario_exacto(
     // Normalizar y sanear la entrada eliminando espacios en blanco perimetrales
     let query_username = params.usuario.trim();
     if query_username.is_empty() {
-        return Err(ApiError::bad_request("Parámetro usuario no puede estar vacío"));
+        return Err(ApiError::bad_request(
+            "Parámetro usuario no puede estar vacío",
+        ));
     }
 
     // Consultar el catálogo de usuarios por coincidencia exacta insensible/sensible a mayúsculas

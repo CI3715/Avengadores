@@ -98,7 +98,9 @@ fn test_rechazo_tasa_fecha_futura() {
 
     assert_eq!(err_futura.campo(), "fecha");
     assert!(
-        err_futura.to_string().contains("no puede superar la fecha actual"),
+        err_futura
+            .to_string()
+            .contains("no puede superar la fecha actual"),
         "Debe rechazar fechas futuras"
     );
 }
@@ -310,7 +312,14 @@ fn test_inv_02_error_al_sumar_distintas_monedas_sin_tasa() {
 fn test_inv_03_redondeo_final_unico_segun_decimales_moneda_base() {
     let timestamp = Utc::now();
     // Tasa con fracción compleja: 1 USD = 3.33333333 BRL
-    let tasa = crear_tasa("USD", "BRL", "3.33333333", "2026-10-01", "Mercado", timestamp);
+    let tasa = crear_tasa(
+        "USD",
+        "BRL",
+        "3.33333333",
+        "2026-10-01",
+        "Mercado",
+        timestamp,
+    );
     let historial = HistorialTasas::new(vec![tasa]);
     let fecha = NaiveDate::from_ymd_opt(2026, 10, 10).unwrap();
 

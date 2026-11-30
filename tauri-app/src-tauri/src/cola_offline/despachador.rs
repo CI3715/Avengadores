@@ -14,7 +14,7 @@ use crate::sincronizacion::persistencia_local::{
 ///funcion creada con la IA pi
 /// Genera una clave de idempotencia irrepetible UUIDv4 en minúsculas (RNF-17, ESC-09).
 pub fn generar_clave_idempotencia() -> String {
-   uuid::Uuid::new_v4().to_string()
+    uuid::Uuid::new_v4().to_string()
 }
 
 /// funcion creada con la IA pi
@@ -129,7 +129,7 @@ pub async fn vaciar_cola_offline(
 #[cfg(test)]
 mod tests {
     use super::*;
-    
+
     #[test]
     /// test hecho con la IA pi
     fn test_generar_clave_idempotencia() {
@@ -139,7 +139,11 @@ mod tests {
         assert!(!clave.is_empty(), "La clave no debe ser vacía");
 
         // Verificar que tenga exactamente 36 caracteres
-        assert_eq!(clave.len(), 36, "La clave debe tener exactamente 36 caracteres");
+        assert_eq!(
+            clave.len(),
+            36,
+            "La clave debe tener exactamente 36 caracteres"
+        );
 
         // Verificar que esté en minúsculas (UUIDv4 en formato estándar ya es minúscula)
         assert_eq!(clave, clave.to_lowercase());
@@ -175,7 +179,6 @@ mod tests {
         let resultado = serializar_payload_offline(&datos);
         assert!(resultado.is_ok());
     }
-
 
     #[test]
     fn test_evaluar_reintento_cola() {

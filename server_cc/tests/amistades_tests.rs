@@ -8,19 +8,18 @@
 //! - RNF-07: Autorización estricta por token JWT.
 
 use axum::{
-    Router,
-    body::{Body, to_bytes},
+    body::{to_bytes, Body},
     http::{Request, StatusCode},
+    Router,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tower::ServiceExt;
 
 use server_cc::{
-    AppState,
     auth::generar_token,
     config::Config,
-    db::{self, DbPool, UsuarioDb, inicializar_db},
-    router,
+    db::{self, inicializar_db, DbPool, UsuarioDb},
+    router, AppState,
 };
 
 fn preparar() -> (Router, AppState) {
@@ -121,13 +120,20 @@ async fn test_buscar_usuario_parametro_vacio_o_espacios() {
     let token_ana = token_para(&ana, &state);
 
     // Parámetro vacío
-    let (estado1, json1) = solicitar(&app, "GET", "/usuarios?usuario=", None, Some(&token_ana)).await;
+    let (estado1, json1) =
+        solicitar(&app, "GET", "/usuarios?usuario=", None, Some(&token_ana)).await;
     assert_eq!(estado1, StatusCode::BAD_REQUEST);
     assert_eq!(json1["codigo"], "SOLICITUD_INVALIDA");
 
     // Parámetro con solo espacios
-    let (estado2, json2) =
-        solicitar(&app, "GET", "/usuarios?usuario=%20%20", None, Some(&token_ana)).await;
+    let (estado2, json2) = solicitar(
+        &app,
+        "GET",
+        "/usuarios?usuario=%20%20",
+        None,
+        Some(&token_ana),
+    )
+    .await;
     assert_eq!(estado2, StatusCode::BAD_REQUEST);
     assert_eq!(json2["codigo"], "SOLICITUD_INVALIDA");
 }
@@ -138,8 +144,14 @@ async fn test_buscar_usuario_no_encontrado() {
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
     let token_ana = token_para(&ana, &state);
 
-    let (estado, json) =
-        solicitar(&app, "GET", "/usuarios?usuario=fantasma", None, Some(&token_ana)).await;
+    let (estado, json) = solicitar(
+        &app,
+        "GET",
+        "/usuarios?usuario=fantasma",
+        None,
+        Some(&token_ana),
+    )
+    .await;
     assert_eq!(estado, StatusCode::NOT_FOUND);
     assert_eq!(json["codigo"], "NO_ENCONTRADO");
 }
@@ -148,12 +160,24 @@ async fn test_buscar_usuario_no_encontrado() {
 async fn test_buscar_usuario_exacto_exito_y_privacidad_estricta() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
-    let beto = crear_usuario(&state.pool, "u_beto", "beto", "beto.privado@usb.ve", "Alberto Gómez");
+    let beto = crear_usuario(
+        &state.pool,
+        "u_beto",
+        "beto",
+        "beto.privado@usb.ve",
+        "Alberto Gómez",
+    );
 
     let token_ana = token_para(&ana, &state);
 
-    let (estado, json) =
-        solicitar(&app, "GET", "/usuarios?usuario=beto", None, Some(&token_ana)).await;
+    let (estado, json) = solicitar(
+        &app,
+        "GET",
+        "/usuarios?usuario=beto",
+        None,
+        Some(&token_ana),
+    )
+    .await;
     assert_eq!(estado, StatusCode::OK);
     assert_eq!(json["id"], beto.id);
     assert_eq!(json["username"], "beto");
@@ -189,7 +213,10 @@ async fn test_invitar_amigo_auto_invitacion_rechazada() {
 
     assert_eq!(estado, StatusCode::BAD_REQUEST);
     assert_eq!(json["codigo"], "SOLICITUD_INVALIDA");
-    assert_eq!(json["mensaje"], "No puedes enviarte una invitación a ti mismo");
+    assert_eq!(
+        json["mensaje"],
+        "No puedes enviarte una invitación a ti mismo"
+    );
 }
 
 #[tokio::test]
@@ -216,7 +243,13 @@ async fn test_invitar_amigo_receptor_inexistente_retorna_404() {
 async fn test_invitar_amigo_exito_y_duplicados_cruzados_409() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
-    let beto = crear_usuario(&state.pool, "u_beto", "beto", "beto@usb.ve", "Alberto Gómez");
+    let beto = crear_usuario(
+        &state.pool,
+        "u_beto",
+        "beto",
+        "beto@usb.ve",
+        "Alberto Gómez",
+    );
 
     let token_ana = token_para(&ana, &state);
     let token_beto = token_para(&beto, &state);
@@ -266,8 +299,20 @@ async fn test_invitar_amigo_exito_y_duplicados_cruzados_409() {
 async fn test_responder_invitacion_permisos_y_doble_respuesta() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
-    let beto = crear_usuario(&state.pool, "u_beto", "beto", "beto@usb.ve", "Alberto Gómez");
-    let carla = crear_usuario(&state.pool, "u_carla", "carla", "carla@usb.ve", "Carla Soto");
+    let beto = crear_usuario(
+        &state.pool,
+        "u_beto",
+        "beto",
+        "beto@usb.ve",
+        "Alberto Gómez",
+    );
+    let carla = crear_usuario(
+        &state.pool,
+        "u_carla",
+        "carla",
+        "carla@usb.ve",
+        "Carla Soto",
+    );
 
     let token_ana = token_para(&ana, &state);
     let token_beto = token_para(&beto, &state);
@@ -342,7 +387,10 @@ async fn test_responder_invitacion_permisos_y_doble_respuesta() {
     .await;
     assert_eq!(estado_doble, StatusCode::CONFLICT);
     assert_eq!(json_doble["codigo"], "CONFLICTO");
-    assert_eq!(json_doble["mensaje"], "La invitación ya fue respondida anteriormente");
+    assert_eq!(
+        json_doble["mensaje"],
+        "La invitación ya fue respondida anteriormente"
+    );
 
     // 6. Intentar invitar a quien ya es amigo formalmente (INV-10) -> 409 Conflict
     let (estado_ya_amigos, json_ya_amigos) = solicitar(
@@ -361,8 +409,20 @@ async fn test_responder_invitacion_permisos_y_doble_respuesta() {
 async fn test_listar_amistades_e_invitaciones() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
-    let beto = crear_usuario(&state.pool, "u_beto", "beto", "beto@usb.ve", "Alberto Gómez");
-    let carla = crear_usuario(&state.pool, "u_carla", "carla", "carla@usb.ve", "Carla Soto");
+    let beto = crear_usuario(
+        &state.pool,
+        "u_beto",
+        "beto",
+        "beto@usb.ve",
+        "Alberto Gómez",
+    );
+    let carla = crear_usuario(
+        &state.pool,
+        "u_carla",
+        "carla",
+        "carla@usb.ve",
+        "Carla Soto",
+    );
 
     let token_ana = token_para(&ana, &state);
     let token_beto = token_para(&beto, &state);
@@ -424,8 +484,20 @@ async fn test_listar_amistades_e_invitaciones() {
 async fn test_eliminar_amistad_bilateral_y_permisos() {
     let (app, state) = preparar();
     let ana = crear_usuario(&state.pool, "u_ana", "ana", "ana@usb.ve", "Ana García");
-    let beto = crear_usuario(&state.pool, "u_beto", "beto", "beto@usb.ve", "Alberto Gómez");
-    let daniel = crear_usuario(&state.pool, "u_daniel", "daniel", "daniel@usb.ve", "Daniel Mora");
+    let beto = crear_usuario(
+        &state.pool,
+        "u_beto",
+        "beto",
+        "beto@usb.ve",
+        "Alberto Gómez",
+    );
+    let daniel = crear_usuario(
+        &state.pool,
+        "u_daniel",
+        "daniel",
+        "daniel@usb.ve",
+        "Daniel Mora",
+    );
 
     let token_ana = token_para(&ana, &state);
     let token_beto = token_para(&beto, &state);

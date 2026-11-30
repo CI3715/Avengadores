@@ -136,16 +136,25 @@ pub struct RegistrarGastoRemoto {
 
 impl ClienteServidor {
     /// GET /grupos: mis grupos y las invitaciones que tengo pendientes.
-    pub async fn listar_grupos(&self, token: &str) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
+    pub async fn listar_grupos(
+        &self,
+        token: &str,
+    ) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
         let url = format!("{}/grupos", self.url_base);
         let resp = self.enviar_protegido(self.http.get(&url), token).await?;
         Self::leer_json(resp).await
     }
 
     /// POST /grupos: crea el grupo; quien lo crea queda como miembro y administrador (RF-COM-01).
-    pub async fn crear_grupo(&self, token: &str, datos: &CrearGrupoRemoto) -> Result<GrupoRemoto, ErrorValidacionDto> {
+    pub async fn crear_grupo(
+        &self,
+        token: &str,
+        datos: &CrearGrupoRemoto,
+    ) -> Result<GrupoRemoto, ErrorValidacionDto> {
         let url = format!("{}/grupos", self.url_base);
-        let resp = self.enviar_protegido(self.http.post(&url).json(datos), token).await?;
+        let resp = self
+            .enviar_protegido(self.http.post(&url).json(datos), token)
+            .await?;
         Self::leer_json(resp).await
     }
 
@@ -156,9 +165,15 @@ impl ClienteServidor {
         grupo_id: &str,
         usuario_id: &str,
     ) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos/{}/miembros", self.url_base, Self::segmento_seguro(grupo_id)?);
+        let url = format!(
+            "{}/grupos/{}/miembros",
+            self.url_base,
+            Self::segmento_seguro(grupo_id)?
+        );
         let cuerpo = serde_json::json!({ "usuario_id": usuario_id });
-        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        let resp = self
+            .enviar_protegido(self.http.post(&url).json(&cuerpo), token)
+            .await?;
         Self::leer_json(resp).await
     }
 
@@ -175,13 +190,23 @@ impl ClienteServidor {
             Self::segmento_seguro(grupo_id)?
         );
         let cuerpo = serde_json::json!({ "aceptar": aceptar });
-        let resp = self.enviar_protegido(self.http.post(&url).json(&cuerpo), token).await?;
+        let resp = self
+            .enviar_protegido(self.http.post(&url).json(&cuerpo), token)
+            .await?;
         Self::leer_json(resp).await
     }
 
     /// GET /grupos/{id}: miembros, gastos y balances. Un no miembro recibe lo mismo que si el grupo no existiera (ESC-08).
-    pub async fn obtener_grupo(&self, token: &str, grupo_id: &str) -> Result<GrupoDetalleRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos/{}", self.url_base, Self::segmento_seguro(grupo_id)?);
+    pub async fn obtener_grupo(
+        &self,
+        token: &str,
+        grupo_id: &str,
+    ) -> Result<GrupoDetalleRemoto, ErrorValidacionDto> {
+        let url = format!(
+            "{}/grupos/{}",
+            self.url_base,
+            Self::segmento_seguro(grupo_id)?
+        );
         let resp = self.enviar_protegido(self.http.get(&url), token).await?;
         Self::leer_json(resp).await
     }
@@ -194,7 +219,11 @@ impl ClienteServidor {
         gasto: &RegistrarGastoRemoto,
         idempotency_key: Option<&str>,
     ) -> Result<GastoRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos/{}/gastos", self.url_base, Self::segmento_seguro(grupo_id)?);
+        let url = format!(
+            "{}/grupos/{}/gastos",
+            self.url_base,
+            Self::segmento_seguro(grupo_id)?
+        );
         let mut peticion = self.http.post(&url).json(gasto);
         if let Some(key) = idempotency_key {
             peticion = peticion.header("Idempotency-Key", key);
@@ -210,7 +239,8 @@ impl ClienteServidor {
         grupo_id: &str,
         gasto: &RegistrarGastoRemoto,
     ) -> Result<GastoRemoto, ErrorValidacionDto> {
-        self.registrar_gasto_con_idempotencia(token, grupo_id, gasto, None).await
+        self.registrar_gasto_con_idempotencia(token, grupo_id, gasto, None)
+            .await
     }
 }
 
@@ -236,6 +266,9 @@ mod tests {
 
     #[test]
     fn test_regla_se_envia_como_el_servidor_la_espera() {
-        assert_eq!(serde_json::to_string(&ReglaDivision::MontosFijos).unwrap(), "\"MONTOS_FIJOS\"");
+        assert_eq!(
+            serde_json::to_string(&ReglaDivision::MontosFijos).unwrap(),
+            "\"MONTOS_FIJOS\""
+        );
     }
 }
