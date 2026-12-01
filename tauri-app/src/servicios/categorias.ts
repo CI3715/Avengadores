@@ -6,7 +6,7 @@ import type {
   PresupuestoMesResumen,
   SugerenciaCategoria,
   TipoCategoria,
-} from "../tipos/entrega9";
+} from "../tipos/sugerenciasTipos";
 
 export const CATEGORIA_OTROS_ID = "cat-otros";
 
