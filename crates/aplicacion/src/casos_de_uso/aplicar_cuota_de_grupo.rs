@@ -157,6 +157,7 @@ where
                 ),
                 fecha: cuota.fecha,
                 incluye_redondeo: cuota.incluye_redondeo,
+                categoria_id: None,
                 timestamp: timestamp_cuota,
                 dispositivo_origen: "servidor".to_string(),
             });

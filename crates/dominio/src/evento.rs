@@ -62,6 +62,59 @@ pub struct CategoriaCreada {
     pub nombre: String,
     #[serde(default = "default_tipo_categoria")]
     pub tipo: TipoCategoria,
+    #[serde(default)]
+    pub padre_id: Option<String>,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano: Evento inmutable de renombre de categoría o subcategoría (RF-LIB-07, INV-04)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CategoriaRenombrada {
+    pub id: Uuid,
+    pub categoria_id: String,
+    pub nuevo_nombre: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano: Evento inmutable de archivado de categoría o subcategoría (RF-LIB-07, INV-04)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CategoriaArchivada {
+    pub id: Uuid,
+    pub categoria_id: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano: Evento inmutable de eliminación de categoría o subcategoría sin movimientos ni presupuesto (RF-LIB-07, INV-04)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CategoriaEliminada {
+    pub id: Uuid,
+    pub categoria_id: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano: Evento inmutable de definición o actualización de presupuesto mensual (RF-PRE-01, INV-04)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresupuestoDefinido {
+    pub id: Uuid,
+    pub categoria_id: String,
+    pub monto_limite: Decimal,
+    pub moneda: String,
+    pub umbral_porcentaje: u8,
+    pub anio_mes: String,
+    pub timestamp: DateTime<Utc>,
+    pub dispositivo_origen: String,
+}
+
+/// Stefano: Evento inmutable de eliminación de presupuesto mensual desde un mes dado (RF-PRE-01, INV-04)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresupuestoQuitado {
+    pub id: Uuid,
+    pub categoria_id: String,
+    pub anio_mes: String,
     pub timestamp: DateTime<Utc>,
     pub dispositivo_origen: String,
 }
@@ -123,6 +176,11 @@ pub enum EventoLibro {
     MovimientoRegistrado(MovimientoRegistrado),
     MovimientoCorregido(MovimientoCorregido),
     CategoriaCreada(CategoriaCreada),
+    CategoriaRenombrada(CategoriaRenombrada),
+    CategoriaArchivada(CategoriaArchivada),
+    CategoriaEliminada(CategoriaEliminada),
+    PresupuestoDefinido(PresupuestoDefinido),
+    PresupuestoQuitado(PresupuestoQuitado),
     TasaRegistrada(TasaRegistrada),
     TasaEliminada(TasaEliminada),
     MonedaCreada(MonedaCreada),
@@ -137,6 +195,11 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => e.id,
             EventoLibro::MovimientoCorregido(e) => e.id,
             EventoLibro::CategoriaCreada(e) => e.id,
+            EventoLibro::CategoriaRenombrada(e) => e.id,
+            EventoLibro::CategoriaArchivada(e) => e.id,
+            EventoLibro::CategoriaEliminada(e) => e.id,
+            EventoLibro::PresupuestoDefinido(e) => e.id,
+            EventoLibro::PresupuestoQuitado(e) => e.id,
             EventoLibro::TasaRegistrada(e) => e.id,
             EventoLibro::TasaEliminada(e) => e.id,
             EventoLibro::MonedaCreada(e) => e.id,
@@ -151,6 +214,11 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => e.timestamp,
             EventoLibro::MovimientoCorregido(e) => e.timestamp,
             EventoLibro::CategoriaCreada(e) => e.timestamp,
+            EventoLibro::CategoriaRenombrada(e) => e.timestamp,
+            EventoLibro::CategoriaArchivada(e) => e.timestamp,
+            EventoLibro::CategoriaEliminada(e) => e.timestamp,
+            EventoLibro::PresupuestoDefinido(e) => e.timestamp,
+            EventoLibro::PresupuestoQuitado(e) => e.timestamp,
             EventoLibro::TasaRegistrada(e) => e.timestamp,
             EventoLibro::TasaEliminada(e) => e.timestamp,
             EventoLibro::MonedaCreada(e) => e.timestamp,
@@ -165,6 +233,11 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(e) => &e.dispositivo_origen,
             EventoLibro::MovimientoCorregido(e) => &e.dispositivo_origen,
             EventoLibro::CategoriaCreada(e) => &e.dispositivo_origen,
+            EventoLibro::CategoriaRenombrada(e) => &e.dispositivo_origen,
+            EventoLibro::CategoriaArchivada(e) => &e.dispositivo_origen,
+            EventoLibro::CategoriaEliminada(e) => &e.dispositivo_origen,
+            EventoLibro::PresupuestoDefinido(e) => &e.dispositivo_origen,
+            EventoLibro::PresupuestoQuitado(e) => &e.dispositivo_origen,
             EventoLibro::TasaRegistrada(e) => &e.dispositivo_origen,
             EventoLibro::TasaEliminada(e) => &e.dispositivo_origen,
             EventoLibro::MonedaCreada(e) => &e.dispositivo_origen,
@@ -179,6 +252,11 @@ impl EventoLibro {
             EventoLibro::MovimientoRegistrado(_) => "MovimientoRegistrado",
             EventoLibro::MovimientoCorregido(_) => "MovimientoCorregido",
             EventoLibro::CategoriaCreada(_) => "CategoriaCreada",
+            EventoLibro::CategoriaRenombrada(_) => "CategoriaRenombrada",
+            EventoLibro::CategoriaArchivada(_) => "CategoriaArchivada",
+            EventoLibro::CategoriaEliminada(_) => "CategoriaEliminada",
+            EventoLibro::PresupuestoDefinido(_) => "PresupuestoDefinido",
+            EventoLibro::PresupuestoQuitado(_) => "PresupuestoQuitado",
             EventoLibro::TasaRegistrada(_) => "TasaRegistrada",
             EventoLibro::TasaEliminada(_) => "TasaEliminada",
             EventoLibro::MonedaCreada(_) => "MonedaCreada",
@@ -186,6 +264,9 @@ impl EventoLibro {
         }
     }
 }
+
+/// Categoría por defecto para gastos de grupo sin categoría explícita (Entrega 9).
+pub const CATEGORIA_GRUPO_POR_DEFECTO: &str = "cat-otros";
 
 /// Cuota de grupo aplicada al libro personal.
 /// Conserva el identificador del servidor para detectar reintentos.
@@ -200,6 +281,17 @@ pub struct GastoDeGrupoAplicado {
     pub descripcion: String,
     pub fecha: NaiveDate,
     pub incluye_redondeo: bool,
+    #[serde(default)]
+    pub categoria_id: Option<String>,
     pub timestamp: DateTime<Utc>,
     pub dispositivo_origen: String,
+}
+
+impl GastoDeGrupoAplicado {
+    /// Devuelve la categoría efectiva del gasto de grupo (`"cat-otros"` si es `None`).
+    pub fn categoria_efectiva(&self) -> &str {
+        self.categoria_id
+            .as_deref()
+            .unwrap_or(CATEGORIA_GRUPO_POR_DEFECTO)
+    }
 }
