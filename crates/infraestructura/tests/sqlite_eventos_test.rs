@@ -63,6 +63,7 @@ fn test_persistencia_todos_los_tipos_de_eventos() {
         id: Uuid::new_v4(),
         nombre: "Mascotas y Veterinaria".into(),
         tipo: TipoCategoria::Gasto,
+        padre_id: None,
         timestamp: Utc::now(),
         dispositivo_origen: "desktop-stefano".into(),
     });
@@ -168,6 +169,7 @@ fn test_persistencia_local_archivo_sqlite_inv_16_rnf_01() {
             id: Uuid::new_v4(),
             nombre: "Categoría Local Dispositivo".into(),
             tipo: TipoCategoria::Gasto,
+            padre_id: None,
             timestamp: Utc::now(),
             dispositivo_origen: "desktop-offline".into(),
         });

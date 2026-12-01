@@ -1192,6 +1192,7 @@ dependencies = [
  "chrono",
  "rust_decimal",
  "serde",
+ "serde_json",
  "thiserror 1.0.69",
  "uuid",
 ]

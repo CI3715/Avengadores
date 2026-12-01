@@ -1,6 +1,7 @@
 pub mod casos_de_uso;
 pub mod dtos;
 pub mod errores;
+pub mod proyeccion_e9;
 pub mod puertos;
 pub mod soporte_sync;
 
@@ -11,5 +12,9 @@ pub use dtos::{
     ResumenCuentasDto, ResumenImportacionDto, SubtotalMonedaDto,
 };
 pub use errores::ErrorAplicacion;
+pub use proyeccion_e9::{
+    proyectar_categorias, proyectar_presupuesto_vigente, proyectar_presupuestos_mes,
+    CategoriaProyectada, PresupuestoVigente,
+};
 
 mod soporte_entrega4;

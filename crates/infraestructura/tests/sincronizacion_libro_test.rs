@@ -199,6 +199,7 @@ fn fallo_sqlite_a_mitad_del_lote_hace_rollback() {
         descripcion: "Grupo · Gasto".into(),
         fecha: fecha(),
         incluye_redondeo: false,
+        categoria_id: None,
         timestamp: Utc::now(),
         dispositivo_origen: "prueba".into(),
     };

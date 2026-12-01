@@ -701,6 +701,7 @@ fn restauracion_en_frio_esc_03_libro_completo_y_paridad_patrimonio() {
             descripcion: "Cena compartida".into(),
             fecha: fecha("2026-11-23"),
             incluye_redondeo: false,
+            categoria_id: None,
             timestamp: ts("2026-11-24T12:00:00Z"),
             dispositivo_origen: "disp-origen".into(),
         }))

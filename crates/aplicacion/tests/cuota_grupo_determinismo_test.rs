@@ -50,6 +50,7 @@ fn test_dos_dispositivos_producen_el_mismo_evento_y_fusion_los_deduplica() {
         descripcion: "Viaje · Cena".to_string(),
         fecha,
         incluye_redondeo: false,
+        categoria_id: None,
         timestamp: timestamp_esperado,
         dispositivo_origen: "servidor".to_string(),
     });
@@ -65,6 +66,7 @@ fn test_dos_dispositivos_producen_el_mismo_evento_y_fusion_los_deduplica() {
         descripcion: "Viaje · Cena".to_string(),
         fecha,
         incluye_redondeo: false,
+        categoria_id: None,
         timestamp: timestamp_esperado,
         dispositivo_origen: "servidor".to_string(),
     });

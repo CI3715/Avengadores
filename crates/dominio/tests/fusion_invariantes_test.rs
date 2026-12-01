@@ -1,7 +1,8 @@
 use chrono::{NaiveDate, TimeZone, Utc};
 use dominio::{
-    fusionar_evento, ordenar_eventos_canonicamente, CodigoMoneda, CuentaCreada, EventoLibro, Monto,
-    MovimientoRegistrado, ResultadoFusion, TipoCuenta, TipoMovimiento,
+    fusionar_evento, ordenar_eventos_canonicamente, CategoriaArchivada, CategoriaEliminada,
+    CategoriaRenombrada, CodigoMoneda, CuentaCreada, EventoLibro, Monto, MovimientoRegistrado,
+    PresupuestoDefinido, PresupuestoQuitado, ResultadoFusion, TipoCuenta, TipoMovimiento,
 };
 use rust_decimal::Decimal;
 use std::collections::HashMap;
@@ -164,4 +165,89 @@ fn test_convergencia_independiente_del_orden_de_arribo() {
     ordenar_eventos_canonicamente(&mut lista_instancia_2);
 
     assert_eq!(lista_instancia_1, lista_instancia_2);
+}
+
+#[test]
+fn test_fusion_nuevos_eventos_entrega_9_orden_canonico_y_colisiones() {
+    let ts = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let id1 = Uuid::parse_str("00000000-0000-0000-0000-000000000010").unwrap();
+    let id2 = Uuid::parse_str("00000000-0000-0000-0000-000000000020").unwrap();
+    let id3 = Uuid::parse_str("00000000-0000-0000-0000-000000000030").unwrap();
+    let id4 = Uuid::parse_str("00000000-0000-0000-0000-000000000040").unwrap();
+    let id5 = Uuid::parse_str("00000000-0000-0000-0000-000000000050").unwrap();
+
+    let ev_ren = EventoLibro::CategoriaRenombrada(CategoriaRenombrada {
+        id: id1,
+        categoria_id: "cat-1".into(),
+        nuevo_nombre: "Mercado Fresco".into(),
+        timestamp: ts,
+        dispositivo_origen: "disp-a".into(),
+    });
+    let ev_arch = EventoLibro::CategoriaArchivada(CategoriaArchivada {
+        id: id2,
+        categoria_id: "cat-1".into(),
+        timestamp: ts,
+        dispositivo_origen: "disp-a".into(),
+    });
+    let ev_elim = EventoLibro::CategoriaEliminada(CategoriaEliminada {
+        id: id3,
+        categoria_id: "cat-2".into(),
+        timestamp: ts,
+        dispositivo_origen: "disp-b".into(),
+    });
+    let ev_pres_def = EventoLibro::PresupuestoDefinido(PresupuestoDefinido {
+        id: id4,
+        categoria_id: "cat-alim".into(),
+        monto_limite: Decimal::new(6000000, 2),
+        moneda: "VES".into(),
+        umbral_porcentaje: 80,
+        anio_mes: "2026-11".into(),
+        timestamp: ts + chrono::Duration::seconds(5),
+        dispositivo_origen: "disp-a".into(),
+    });
+    let ev_pres_quit = EventoLibro::PresupuestoQuitado(PresupuestoQuitado {
+        id: id5,
+        categoria_id: "cat-alim".into(),
+        anio_mes: "2026-12".into(),
+        timestamp: ts + chrono::Duration::seconds(10),
+        dispositivo_origen: "disp-a".into(),
+    });
+
+    // Ordenamiento canónico determinista
+    let mut eventos = vec![
+        ev_pres_quit.clone(),
+        ev_elim.clone(),
+        ev_pres_def.clone(),
+        ev_arch.clone(),
+        ev_ren.clone(),
+    ];
+    ordenar_eventos_canonicamente(&mut eventos);
+    assert_eq!(eventos[0].id(), id1);
+    assert_eq!(eventos[1].id(), id2);
+    assert_eq!(eventos[2].id(), id3);
+    assert_eq!(eventos[3].id(), id4);
+    assert_eq!(eventos[4].id(), id5);
+
+    // Idempotencia y detección de colisión para PresupuestoDefinido
+    let mut existentes = HashMap::new();
+    existentes.insert(id4, ev_pres_def.clone());
+    assert_eq!(
+        fusionar_evento(&existentes, ev_pres_def),
+        ResultadoFusion::YaExistente
+    );
+
+    let ev_pres_alterado = EventoLibro::PresupuestoDefinido(PresupuestoDefinido {
+        id: id4,
+        categoria_id: "cat-alim".into(),
+        monto_limite: Decimal::new(9000000, 2),
+        moneda: "VES".into(),
+        umbral_porcentaje: 80,
+        anio_mes: "2026-11".into(),
+        timestamp: ts + chrono::Duration::seconds(5),
+        dispositivo_origen: "disp-a".into(),
+    });
+    assert!(matches!(
+        fusionar_evento(&existentes, ev_pres_alterado),
+        ResultadoFusion::RechazadoColision { id, .. } if id == id4
+    ));
 }

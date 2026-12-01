@@ -139,6 +139,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a
             id,
             nombre: nombre_trim.to_string(),
             tipo,
+            padre_id: None,
             timestamp,
             dispositivo_origen: self.dispositivo.clone(),
         });
