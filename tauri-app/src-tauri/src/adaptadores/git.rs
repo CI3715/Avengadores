@@ -108,8 +108,7 @@ impl TransporteGit {
         if creds.is_empty() {
             return Some(url.clone());
         }
-        if url.starts_with("https://") {
-            let rest = &url["https://".len()..];
+        if let Some(rest) = url.strip_prefix("https://") {
             Some(format!("https://{}@{}", creds, rest))
         } else {
             Some(url.clone())

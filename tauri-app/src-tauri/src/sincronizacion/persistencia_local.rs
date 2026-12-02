@@ -18,7 +18,8 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS grupo_cuentas (
             grupo_id TEXT PRIMARY KEY,
-            cuenta_id TEXT NOT NULL
+            cuenta_id TEXT NOT NULL DEFAULT '',
+            categoria_id TEXT NOT NULL DEFAULT 'cat-otros'
         );
 
         CREATE TABLE IF NOT EXISTS partes_pendientes (
@@ -136,6 +137,29 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
         );
     }
 
+    // Migración Entrega 9: añadir columna categoria_id en grupo_cuentas con default 'cat-otros'
+    let migrar_grupo_categoria = conn
+        .prepare("PRAGMA table_info(grupo_cuentas)")
+        .and_then(|mut stmt| {
+            let mut rows = stmt.query([])?;
+            let mut tiene_col = false;
+            while let Some(row) = rows.next()? {
+                let name: String = row.get(1)?;
+                if name == "categoria_id" {
+                    tiene_col = true;
+                    break;
+                }
+            }
+            Ok(!tiene_col)
+        })
+        .unwrap_or(false);
+
+    if migrar_grupo_categoria {
+        let _ = conn.execute_batch(
+            "ALTER TABLE grupo_cuentas ADD COLUMN categoria_id TEXT NOT NULL DEFAULT 'cat-otros';",
+        );
+    }
+
     Ok(())
 }
 
@@ -152,8 +176,8 @@ pub fn asociar_grupo_cuenta(
     cuenta_id: &str,
 ) -> Result<(), rusqlite::Error> {
     conn.execute(
-        "INSERT INTO grupo_cuentas (grupo_id, cuenta_id)
-         VALUES (?1, ?2)
+        "INSERT INTO grupo_cuentas (grupo_id, cuenta_id, categoria_id)
+         VALUES (?1, ?2, 'cat-otros')
          ON CONFLICT(grupo_id) DO UPDATE SET cuenta_id = excluded.cuenta_id",
         params![grupo_id, cuenta_id],
     )?;
@@ -165,12 +189,14 @@ pub fn obtener_cuenta_grupo(
     conn: &Connection,
     grupo_id: &str,
 ) -> Result<Option<String>, rusqlite::Error> {
-    conn.query_row(
-        "SELECT cuenta_id FROM grupo_cuentas WHERE grupo_id = ?1",
-        params![grupo_id],
-        |row| row.get(0),
-    )
-    .optional()
+    let opt: Option<String> = conn
+        .query_row(
+            "SELECT cuenta_id FROM grupo_cuentas WHERE grupo_id = ?1",
+            params![grupo_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(opt.filter(|c| !c.trim().is_empty()))
 }
 
 /// Elimina la asociación de un grupo con su cuenta personal.
@@ -186,13 +212,56 @@ pub fn desasociar_grupo_cuenta(conn: &Connection, grupo_id: &str) -> Result<(), 
 pub fn listar_asociaciones_grupo(
     conn: &Connection,
 ) -> Result<Vec<(String, String)>, rusqlite::Error> {
-    let mut stmt = conn.prepare("SELECT grupo_id, cuenta_id FROM grupo_cuentas")?;
+    let mut stmt =
+        conn.prepare("SELECT grupo_id, cuenta_id FROM grupo_cuentas WHERE cuenta_id != ''")?;
     let filas = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let mut resultado = Vec::new();
     for fila in filas {
         resultado.push(fila?);
     }
     Ok(resultado)
+}
+
+/// Guarda la categoría por defecto para las cuotas entrantes de un grupo (RF-LIB-07, INV-16).
+/// Si `categoria_id` viene vacío, aplica `'cat-otros'`. Preserva la `cuenta_id` ya configurada.
+pub fn configurar_categoria_grupo(
+    conn: &Connection,
+    grupo_id: &str,
+    categoria_id: &str,
+) -> Result<String, rusqlite::Error> {
+    let cat_limpia = {
+        let t = categoria_id.trim();
+        if t.is_empty() {
+            dominio::CATEGORIA_GRUPO_POR_DEFECTO.to_string()
+        } else {
+            t.to_string()
+        }
+    };
+    conn.execute(
+        "INSERT INTO grupo_cuentas (grupo_id, cuenta_id, categoria_id)
+         VALUES (?1, '', ?2)
+         ON CONFLICT(grupo_id) DO UPDATE SET categoria_id = excluded.categoria_id",
+        params![grupo_id, cat_limpia],
+    )?;
+    Ok(cat_limpia)
+}
+
+/// Obtiene la categoría configurada para las cuotas entrantes de un grupo (default `'cat-otros'`).
+pub fn obtener_categoria_grupo(
+    conn: &Connection,
+    grupo_id: &str,
+) -> Result<String, rusqlite::Error> {
+    let opt: Option<String> = conn
+        .query_row(
+            "SELECT categoria_id FROM grupo_cuentas WHERE grupo_id = ?1",
+            params![grupo_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(opt
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| dominio::CATEGORIA_GRUPO_POR_DEFECTO.to_string()))
 }
 
 // =========================================================================
@@ -1124,6 +1193,70 @@ mod tests {
         assert_eq!(
             obtener_ultima_sincronizacion_destino(&conn, destino_b).unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn test_categoria_por_grupo_default_independencia_y_migracion() {
+        let conn = conn_memoria();
+
+        // 1. Por defecto devuelve 'cat-otros' aunque el grupo no exista en la tabla
+        assert_eq!(
+            obtener_categoria_grupo(&conn, "grupo_casa").unwrap(),
+            "cat-otros"
+        );
+
+        // 2. Configurar categoría antes de elegir cuenta no crea cuenta fantasma
+        let guardada = configurar_categoria_grupo(&conn, "grupo_casa", "cat-serv").unwrap();
+        assert_eq!(guardada, "cat-serv");
+        assert_eq!(
+            obtener_categoria_grupo(&conn, "grupo_casa").unwrap(),
+            "cat-serv"
+        );
+        assert_eq!(obtener_cuenta_grupo(&conn, "grupo_casa").unwrap(), None);
+        assert!(listar_asociaciones_grupo(&conn).unwrap().is_empty());
+
+        // 3. Asociar cuenta después preserva la categoría ya configurada
+        asociar_grupo_cuenta(&conn, "grupo_casa", "cta_usd_1").unwrap();
+        assert_eq!(
+            obtener_cuenta_grupo(&conn, "grupo_casa").unwrap(),
+            Some("cta_usd_1".to_string())
+        );
+        assert_eq!(
+            obtener_categoria_grupo(&conn, "grupo_casa").unwrap(),
+            "cat-serv"
+        );
+
+        // 4. Cambiar categoría después preserva la cuenta ya configurada
+        configurar_categoria_grupo(&conn, "grupo_casa", "cat-alim").unwrap();
+        assert_eq!(
+            obtener_cuenta_grupo(&conn, "grupo_casa").unwrap(),
+            Some("cta_usd_1".to_string())
+        );
+        assert_eq!(
+            obtener_categoria_grupo(&conn, "grupo_casa").unwrap(),
+            "cat-alim"
+        );
+
+        // 5. Simular tabla heredada de Entrega 7 sin columna categoria_id y verificar migración
+        let conn_legacy = Connection::open_in_memory().unwrap();
+        conn_legacy
+            .execute_batch(
+                "CREATE TABLE grupo_cuentas (
+                    grupo_id TEXT PRIMARY KEY,
+                    cuenta_id TEXT NOT NULL
+                );
+                INSERT INTO grupo_cuentas (grupo_id, cuenta_id) VALUES ('g_legacy', 'cta_1');",
+            )
+            .unwrap();
+        inicializar_tablas_locales(&conn_legacy).unwrap();
+        assert_eq!(
+            obtener_categoria_grupo(&conn_legacy, "g_legacy").unwrap(),
+            "cat-otros"
+        );
+        assert_eq!(
+            obtener_cuenta_grupo(&conn_legacy, "g_legacy").unwrap(),
+            Some("cta_1".to_string())
         );
     }
 }

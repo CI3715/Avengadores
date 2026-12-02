@@ -1,10 +1,13 @@
 use chrono::NaiveDate;
-use dominio::{EventoLibro, GastoDeGrupoAplicado, Monto};
+use dominio::{
+    EventoLibro, GastoDeGrupoAplicado, Monto, TipoCategoria, CATEGORIA_GRUPO_POR_DEFECTO,
+};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::{
     errores::ErrorAplicacion,
+    proyeccion_e9::proyectar_categorias,
     puertos::{GeneradorId, Reloj, RepositorioSincronizacion},
     soporte_sync::{
         construir_glosa_gasto_grupo, existe_evento_servidor, validar_coincidencia_moneda,
@@ -32,6 +35,7 @@ pub struct AplicarCuotaDeGrupoDto {
     pub monto: Decimal,
     pub fecha: NaiveDate,
     pub incluye_redondeo: bool,
+    pub categoria_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -85,6 +89,7 @@ where
 
         let mut registrados = self.repo.eventos_servidor_aplicados(usuario_id)?;
         let eventos = self.repo.listar_eventos()?;
+        let categorias = proyectar_categorias(&eventos);
         let mut nuevos = Vec::new();
         let mut duplicados_ignorados = 0;
 
@@ -136,6 +141,25 @@ where
 
             let monto = Monto::nuevo(cuota.monto, cuenta.moneda)?;
 
+            let categoria_efectiva = match cuota.categoria_id.as_deref().map(str::trim) {
+                Some(cid) if !cid.is_empty() => {
+                    let cat = categorias.iter().find(|c| c.id == cid).ok_or_else(|| {
+                        validacion(
+                            "categoria_id",
+                            "La categoría seleccionada para el grupo no existe",
+                        )
+                    })?;
+                    if cat.tipo != TipoCategoria::Gasto {
+                        return Err(validacion(
+                            "categoria_id",
+                            "La categoría del grupo debe ser de gasto",
+                        ));
+                    }
+                    cid.to_string()
+                }
+                _ => CATEGORIA_GRUPO_POR_DEFECTO.to_string(),
+            };
+
             let id = derivar_uuid_cuota_servidor(id_servidor);
             let timestamp_cuota = cuota
                 .fecha
@@ -157,7 +181,7 @@ where
                 ),
                 fecha: cuota.fecha,
                 incluye_redondeo: cuota.incluye_redondeo,
-                categoria_id: None,
+                categoria_id: Some(categoria_efectiva),
                 timestamp: timestamp_cuota,
                 dispositivo_origen: "servidor".to_string(),
             });

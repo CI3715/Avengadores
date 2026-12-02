@@ -205,6 +205,7 @@ fn round_trip_cifrado_real_en_disco_sqlite() {
                 monto: dec("25.00"),
                 fecha: fecha(2026, 11, 23),
                 incluye_redondeo: false,
+                categoria_id: None,
             }],
         )
         .expect("aplicar cuota de grupo");
