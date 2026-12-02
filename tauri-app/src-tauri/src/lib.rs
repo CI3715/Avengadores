@@ -33,6 +33,9 @@ use servicios_remotos::{
 use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
 use vista_grupos::{GrupoDetalleDto, VistaPreviaDivisionDto, VistaPreviaPayload};
 
+pub type CacheIndiceSugerencias =
+    Option<((i64, i64), std::sync::Arc<aplicacion::IndiceSugerencias>)>;
+
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
 /// Gestiona la instancia del repositorio SQLite enlazada al sistema de archivos local,
 /// el cliente HTTP remoto para autenticacion y los adaptadores de reloj y generador de IDs.
@@ -42,6 +45,53 @@ pub struct AppState {
     pub generador_id: GeneradorIdUuid,
     pub dispositivo: String,
     pub cliente_servidor: ClienteServidor,
+    pub indice_sugerencias: Mutex<CacheIndiceSugerencias>,
+}
+
+impl AppState {
+    /// Invalida explícitamente el índice ligero en memoria de sugerencias (RF-INF-06).
+    pub fn invalidar_indice_sugerencias(&self) {
+        if let Ok(mut guard) = self.indice_sugerencias.lock() {
+            *guard = None;
+        }
+    }
+
+    /// Obtiene el índice ligero en memoria o lo reconstruye bajo demanda si fue invalidado
+    /// o si el libro registró nuevos eventos (movimientos, correcciones, categorías o importaciones).
+    pub fn obtener_o_construir_indice_sugerencias(
+        &self,
+    ) -> Result<std::sync::Arc<aplicacion::IndiceSugerencias>, ErrorValidacionDto> {
+        let firma_actual: (i64, i64) = {
+            let repo = self.repo.lock().map_err(error_sistema)?;
+            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+            conn.query_row(
+                "SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM eventos_libro",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap_or((0, 0))
+        };
+
+        if let Ok(guard) = self.indice_sugerencias.lock() {
+            if let Some((firma_guardada, ref indice)) = *guard {
+                if firma_guardada == firma_actual {
+                    return Ok(std::sync::Arc::clone(indice));
+                }
+            }
+        }
+
+        let eventos = {
+            use aplicacion::puertos::RepositorioLibro;
+            let repo = self.repo.lock().map_err(error_sistema)?;
+            repo.listar_eventos().map_err(a_dto)?
+        };
+
+        let nuevo_indice = std::sync::Arc::new(aplicacion::IndiceSugerencias::construir(&eventos));
+        if let Ok(mut guard) = self.indice_sugerencias.lock() {
+            *guard = Some((firma_actual, std::sync::Arc::clone(&nuevo_indice)));
+        }
+        Ok(nuevo_indice)
+    }
 }
 
 /// Estructura de transferencia de datos enviada desde el cliente frontend para registrar una cuenta.
@@ -207,7 +257,10 @@ fn crear_categoria(
         state.dispositivo.clone(),
     );
 
-    use_case.ejecutar(payload.into()).map_err(a_dto)
+    let res = use_case.ejecutar(payload.into()).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(res)
 }
 
 /// Comando IPC para registrar un gasto o ingreso (RF-LIB-03, RF-LIB-04).
@@ -225,7 +278,10 @@ fn registrar_movimiento(
         state.dispositivo.clone(),
     );
 
-    use_case.ejecutar(payload.into()).map_err(a_dto)
+    let res = use_case.ejecutar(payload.into()).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(res)
 }
 
 /// Comando IPC para corregir un movimiento previo mediante ajuste delta (RF-LIB-06).
@@ -243,7 +299,10 @@ fn corregir_movimiento(
         state.dispositivo.clone(),
     );
 
-    use_case.ejecutar(payload.into()).map_err(a_dto)
+    let res = use_case.ejecutar(payload.into()).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(res)
 }
 
 /// Comando IPC para obtener el saldo actual y el desglose de movimientos de una cuenta (RF-LIB-09).
@@ -939,7 +998,7 @@ async fn asociar_cuenta_grupo(
     };
 
     let mut repo = state.repo.lock().map_err(error_sistema)?;
-    sincronizacion::despachar_partes_pendientes_grupo(
+    let aplicadas = sincronizacion::despachar_partes_pendientes_grupo(
         &mut repo,
         &state.reloj,
         &state.generador_id,
@@ -948,7 +1007,10 @@ async fn asociar_cuenta_grupo(
         &grupo_id,
         &cuenta_id,
     )
-    .map_err(|e| error_campo("cuenta_id", &e))
+    .map_err(|e| error_campo("cuenta_id", &e))?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(aplicadas)
 }
 
 /// Consulta la cuenta personal asociada a un grupo en este dispositivo (INV-18).
@@ -1005,6 +1067,10 @@ async fn sincronizar_ahora(
         &usuario.id,
     )
     .await;
+
+    if res.is_ok() {
+        state.invalidar_indice_sugerencias();
+    }
 
     purgar_si_vencida(res)
 }
@@ -1417,7 +1483,7 @@ fn sincronizar_dispositivos(
         )
     })?;
 
-    match tipo.to_uppercase().as_str() {
+    let resultado = match tipo.to_uppercase().as_str() {
         "CARPETA" => {
             let transporte =
                 adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
@@ -1457,7 +1523,14 @@ fn sincronizar_dispositivos(
             "tipo_destino",
             format!("Tipo de destino desconocido: {}", otro),
         )),
+    };
+
+    drop(conn);
+    drop(repo);
+    if resultado.is_ok() {
+        state.invalidar_indice_sugerencias();
     }
+    resultado
 }
 
 #[tauri::command]
@@ -1512,6 +1585,8 @@ fn importar_copia_seguridad(
     };
 
     let resumen = use_case.ejecutar(dto).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
 
     Ok(ResumenImportacionDto {
         nuevos: resumen.nuevos,
@@ -1593,6 +1668,158 @@ fn inspeccionar_copia_seguridad(
     Ok(InspeccionCopiaSeguridadDto { cifrada: false })
 }
 
+// ---------------------------------------------------------------------------
+// Comandos IPC de Sugerencia Automática y Categoría de Grupo (Entrega 9: RF-INF-06, RF-LIB-07)
+// Todo ocurre localmente en el dispositivo sin enviar nombres de compras ni categorías al servidor (RNF-02, INV-16).
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SugerirCategoriaPayload {
+    pub texto: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfiguracionGrupoCategoriaDto {
+    pub grupo_id: String,
+    pub categoria_id: String,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigurarCategoriaGrupoPayload {
+    #[serde(alias = "grupo_id")]
+    pub grupo_id: String,
+    #[serde(alias = "categoria_id")]
+    pub categoria_id: Option<String>,
+}
+
+/// Evalúa la sugerencia automática de categoría usando el índice ligero en memoria de `AppState`.
+pub fn sugerir_categoria_en_estado(
+    state: &AppState,
+    texto: &str,
+) -> Result<Option<aplicacion::SugerenciaCategoriaDto>, ErrorValidacionDto> {
+    if texto.trim().is_empty() {
+        return Ok(None);
+    }
+    let indice = state.obtener_o_construir_indice_sugerencias()?;
+    Ok(indice.sugerir(texto))
+}
+
+/// Valida y guarda localmente la categoría por defecto para las cuotas entrantes de un grupo.
+pub fn configurar_categoria_grupo_en_estado(
+    state: &AppState,
+    grupo_id: &str,
+    categoria_id: Option<&str>,
+) -> Result<ConfiguracionGrupoCategoriaDto, ErrorValidacionDto> {
+    let grupo_limpio = grupo_id.trim();
+    if grupo_limpio.is_empty() {
+        return Err(error_campo(
+            "grupo_id",
+            "El identificador del grupo es obligatorio.",
+        ));
+    }
+
+    let cat_solicitada = match categoria_id.map(str::trim) {
+        Some(c) if !c.is_empty() => c,
+        _ => dominio::CATEGORIA_GRUPO_POR_DEFECTO,
+    };
+
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let eventos = {
+        use aplicacion::puertos::RepositorioLibro;
+        repo.listar_eventos().map_err(a_dto)?
+    };
+    let proyectadas = aplicacion::proyectar_categorias(&eventos);
+
+    let cat = proyectadas
+        .iter()
+        .find(|c| c.id == cat_solicitada)
+        .ok_or_else(|| error_campo("categoria_id", "La categoría seleccionada no existe."))?;
+
+    if cat.tipo != dominio::TipoCategoria::Gasto {
+        return Err(error_campo(
+            "categoria_id",
+            "Solo puedes elegir categorías de gasto para las partes del grupo.",
+        ));
+    }
+    if cat.archivada {
+        return Err(error_campo(
+            "categoria_id",
+            "No puedes asignar una categoría archivada al grupo.",
+        ));
+    }
+
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let guardada = sincronizacion::configurar_categoria_grupo(&conn, grupo_limpio, cat_solicitada)
+        .map_err(error_sistema)?;
+
+    Ok(ConfiguracionGrupoCategoriaDto {
+        grupo_id: grupo_limpio.to_string(),
+        categoria_id: guardada,
+    })
+}
+
+/// Consulta localmente la categoría configurada para un grupo (default `'cat-otros'`).
+pub fn obtener_categoria_grupo_en_estado(
+    state: &AppState,
+    grupo_id: &str,
+) -> Result<ConfiguracionGrupoCategoriaDto, ErrorValidacionDto> {
+    let grupo_limpio = grupo_id.trim();
+    if grupo_limpio.is_empty() {
+        return Err(error_campo(
+            "grupo_id",
+            "El identificador del grupo es obligatorio.",
+        ));
+    }
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let cat =
+        sincronizacion::obtener_categoria_grupo(&conn, grupo_limpio).map_err(error_sistema)?;
+    Ok(ConfiguracionGrupoCategoriaDto {
+        grupo_id: grupo_limpio.to_string(),
+        categoria_id: cat,
+    })
+}
+
+#[tauri::command]
+fn sugerir_categoria(
+    state: State<'_, AppState>,
+    texto: Option<String>,
+    payload: Option<SugerirCategoriaPayload>,
+) -> Result<Option<aplicacion::SugerenciaCategoriaDto>, ErrorValidacionDto> {
+    let entrada = match texto {
+        Some(t) => t,
+        None => payload.map(|p| p.texto).unwrap_or_default(),
+    };
+    sugerir_categoria_en_estado(&state, &entrada)
+}
+
+#[tauri::command]
+fn configurar_categoria_grupo(
+    state: State<'_, AppState>,
+    grupo_id: Option<String>,
+    categoria_id: Option<String>,
+    payload: Option<ConfigurarCategoriaGrupoPayload>,
+) -> Result<ConfiguracionGrupoCategoriaDto, ErrorValidacionDto> {
+    let (gid, cid) = match grupo_id {
+        Some(g) => (g, categoria_id),
+        None => match payload {
+            Some(p) => (p.grupo_id, p.categoria_id),
+            None => (String::new(), None),
+        },
+    };
+    configurar_categoria_grupo_en_estado(&state, &gid, cid.as_deref())
+}
+
+#[tauri::command]
+fn obtener_categoria_grupo(
+    state: State<'_, AppState>,
+    grupo_id: String,
+) -> Result<ConfiguracionGrupoCategoriaDto, ErrorValidacionDto> {
+    obtener_categoria_grupo_en_estado(&state, &grupo_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1627,6 +1854,7 @@ pub fn run() {
                 generador_id: GeneradorIdUuid,
                 dispositivo: dispositivo_id,
                 cliente_servidor: ClienteServidor::default(),
+                indice_sugerencias: Mutex::new(None),
             });
 
             Ok(())
@@ -1679,7 +1907,10 @@ pub fn run() {
             sincronizar_dispositivos,
             exportar_copia_seguridad,
             importar_copia_seguridad,
-            inspeccionar_copia_seguridad
+            inspeccionar_copia_seguridad,
+            sugerir_categoria,
+            configurar_categoria_grupo,
+            obtener_categoria_grupo
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
