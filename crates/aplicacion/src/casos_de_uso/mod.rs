@@ -36,6 +36,11 @@ pub use aplicar_cuota_de_grupo::{
 
 pub mod exportar_libro;
 pub mod importar_libro;
+pub mod sugerir_categoria;
 
 pub use exportar_libro::{ExportarLibroUseCase, FORMATO_EXPORTACION_V1};
 pub use importar_libro::ImportarLibroUseCase;
+pub use sugerir_categoria::{
+    buscar_en_diccionario_fabrica, extraer_palabras_significativas, resolver_empate_categoria,
+    IndiceSugerencias, OrigenSugerencia, SugerenciaCategoriaDto, SugerirCategoriaUseCase,
+};

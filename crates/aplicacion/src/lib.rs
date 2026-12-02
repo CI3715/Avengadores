@@ -5,6 +5,9 @@ pub mod proyeccion_e9;
 pub mod puertos;
 pub mod soporte_sync;
 
+pub use casos_de_uso::{
+    IndiceSugerencias, OrigenSugerencia, SugerenciaCategoriaDto, SugerirCategoriaUseCase,
+};
 pub use dtos::{
     CategoriaDto, ColisionImportacionDto, ConfigurarExportacionDto, CorregirMovimientoDto,
     CrearCategoriaDto, CuentaDto, DetalleCuentaDto, ErrorValidacionDto, ImportarLibroDto,
