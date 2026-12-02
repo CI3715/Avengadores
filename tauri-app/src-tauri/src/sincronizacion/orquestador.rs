@@ -1,6 +1,8 @@
 use aplicacion::casos_de_uso::{AplicarCuotaDeGrupoDto, AplicarCuotaDeGrupoUseCase};
 use aplicacion::dtos::ErrorValidacionDto;
-use aplicacion::puertos::RepositorioSincronizacion;
+use aplicacion::proyectar_categorias;
+use aplicacion::puertos::{RepositorioLibro, RepositorioSincronizacion};
+use dominio::{TipoCategoria, CATEGORIA_GRUPO_POR_DEFECTO};
 use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -13,6 +15,35 @@ fn err_gral(m: impl ToString) -> ErrorValidacionDto {
     ErrorValidacionDto {
         campo: "general".to_string(),
         mensaje: m.to_string(),
+    }
+}
+
+/// Resuelve la categoría vigente configurada para las cuotas de un grupo.
+/// Si no hay categoría configurada o si la categoría fue archivada/eliminada posteriormente,
+/// usa por defecto `'cat-otros'` para no interrumpir la recepción de cuotas (RF-LIB-07).
+fn resolver_categoria_grupo_vigente(
+    repo: &RepositorioSqlite,
+    grupo_id: &str,
+) -> Result<String, String> {
+    let configurada = {
+        let conn = repo.conexion_mutex().lock().map_err(|e| e.to_string())?;
+        persistencia_local::obtener_categoria_grupo(&conn, grupo_id).map_err(|e| e.to_string())?
+    };
+
+    if configurada == CATEGORIA_GRUPO_POR_DEFECTO {
+        return Ok(configurada);
+    }
+
+    let eventos = repo.listar_eventos().map_err(|e| e.to_string())?;
+    let proyectadas = proyectar_categorias(&eventos);
+    let es_valida = proyectadas
+        .iter()
+        .any(|c| c.id == configurada && !c.archivada && c.tipo == TipoCategoria::Gasto);
+
+    if es_valida {
+        Ok(configurada)
+    } else {
+        Ok(CATEGORIA_GRUPO_POR_DEFECTO.to_string())
     }
 }
 
@@ -93,6 +124,11 @@ pub async fn sincronizar_todo(
                             ev.nombre_grupo.clone()
                         };
 
+                        let categoria_grupo = resolver_categoria_grupo_vigente(&repo, &ev.grupo_id)
+                            .map_err(|e| {
+                                err_gral(format!("Error al resolver categoría del grupo: {}", e))
+                            })?;
+
                         let cuota_dto = AplicarCuotaDeGrupoDto {
                             evento_servidor_id: ev.id.clone(),
                             usuario_id: usuario_id.to_string(),
@@ -105,6 +141,7 @@ pub async fn sincronizar_todo(
                             monto: ev.monto,
                             fecha,
                             incluye_redondeo: ev.incluye_redondeo,
+                            categoria_id: Some(categoria_grupo),
                         };
 
                         let mut caso_uso = AplicarCuotaDeGrupoUseCase::nuevo(
@@ -218,6 +255,8 @@ pub fn despachar_partes_pendientes_grupo(
             .map_err(|e| format!("Error al listar pendientes: {}", e))?
     };
 
+    let categoria_grupo = resolver_categoria_grupo_vigente(repo, grupo_id)?;
+
     let mut aplicadas = 0;
     for p in pendientes {
         if p.grupo_id == grupo_id {
@@ -241,6 +280,7 @@ pub fn despachar_partes_pendientes_grupo(
                         monto: ev.monto,
                         fecha,
                         incluye_redondeo: ev.incluye_redondeo,
+                        categoria_id: Some(categoria_grupo.clone()),
                     };
 
                     let cursor = repo.obtener_cursor(usuario_id).unwrap_or(0);

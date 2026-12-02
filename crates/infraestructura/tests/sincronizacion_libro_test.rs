@@ -56,6 +56,7 @@ fn cuota(cuenta_id: Uuid) -> AplicarCuotaDeGrupoDto {
         monto: decimal("33.33"),
         fecha: fecha(),
         incluye_redondeo: false,
+        categoria_id: None,
     }
 }
 

@@ -420,6 +420,7 @@ fn paridad_exacta_rust_vs_python_en_libro_complejo_y_tasas_faltantes() {
                 monto: dec("33.33"),
                 fecha: fecha(2026, 11, 18),
                 incluye_redondeo: true,
+                categoria_id: None,
             }],
         )
         .expect("cuota de grupo");
