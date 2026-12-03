@@ -176,7 +176,7 @@ export default function CategoriasPantalla() {
       </div>
 
       {accion && (
-        <ModalCategoria key={accion.tipo} accion={accion} onCerrar={() => setAccion(null)} onGuardar={alGuardar} onCambiarAccion={setAccion} />
+        <ModalCategoria accion={accion} onCerrar={() => setAccion(null)} onGuardar={alGuardar} onCambiarAccion={setAccion} />
       )}
     </>
   );

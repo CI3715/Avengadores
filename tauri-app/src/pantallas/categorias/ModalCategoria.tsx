@@ -80,7 +80,10 @@ export default function ModalCategoria({ accion, onCerrar, onGuardar, onCambiarA
             <button
               type="button"
               className="boton boton--primario"
-              onClick={() => onCambiarAccion({ ...accion, tipo: "archivar" })}
+              onClick={() => {
+                setError(null);
+                onCambiarAccion({ ...accion, tipo: "archivar" });
+              }}
               disabled={guardando}
             >
               Archivar en su lugar

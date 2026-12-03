@@ -14,6 +14,7 @@ import SelectorTipoMovimiento from "./SelectorTipoMovimiento";
 import FormularioNuevaCategoria from "../categorias/FormularioNuevaCategoria";
 import { opcionesCategoria } from "../categorias/opcionesCategoria";
 import { useCategorias } from "../../hooks/useCategorias";
+import { useVersionLibro } from "../../hooks/useCambiosLibro";
 import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
@@ -102,9 +103,11 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
 
   const tipoCategoria: TipoCategoria = tipo === "Gasto" ? "gasto" : "ingreso";
   const opciones = opcionesCategoria(categorias, tipoCategoria);
+  const versionLibro = useVersionLibro("personal");
   const { sugerencia, cargando: buscandoSugerencia } = useSugerenciaCategoria({
     texto: nota,
     habilitada: tipo === "Gasto",
+    versionLibro,
   });
   const sugerida = sugerencia && opciones.find((opcion) => opcion.id === (sugerencia.subcategoriaId ?? sugerencia.categoriaId));
   const candidataId = categoriaManualId ?? sugerida?.id ?? "";

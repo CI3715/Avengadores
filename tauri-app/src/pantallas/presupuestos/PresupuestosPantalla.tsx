@@ -17,16 +17,21 @@ import { mostrarMes } from "./presentacionPresupuesto";
 import "./presupuestos.css";
 
 interface ConsultaMes {
-  mes: string | null;
+  mes: string;
   version: number;
   intento: number;
   presupuestos: PresupuestoMesResumen[];
   error: ErrorApp | null;
 }
 
+function obtenerMesActual() {
+  // Rust también determina el mes vigente con el reloj UTC.
+  return new Date().toISOString().slice(0, 7);
+}
+
 export default function PresupuestosPantalla() {
-  const mesActual = new Date().toISOString().slice(0, 7);
-  const [mesEntrada, setMesEntrada] = useState(mesActual);
+  const [mesActual, setMesActual] = useState(obtenerMesActual);
+  const [mesEntrada, setMesEntrada] = useState<string | null>(null);
   const [mesConsultado, setMesConsultado] = useState<string | null>(null);
   const [errorMes, setErrorMes] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ConsultaMes | null>(null);
@@ -37,47 +42,66 @@ export default function PresupuestosPantalla() {
   const avisarCambioLibro = useAvisarCambioLibro();
   const { categorias, cargando: cargandoCategorias, error: errorCategorias, recargar: recargarCategorias } = useCategorias(true);
   const { monedaBase, cargando: cargandoMoneda, error: errorMoneda } = useMonedaBase();
+  const periodo = mesConsultado ?? mesActual;
+  const viendoActual = mesConsultado === null;
+
+  useEffect(() => {
+    function revisarMes() {
+      setMesActual(obtenerMesActual());
+    }
+    const reloj = window.setInterval(revisarMes, 60_000);
+    window.addEventListener("focus", revisarMes);
+    return () => {
+      window.clearInterval(reloj);
+      window.removeEventListener("focus", revisarMes);
+    };
+  }, []);
 
   useEffect(() => {
     let vigente = true;
-    consultarPresupuestosMes({ anioMes: mesConsultado ?? undefined }).then(
+    consultarPresupuestosMes(viendoActual ? {} : { anioMes: periodo }).then(
       (presupuestos) => {
-        if (vigente) setResultado({ mes: mesConsultado, version, intento, presupuestos, error: null });
+        if (vigente) setResultado({ mes: periodo, version, intento, presupuestos, error: null });
       },
       (error: ErrorApp) => {
-        if (vigente) setResultado({ mes: mesConsultado, version, intento, presupuestos: [], error });
+        if (vigente) setResultado({ mes: periodo, version, intento, presupuestos: [], error });
       },
     );
     return () => { vigente = false; };
-  }, [mesConsultado, version, intento]);
+  }, [periodo, viendoActual, version, intento]);
 
-  const consulta = resultado?.mes === mesConsultado && resultado.version === version && resultado.intento === intento
+  const consulta = resultado?.mes === periodo && resultado.version === version && resultado.intento === intento
     ? resultado
     : null;
   const presupuestos = consulta?.presupuestos ?? [];
   const idsConPresupuesto = new Set(presupuestos.map((p) => p.categoria_id));
   const nombresCategorias = new Map(categorias.map((categoria) => [categoria.id, categoria.nombre]));
   const opciones = opcionesCategoria(categorias, "gasto").filter((opcion) => !idsConPresupuesto.has(opcion.id));
-  const viendoActual = mesConsultado === null;
   const monedaDisponible = !cargandoMoneda && !errorMoneda && monedaBase !== null;
   const puedeCrear = consulta && !consulta.error && monedaDisponible && !cargandoCategorias && !errorCategorias && opciones.length > 0;
 
-  function volverAlMesActual() {
-    setMesEntrada(mesActual);
-    setMesConsultado(null);
+  function solicitarMes(mes: string | null, vigente: string) {
+    setMesActual(vigente);
+    setMesEntrada(null);
+    setMesConsultado(mes);
     setErrorMes(null);
     setMensaje("");
+    setIntento((anterior) => anterior + 1);
+  }
+
+  function volverAlMesActual() {
+    solicitarMes(null, obtenerMesActual());
   }
 
   function consultar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mesEntrada) || mesEntrada > mesActual) {
+    const vigente = obtenerMesActual();
+    const solicitado = mesEntrada ?? mesConsultado ?? vigente;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(solicitado) || solicitado > vigente) {
       setErrorMes("Indica el mes actual o uno anterior (AAAA-MM).");
       return;
     }
-    setErrorMes(null);
-    setMesConsultado(mesEntrada === mesActual ? null : mesEntrada);
-    setMensaje("");
+    solicitarMes(solicitado === vigente ? null : solicitado, vigente);
   }
 
   function alGuardar(texto: string) {
@@ -98,7 +122,7 @@ export default function PresupuestosPantalla() {
                 type="month"
                 max={mesActual}
                 placeholder="AAAA-MM"
-                value={mesEntrada}
+                value={mesEntrada ?? periodo}
                 onChange={(e) => { setMesEntrada(e.target.value); setErrorMes(null); }}
               />
             </CampoFormulario>
@@ -115,13 +139,13 @@ export default function PresupuestosPantalla() {
         </section>
 
         <div className="presupuesto-periodo-titulo">
-          <h2>{mostrarMes(mesConsultado ?? mesActual)}</h2>
+          <h2>{mostrarMes(periodo)}</h2>
           {!viendoActual && <span className="insignia insignia--neutra">Solo consulta</span>}
         </div>
 
         {mensaje && <p className="presupuesto-exito" role="status"><Icono nombre="check" tamano={16} />{mensaje}</p>}
         {!consulta && <p role="status" className="texto-explicativo">Cargando presupuestos…</p>}
-        {consulta?.error && <MensajeError mensaje={consulta.error.mensaje} onReintentar={() => setIntento(intento + 1)} />}
+        {consulta?.error && <MensajeError mensaje={consulta.error.mensaje} onReintentar={() => setIntento((anterior) => anterior + 1)} />}
         {viendoActual && errorCategorias && <MensajeError mensaje={errorCategorias.mensaje} onReintentar={recargarCategorias} />}
         {viendoActual && errorMoneda && <MensajeError mensaje={errorMoneda.mensaje} />}
 

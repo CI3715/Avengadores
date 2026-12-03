@@ -4,19 +4,22 @@ import type { SugerenciaCategoria } from "../tipos/sugerenciasTipos";
 
 interface OpcionesSugerencia {
   texto: string;
-  habilitada: boolean; // false en importaciones, sincronización o partes de grupo
+  habilitada: boolean; // solo para registrar gastos manuales
+  versionLibro: number;
   debounceMs?: number;
 }
 
 export function useSugerenciaCategoria({
   texto,
   habilitada,
+  versionLibro,
   debounceMs = 80,
 }: OpcionesSugerencia) {
   const textoConsulta = texto.trim();
   const activa = habilitada && textoConsulta !== "";
   const [respuesta, setRespuesta] = useState<{
     texto: string;
+    versionLibro: number;
     sugerencia: SugerenciaCategoria | null;
   } | null>(null);
 
@@ -32,16 +35,16 @@ export function useSugerenciaCategoria({
       } catch {
         // La selección manual sigue disponible si falla la sugerencia.
       }
-      if (vigente) setRespuesta({ texto: textoConsulta, sugerencia });
+      if (vigente) setRespuesta({ texto: textoConsulta, versionLibro, sugerencia });
     }, debounceMs);
 
     return () => {
       vigente = false;
       window.clearTimeout(timer);
     };
-  }, [activa, textoConsulta, debounceMs]);
+  }, [activa, textoConsulta, versionLibro, debounceMs]);
 
-  const actual = activa && respuesta?.texto === textoConsulta;
+  const actual = activa && respuesta?.texto === textoConsulta && respuesta.versionLibro === versionLibro;
   return {
     sugerencia: actual ? respuesta.sugerencia : null,
     cargando: activa && !actual,
