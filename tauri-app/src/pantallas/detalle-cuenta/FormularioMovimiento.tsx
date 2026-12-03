@@ -20,7 +20,7 @@ import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
 import type { TipoCategoria } from "../../tipos/categoria";
-import type { RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
+import type { MovimientoDetalleDto, RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioMovimiento.css";
 
@@ -76,11 +76,12 @@ function desdeLista(cuenta: CuentaDto): CuentaDelMovimiento {
 interface FormularioMovimientoProps {
   cuenta?: DetalleCuentaDto; // cuenta donde se anota el movimiento; no se muestra el campo "Cuenta"
   cuentas?: CuentaDto[];     // cuentas para elegir en el campo "Cuenta"
-  onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<unknown>;
+  onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<MovimientoDetalleDto>;
+  onRegistrado: (movimiento: MovimientoDetalleDto) => void;
   onCerrar: () => void;
 }
 
-function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: FormularioMovimientoProps) {
+function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCerrar }: FormularioMovimientoProps) {
   const { categorias, cargando: cargandoCategorias, error: errorCategorias, crearCategoria } = useCategorias();
   // true mientras se muestra el mini formulario "Nueva categoría"
   const [creandoCategoria, setCreandoCategoria] = useState(false);
@@ -138,7 +139,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
     evento.preventDefault();
     setErrores({});
     setErrorGeneral(null);
-    if (!cuentaElegida) return;
+    if (guardando || !cuentaElegida) return;
 
     // 1. Pasar el monto escrito ("50,00") al formato del núcleo ("50.00")
     const montoNucleo = entradaMontoParaNucleo(monto);
@@ -153,10 +154,11 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
       return;
     }
 
-    // 3. Enviar al núcleo; si acepta, se cierra la ventana y la pantalla de atrás se recarga
+    // 3. El registro y la actualización posterior de la pantalla son operaciones distintas.
     setGuardando(true);
+    let movimiento: MovimientoDetalleDto;
     try {
-      await onRegistrar({
+      movimiento = await onRegistrar({
         cuenta_id: cuentaElegida.id,
         tipo_movimiento: tipo,
         monto: montoNucleo,
@@ -165,13 +167,15 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
         descripcion: nota,
         fecha,
       });
-      onCerrar();
     } catch (error) {
       setConfirmandoNegativo(false);
       mostrarError(error as ErrorApp);
+      return;
     } finally {
       setGuardando(false);
     }
+    onRegistrado(movimiento);
+    onCerrar();
   }
 
   // Botones del pie: cambian cuando se está pidiendo confirmar el saldo negativo

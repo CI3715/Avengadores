@@ -21,13 +21,15 @@ import ActividadReciente from "./ActividadReciente";
 import AmigosConectados from "./AmigosConectados";
 import AvisoPendientesCompartidos from "./AvisoPendientesCompartidos";
 import FormularioMovimiento from "../detalle-cuenta/FormularioMovimiento";
+import AvisosPresupuesto from "../presupuestos/AvisosPresupuesto";
+import { useAvisarCambioLibro } from "../../hooks/useCambiosLibro";
 import { useCuentas } from "../../hooks/useCuentas";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
 import { useActividadReciente } from "../../hooks/useActividadReciente";
 import { registrarMovimiento } from "../../servicios/movimientosServicio";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import type { CrearCuentaPayload } from "../../tipos/cuenta";
-import type { RegistrarMovimientoPayload } from "../../tipos/movimiento";
+import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 import "./misCuentas.css";
 
 // Arma textos como "1 cuenta" o "3 cuentas" según la cantidad
@@ -48,6 +50,8 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrA
   const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
   // Últimos movimientos de todas las cuentas (se actualizan solos cuando la lista de cuentas se recarga)
   const actividad = useActividadReciente(cuentas);
+  const avisarCambioLibro = useAvisarCambioLibro();
+  const [movimientoRegistrado, setMovimientoRegistrado] = useState<MovimientoDetalleDto | null>(null);
 
   // Moneda elegida en el filtro de la lista ("todas" muestra todas las cuentas)
   const [filtro, setFiltro] = useState("todas");
@@ -81,11 +85,9 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrA
     return cuenta;
   }
 
-  // Anota el movimiento y vuelve a pedir las cuentas y el patrimonio: los saldos nuevos los calcula el núcleo
-  async function registrarYActualizar(payload: RegistrarMovimientoPayload) {
-    const movimiento = await registrarMovimiento(payload);
-    await Promise.all([recargar(), recargarPatrimonio()]);
-    return movimiento;
+  function alRegistrar(movimiento: MovimientoDetalleDto) {
+    setMovimientoRegistrado(movimiento);
+    avisarCambioLibro("personal");
   }
 
   // Botón que abre el formulario "Nueva cuenta"; se usa en la tarjeta de cuentas y en el estado vacío con distinto texto
@@ -101,6 +103,13 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrA
       <CabeceraPagina titulo="Mis cuentas" subtitulo={subtitulo} />
 
       <div className="page-contenido">
+        {movimientoRegistrado && (
+          <AvisosPresupuesto
+            movimiento={movimientoRegistrado}
+            errorRecarga={Boolean(error || errorPatrimonio)}
+            onCerrar={() => setMovimientoRegistrado(null)}
+          />
+        )}
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
 
         {/* Partes de grupo por asignar o gastos por enviar (también se ve si todavía no hay cuentas) */}
@@ -188,7 +197,8 @@ function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrA
       {movimientoAbierto && (
         <FormularioMovimiento
           cuentas={cuentas}
-          onRegistrar={registrarYActualizar}
+          onRegistrar={registrarMovimiento}
+          onRegistrado={alRegistrar}
           onCerrar={() => setMovimientoAbierto(false)}
         />
       )}

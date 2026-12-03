@@ -1,20 +1,16 @@
 // useDetalleCuenta.ts — Hook de la pantalla de detalle de una cuenta (Entrega 3).
-// Carga el saldo y los movimientos de la cuenta y expone { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento }.
+// Carga el saldo y los movimientos de la cuenta y expone { detalle, cargando, error, recargar, corregirMovimiento }.
 // Después de registrar o corregir vuelve a pedir el detalle al núcleo: el saldo nunca se calcula en la interfaz (INV-05).
 // También se recarga solo cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { obtenerDetalleCuenta } from "../servicios/cuentasServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useUltimaConsulta } from "./useUltimaConsulta";
-import {
-  corregirMovimiento as corregirMovimientoServicio,
-  registrarMovimiento as registrarMovimientoServicio,
-} from "../servicios/movimientosServicio";
+import { corregirMovimiento as corregirMovimientoServicio } from "../servicios/movimientosServicio";
 import type { DetalleCuentaDto } from "../tipos/cuenta";
 import type {
   CorregirMovimientoPayload,
   MovimientoDetalleDto,
-  RegistrarMovimientoPayload,
 } from "../tipos/movimiento";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -48,17 +44,6 @@ export function useDetalleCuenta(cuentaId: string) {
   // Vuelve a pedirlo cuando la sincronización aplicó gastos de grupo, sin vaciar lo que ya se ve
   useAlCambiarLibro(recargar);
 
-  // Anota un gasto o un ingreso y recarga el detalle.
-  // Si el núcleo rechaza los datos, lanza el ErrorApp para que el formulario marque el campo.
-  const registrarMovimiento = useCallback(
-    async (payload: RegistrarMovimientoPayload): Promise<MovimientoDetalleDto> => {
-      const movimiento = await registrarMovimientoServicio(payload);
-      await recargar();
-      return movimiento;
-    },
-    [recargar],
-  );
-
   // Corrige un movimiento (el núcleo crea el ajuste) y recarga el detalle
   const corregirMovimiento = useCallback(
     async (payload: CorregirMovimientoPayload): Promise<MovimientoDetalleDto> => {
@@ -69,5 +54,5 @@ export function useDetalleCuenta(cuentaId: string) {
     [recargar],
   );
 
-  return { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento };
+  return { detalle, cargando, error, recargar, corregirMovimiento };
 }
