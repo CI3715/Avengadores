@@ -11,7 +11,7 @@ La especificación de la Entrega 1 (§§2.2–2.4) pide que la interfaz de escri
 - **Antes:** pantalla React → `usePing(url)` → `servidorServicio.ts` → Axios → `GET /ping`.
 - **Ahora:** pantalla React → `usePing()` → `servidorServicio.ts` → `invocar("ping_servidor")` → comando Tauri → `ClienteServidor::ping()` → `GET /ping`.
 
-El comando utiliza el cliente `reqwest` ya creado por Tauri para las operaciones con el servidor. Usa su URL base y su timeout de cinco segundos. El GET se hace sin autenticación ni datos del libro. El [endpoint Axum](../server_cc/src/lib.rs) conserva su contrato de cuatro campos. La pantalla **Estado del servidor** vuelve a estar accesible desde la barra lateral con el botón y los estilos existentes. Al pulsar **Verificar Conexión con el Servidor**, el hook limpia el resultado anterior y muestra el nuevo estado, la latencia y el código HTTP cuando lo recibe.
+El comando utiliza el cliente `reqwest` ya creado por Tauri para las operaciones con el servidor. Usa su URL base y su timeout de cinco segundos. El GET se hace sin autenticación ni datos del libro. El [endpoint Axum](../server_cc/src/lib.rs) conserva su contrato de cuatro campos. El acceso a **Estado del servidor** permanece comentado en la barra lateral. Cuando se habilita para una demostración, el botón **Verificar Conexión con el Servidor** limpia el resultado anterior y muestra el nuevo estado, la latencia y el código HTTP cuando lo recibe.
 
 ### Archivos modificados
 
@@ -53,7 +53,7 @@ Las comprobaciones se ejecutaron en una copia temporal en WSL, con el lockfile f
 | `cargo test --locked --offline -p tauri-app --lib servicios_remotos::cliente::tests -- --test-threads=1` | 12 pasaron, 0 fallaron. Incluye un 503 seguido de un 200 con la misma instancia del cliente y un timeout durante la lectura del cuerpo. |
 | `cargo clippy --locked --offline -p tauri-app --all-targets -- -D warnings` | Pasó. |
 | `npm run build` en `tauri-app` | Pasó sin Axios. |
-| Recorrido en una ventana nativa de Tauri | Se verificaron la navegación, el resultado de Axum y la recuperación al reintentar. Un intermediario local permitió producir los fallos de forma controlada. Se registraron cinco peticiones al endpoint, todas sin autenticación. Se observaron cero intentos de `GET /ping` directo desde el webview. |
+| Recorrido en una ventana nativa de Tauri | Con el acceso de demostración habilitado, se verificaron la navegación, el resultado de Axum y la recuperación al reintentar. Un intermediario local permitió producir los fallos de forma controlada. Se registraron cinco peticiones al endpoint, todas sin autenticación. Se observaron cero intentos de `GET /ping` directo desde el webview. |
 
 | Caso del recorrido nativo | Resultado visible |
 |---|---|
@@ -69,6 +69,8 @@ La prueba de sistema se ejecutó con el binario de desarrollo en WSLg. Queda pen
 ## Demostración local
 
 Usa dos terminales en Bash (Linux o WSL con WSLg), desde la raíz del repositorio. Ten disponibles las dependencias y los [prerrequisitos de Tauri](manual-instalacion.md#2-despliegue-local-para-pruebas--desarrollo). El puerto 3900 es de ejemplo y debe estar libre. Usa únicamente los datos y la clave ficticios del ejemplo.
+
+En una copia local de prueba, quita temporalmente el comentario del botón **Estado del servidor** en [SideBar.tsx](../tauri-app/src/componentes/layout/SideBar.tsx) para poder abrir la pantalla.
 
 **Terminal 1.** Inicia el servidor con una base de datos temporal.
 
