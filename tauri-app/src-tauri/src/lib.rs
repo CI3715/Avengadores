@@ -24,6 +24,7 @@ use aplicacion::dtos::{
 };
 use aplicacion::ErrorAplicacion;
 use infraestructura::{CifradorXChaCha20, GeneradorIdUuid, RelojSistema, RepositorioSqlite};
+use servicios_remotos::cliente::ResultadoPingDto;
 use servicios_remotos::{
     AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoDetalleRemoto, GrupoRemoto,
     ListadoAmistadesRemoto, ListadoGruposRemoto, LoginPayload, MiembroGrupoRemoto,
@@ -419,6 +420,13 @@ fn consultar_patrimonio(
 // Comandos IPC de Autenticación y Gestión de Sesión (Entrega 5: RF-SOC-01, RF-SOC-02, RES-07)
 // Conectan Tauri con server_cc, protegen credenciales en Keyring y garantizan autonomía offline (RNF-17).
 // ---------------------------------------------------------------------------
+
+/// Verifica la conexión con el servidor configurado (Entrega 1).
+#[tauri::command]
+async fn ping_servidor(app: tauri::AppHandle) -> ResultadoPingDto {
+    let state = app.state::<AppState>();
+    state.cliente_servidor.ping().await
+}
 
 /// Comando IPC para registrar un nuevo usuario en el servidor central (RF-SOC-01).
 #[tauri::command]
@@ -1875,6 +1883,7 @@ pub fn run() {
             eliminar_tasa,
             listar_historial_tasas,
             consultar_patrimonio,
+            ping_servidor,
             registrar_usuario,
             iniciar_sesion,
             obtener_sesion_activa,
