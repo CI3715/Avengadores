@@ -44,3 +44,21 @@ pub use sugerir_categoria::{
     buscar_en_diccionario_fabrica, extraer_palabras_significativas, resolver_empate_categoria,
     IndiceSugerencias, OrigenSugerencia, SugerenciaCategoriaDto, SugerirCategoriaUseCase,
 };
+
+pub use gestionar_categorias::{
+    ArchivarCategoriaUseCase, EliminarCategoriaUseCase, RenombrarCategoriaUseCase,
+};
+
+pub mod gestionar_presupuestos;
+pub use gestionar_presupuestos::{
+    DefinirPresupuestoDto, DefinirPresupuestoUseCase, QuitarPresupuestoDto,
+    QuitarPresupuestoUseCase,
+};
+
+pub use gestionar_presupuestos::{ConsultarPresupuestosMesUseCase, PresupuestoMesDto};
+
+pub mod consultar_gasto_por_categoria;
+pub use consultar_gasto_por_categoria::{
+    ConsultaGastoPorCategoriaDto, ConsultarGastoPorCategoriaUseCase, GastoCategoriaDto,
+    InformeGastoPorCategoriaDto,
+};

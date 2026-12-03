@@ -92,9 +92,11 @@ pub struct CorregirMovimientoDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrearCategoriaDto {
     pub nombre: String,
-    /// "ingreso" o "gasto"
+    /// "ingreso" o "gasto". Si se omite en una subcategoría, hereda el del padre.
     #[serde(default)]
     pub tipo: String,
+    #[serde(default)]
+    pub padre_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,12 +104,21 @@ pub struct CategoriaDto {
     pub id: String,
     pub nombre: String,
     pub es_personalizada: bool,
-    /// "ingreso" o "gasto"
     pub tipo: String,
+    #[serde(default)]
+    pub padre_id: Option<String>,
+    #[serde(default)]
+    pub archivada: bool,
+    #[serde(default)]
+    pub tiene_nombre_duplicado: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MovimientoDetalleDto {
+    #[serde(default)]
+    pub avisos_presupuesto: Vec<crate::casos_de_uso::gestionar_presupuestos::AvisoPresupuestoDto>,
+    #[serde(default)]
+    pub advertencia_presupuesto: Option<String>,
     pub id: String,
     pub cuenta_id: String,
     pub tipo: String, // "Ingreso", "Gasto" o "Ajuste"

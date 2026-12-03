@@ -1,13 +1,15 @@
 use dominio::{
-    catalogo_categorias_base, CategoriaCreada, ErrorDominio, EventoLibro, TipoCategoria,
+    validar_hermanas_sin_duplicado, validar_jerarquia_categoria, validar_nombre_categoria,
+    Categoria, CategoriaCreada, EventoLibro, TipoCategoria,
 };
 
-use crate::dtos::{CategoriaDto, CrearCategoriaDto};
-use crate::errores::ErrorAplicacion;
-use crate::puertos::{GeneradorId, Reloj, RepositorioLibro};
+use crate::{
+    dtos::{CategoriaDto, CrearCategoriaDto},
+    errores::ErrorAplicacion,
+    proyeccion_e9::{proyectar_categorias, CategoriaProyectada},
+    puertos::{GeneradorId, Reloj, RepositorioLibro},
+};
 
-/// Caso de uso ListarCategorias (RF-LIB-07)
-/// Retorna el catálogo unificado: las 11 categorías inmutables de fábrica más las personalizadas creadas.
 pub struct ListarCategoriasUseCase<'a, R: RepositorioLibro> {
     pub repo: &'a R,
 }
@@ -17,33 +19,26 @@ impl<'a, R: RepositorioLibro> ListarCategoriasUseCase<'a, R> {
         Self { repo }
     }
 
+    /// El catálogo para nuevos movimientos muestra las categorías activas.
     pub fn ejecutar(&self) -> Result<Vec<CategoriaDto>, ErrorAplicacion> {
-        let mut categorias: Vec<CategoriaDto> = catalogo_categorias_base()
-            .into_iter()
-            .map(|c| CategoriaDto {
-                id: c.id,
-                nombre: c.nombre,
-                es_personalizada: c.es_personalizada,
-                tipo: c.tipo.as_str().to_string(),
-            })
-            .collect();
+        self.ejecutar_con_archivadas(false)
+    }
 
+    pub fn ejecutar_con_archivadas(
+        &self,
+        incluir_archivadas: bool,
+    ) -> Result<Vec<CategoriaDto>, ErrorAplicacion> {
         let eventos = self.repo.listar_eventos()?;
-        for evento in eventos {
-            if let EventoLibro::CategoriaCreada(cat) = evento {
-                categorias.push(CategoriaDto {
-                    id: cat.id.to_string(),
-                    nombre: cat.nombre,
-                    es_personalizada: true,
-                    tipo: cat.tipo.as_str().to_string(),
-                });
-            }
-        }
-
-        Ok(categorias)
+        Ok(proyectar_categorias(&eventos)
+            .into_iter()
+            .filter(|categoria| incluir_archivadas || !categoria.archivada)
+            .map(categoria_a_dto)
+            .collect())
     }
 }
 
+/// Conserva el contrato de los llamadores anteriores.
+/// La jerarquía se recibe mediante ejecutar_con_padre.
 pub struct CrearCategoriaCmd {
     pub nombre: String,
     pub tipo: String,
@@ -58,8 +53,6 @@ impl From<CrearCategoriaDto> for CrearCategoriaCmd {
     }
 }
 
-/// Caso de uso CrearCategoria (RF-LIB-07)
-/// Valida unicidad de nombre (case-insensitive) y emite el evento CategoriaCreada.
 pub struct CrearCategoriaUseCase<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> {
     pub repo: &'a mut R,
     pub reloj: &'a C,
@@ -83,74 +76,294 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCategoriaUseCase<'a
     }
 
     pub fn ejecutar(&mut self, cmd: CrearCategoriaCmd) -> Result<CategoriaDto, ErrorAplicacion> {
-        let nombre_trim = cmd.nombre.trim();
-        if nombre_trim.is_empty() {
-            return Err(ErrorDominio::NombreVacio { campo: "nombre" }.into());
-        }
+        self.ejecutar_con_padre(cmd, None)
+    }
 
-        let tipo = match cmd.tipo.trim().to_lowercase().as_str() {
-            "" | "gasto" => TipoCategoria::Gasto,
-            "ingreso" => TipoCategoria::Ingreso,
-            otro => {
-                return Err(ErrorAplicacion::Validacion {
-                    campo: "tipo",
-                    mensaje: format!(
-                        "El tipo de categoría '{}' no es válido. Debe ser 'ingreso' o 'gasto'.",
-                        otro
-                    ),
-                })
+    /// Entrada usada por los comandos que reciben el DTO con padre_id.
+    pub fn ejecutar_dto(
+        &mut self,
+        dto: CrearCategoriaDto,
+    ) -> Result<CategoriaDto, ErrorAplicacion> {
+        let padre_id = dto.padre_id.clone();
+        self.ejecutar_con_padre(dto.into(), padre_id.as_deref())
+    }
+
+    pub fn ejecutar_con_padre(
+        &mut self,
+        cmd: CrearCategoriaCmd,
+        padre_id: Option<&str>,
+    ) -> Result<CategoriaDto, ErrorAplicacion> {
+        validar_nombre_categoria(&cmd.nombre)?;
+
+        let eventos = self.repo.listar_eventos()?;
+        let categorias = proyectar_categorias(&eventos);
+
+        let padre_id = padre_id.map(str::trim);
+        let padre = match padre_id {
+            Some(id) => {
+                let categoria = buscar_categoria(&categorias, id)?;
+                if categoria.archivada {
+                    return Err(error_categoria(
+                        "padre_id",
+                        "No se pueden crear subcategorías de una categoría archivada.",
+                    ));
+                }
+                Some(categoria.a_categoria())
             }
+            None => None,
         };
 
-        // 1. Validar contra el catálogo base
-        for cat in catalogo_categorias_base() {
-            if cat.nombre.trim().eq_ignore_ascii_case(nombre_trim) {
-                return Err(ErrorAplicacion::Validacion {
-                    campo: "nombre",
-                    mensaje: format!(
-                        "Ya existe una categoría base con el nombre '{}'",
-                        cat.nombre
-                    ),
-                });
-            }
-        }
+        let tipo_solicitado = interpretar_tipo(&cmd.tipo)?;
+        validar_jerarquia_categoria(padre.as_ref(), tipo_solicitado)?;
 
-        // 2. Validar contra categorías personalizadas previas
-        let eventos = self.repo.listar_eventos()?;
-        for evento in &eventos {
-            if let EventoLibro::CategoriaCreada(cat) = evento {
-                if cat.nombre.trim().eq_ignore_ascii_case(nombre_trim) {
-                    return Err(ErrorAplicacion::Validacion {
-                        campo: "nombre",
-                        mensaje: format!(
-                            "Ya existe una categoría personalizada con el nombre '{}'",
-                            cat.nombre
-                        ),
-                    });
-                }
-            }
-        }
+        let tipo = padre
+            .as_ref()
+            .map(|categoria| categoria.tipo)
+            .or(tipo_solicitado)
+            .unwrap_or(TipoCategoria::Gasto);
 
-        // 3. Emitir evento CategoriaCreada
+        let activas: Vec<Categoria> = categorias
+            .iter()
+            .filter(|categoria| !categoria.archivada)
+            .map(CategoriaProyectada::a_categoria)
+            .collect();
+
+        validar_hermanas_sin_duplicado(&cmd.nombre, padre_id, activas.iter(), None)?;
+
         let id = self.generador_id.nuevo_id();
-        let timestamp = self.reloj.ahora();
+        let nombre = cmd.nombre.trim().to_string();
 
-        let evento = EventoLibro::CategoriaCreada(CategoriaCreada {
-            id,
-            nombre: nombre_trim.to_string(),
-            tipo,
-            padre_id: None,
-            timestamp,
-            dispositivo_origen: self.dispositivo.clone(),
-        });
-
-        self.repo.guardar_evento(&evento)?;
+        self.repo
+            .guardar_evento(&EventoLibro::CategoriaCreada(CategoriaCreada {
+                id,
+                nombre: nombre.clone(),
+                tipo,
+                padre_id: padre_id.map(str::to_string),
+                timestamp: self.reloj.ahora(),
+                dispositivo_origen: self.dispositivo.clone(),
+            }))?;
 
         Ok(CategoriaDto {
             id: id.to_string(),
-            nombre: nombre_trim.to_string(),
+            nombre,
             es_personalizada: true,
             tipo: tipo.as_str().to_string(),
+            padre_id: padre_id.map(str::to_string),
+            archivada: false,
+            tiene_nombre_duplicado: false,
         })
+    }
+}
+
+pub(crate) fn categoria_a_dto(categoria: CategoriaProyectada) -> CategoriaDto {
+    CategoriaDto {
+        id: categoria.id,
+        nombre: categoria.nombre,
+        es_personalizada: categoria.es_personalizada,
+        tipo: categoria.tipo.as_str().to_string(),
+        padre_id: categoria.padre_id,
+        archivada: categoria.archivada,
+        tiene_nombre_duplicado: categoria.tiene_nombre_duplicado,
+    }
+}
+
+pub(crate) fn buscar_categoria<'a>(
+    categorias: &'a [CategoriaProyectada],
+    id: &str,
+) -> Result<&'a CategoriaProyectada, ErrorAplicacion> {
+    categorias
+        .iter()
+        .find(|categoria| categoria.id == id)
+        .ok_or_else(|| error_categoria("categoria_id", "La categoría indicada no existe."))
+}
+
+pub(crate) fn error_categoria(campo: &'static str, mensaje: &str) -> ErrorAplicacion {
+    ErrorAplicacion::Validacion {
+        campo,
+        mensaje: mensaje.to_string(),
+    }
+}
+
+fn interpretar_tipo(tipo: &str) -> Result<Option<TipoCategoria>, ErrorAplicacion> {
+    match tipo.trim().to_lowercase().as_str() {
+        "" => Ok(None),
+        "gasto" => Ok(Some(TipoCategoria::Gasto)),
+        "ingreso" => Ok(Some(TipoCategoria::Ingreso)),
+        _ => Err(error_categoria(
+            "tipo",
+            "El tipo de categoría debe ser ingreso o gasto.",
+        )),
+    }
+}
+
+pub struct RenombrarCategoriaUseCase<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> {
+    pub repo: &'a mut R,
+    pub reloj: &'a C,
+    pub generador_id: &'a G,
+    pub dispositivo: String,
+}
+
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RenombrarCategoriaUseCase<'a, R, C, G> {
+    pub fn nuevo(
+        repo: &'a mut R,
+        reloj: &'a C,
+        generador_id: &'a G,
+        dispositivo: impl Into<String>,
+    ) -> Self {
+        Self {
+            repo,
+            reloj,
+            generador_id,
+            dispositivo: dispositivo.into(),
+        }
+    }
+
+    pub fn ejecutar(
+        &mut self,
+        categoria_id: &str,
+        nuevo_nombre: &str,
+    ) -> Result<CategoriaDto, ErrorAplicacion> {
+        let eventos = self.repo.listar_eventos()?;
+        let categorias = proyectar_categorias(&eventos);
+        let categoria = buscar_categoria(&categorias, categoria_id.trim())?;
+        categoria.a_categoria().validar_modificacion()?;
+
+        if categoria.archivada {
+            return Err(error_categoria(
+                "categoria_id",
+                "La categoría está archivada.",
+            ));
+        }
+
+        let activas: Vec<Categoria> = categorias
+            .iter()
+            .filter(|categoria| !categoria.archivada)
+            .map(CategoriaProyectada::a_categoria)
+            .collect();
+
+        validar_hermanas_sin_duplicado(
+            nuevo_nombre,
+            categoria.padre_id.as_deref(),
+            activas.iter(),
+            Some(categoria.id.as_str()),
+        )?;
+
+        let nombre = nuevo_nombre.trim();
+        let mut actualizada = categoria.clone();
+
+        if categoria.nombre != nombre {
+            self.repo.guardar_evento(&EventoLibro::CategoriaRenombrada(
+                dominio::CategoriaRenombrada {
+                    id: self.generador_id.nuevo_id(),
+                    categoria_id: categoria.id.clone(),
+                    nuevo_nombre: nombre.to_string(),
+                    timestamp: self.reloj.ahora(),
+                    dispositivo_origen: self.dispositivo.clone(),
+                },
+            ))?;
+            actualizada.nombre = nombre.to_string();
+            actualizada.tiene_nombre_duplicado = false;
+        }
+
+        Ok(categoria_a_dto(actualizada))
+    }
+}
+
+pub struct ArchivarCategoriaUseCase<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> {
+    pub repo: &'a mut R,
+    pub reloj: &'a C,
+    pub generador_id: &'a G,
+    pub dispositivo: String,
+}
+
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> ArchivarCategoriaUseCase<'a, R, C, G> {
+    pub fn nuevo(
+        repo: &'a mut R,
+        reloj: &'a C,
+        generador_id: &'a G,
+        dispositivo: impl Into<String>,
+    ) -> Self {
+        Self {
+            repo,
+            reloj,
+            generador_id,
+            dispositivo: dispositivo.into(),
+        }
+    }
+
+    pub fn ejecutar(&mut self, categoria_id: &str) -> Result<(), ErrorAplicacion> {
+        let eventos = self.repo.listar_eventos()?;
+        let categorias = proyectar_categorias(&eventos);
+        let categoria = buscar_categoria(&categorias, categoria_id.trim())?;
+        categoria.a_categoria().validar_modificacion()?;
+
+        if categoria.archivada {
+            return Ok(());
+        }
+
+        // La proyección aplica este evento también a las subcategorías.
+        self.repo.guardar_evento(&EventoLibro::CategoriaArchivada(
+            dominio::CategoriaArchivada {
+                id: self.generador_id.nuevo_id(),
+                categoria_id: categoria.id.clone(),
+                timestamp: self.reloj.ahora(),
+                dispositivo_origen: self.dispositivo.clone(),
+            },
+        ))
+    }
+}
+
+pub struct EliminarCategoriaUseCase<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> {
+    pub repo: &'a mut R,
+    pub reloj: &'a C,
+    pub generador_id: &'a G,
+    pub dispositivo: String,
+}
+
+impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> EliminarCategoriaUseCase<'a, R, C, G> {
+    pub fn nuevo(
+        repo: &'a mut R,
+        reloj: &'a C,
+        generador_id: &'a G,
+        dispositivo: impl Into<String>,
+    ) -> Self {
+        Self {
+            repo,
+            reloj,
+            generador_id,
+            dispositivo: dispositivo.into(),
+        }
+    }
+
+    pub fn ejecutar(&mut self, categoria_id: &str) -> Result<(), ErrorAplicacion> {
+        let eventos = self.repo.listar_eventos()?;
+        let categorias = proyectar_categorias(&eventos);
+        let categoria = buscar_categoria(&categorias, categoria_id.trim())?;
+
+        dominio::validar_eliminacion_categoria(
+            &categoria.a_categoria(),
+            categoria.tiene_movimientos_o_presupuesto,
+            categoria.tiene_movimientos_o_presupuesto,
+        )?;
+
+        // Evita dejar subcategorías con un padre inexistente.
+        if categorias
+            .iter()
+            .any(|hija| hija.padre_id.as_deref() == Some(categoria.id.as_str()))
+        {
+            return Err(error_categoria(
+                "categoria_id",
+                "La categoría tiene subcategorías. Puedes archivarla con sus subcategorías.",
+            ));
+        }
+
+        self.repo.guardar_evento(&EventoLibro::CategoriaEliminada(
+            dominio::CategoriaEliminada {
+                id: self.generador_id.nuevo_id(),
+                categoria_id: categoria.id.clone(),
+                timestamp: self.reloj.ahora(),
+                dispositivo_origen: self.dispositivo.clone(),
+            },
+        ))
     }
 }

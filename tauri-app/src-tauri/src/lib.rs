@@ -236,11 +236,16 @@ fn crear_cuenta(
 
 /// Comando IPC para consultar el catálogo de categorías (base + personalizadas) (RF-LIB-07).
 #[tauri::command]
-fn listar_categorias(state: State<'_, AppState>) -> Result<Vec<CategoriaDto>, ErrorValidacionDto> {
+fn listar_categorias(
+    state: State<'_, AppState>,
+    incluir_archivadas: Option<bool>,
+) -> Result<Vec<CategoriaDto>, ErrorValidacionDto> {
     let repo = state.repo.lock().map_err(error_sistema)?;
 
     let use_case = ListarCategoriasUseCase::nuevo(&*repo);
-    use_case.ejecutar().map_err(a_dto)
+    use_case
+        .ejecutar_con_archivadas(incluir_archivadas.unwrap_or(false))
+        .map_err(a_dto)
 }
 
 /// Comando IPC para crear una categoría personalizada (RF-LIB-07).
@@ -258,7 +263,7 @@ fn crear_categoria(
         state.dispositivo.clone(),
     );
 
-    let res = use_case.ejecutar(payload.into()).map_err(a_dto)?;
+    let res = use_case.ejecutar_dto(payload).map_err(a_dto)?;
     drop(repo);
     state.invalidar_indice_sugerencias();
     Ok(res)
@@ -1876,6 +1881,13 @@ pub fn run() {
             crear_cuenta,
             listar_categorias,
             crear_categoria,
+            renombrar_categoria,
+            archivar_categoria,
+            eliminar_categoria,
+            definir_presupuesto,
+            quitar_presupuesto,
+            consultar_presupuestos_mes,
+            consultar_gasto_por_categoria,
             registrar_movimiento,
             corregir_movimiento,
             obtener_detalle_cuenta,
@@ -1923,4 +1935,112 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Error al ejecutar la aplicacion Tauri");
+}
+
+#[tauri::command]
+fn renombrar_categoria(
+    state: State<'_, AppState>,
+    categoria_id: String,
+    nuevo_nombre: String,
+) -> Result<CategoriaDto, ErrorValidacionDto> {
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let mut caso = aplicacion::casos_de_uso::RenombrarCategoriaUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+    let resultado = caso.ejecutar(&categoria_id, &nuevo_nombre).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(resultado)
+}
+
+#[tauri::command]
+fn archivar_categoria(
+    state: State<'_, AppState>,
+    categoria_id: String,
+) -> Result<(), ErrorValidacionDto> {
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let mut caso = aplicacion::casos_de_uso::ArchivarCategoriaUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+    caso.ejecutar(&categoria_id).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(())
+}
+
+#[tauri::command]
+fn eliminar_categoria(
+    state: State<'_, AppState>,
+    categoria_id: String,
+) -> Result<(), ErrorValidacionDto> {
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let mut caso = aplicacion::casos_de_uso::EliminarCategoriaUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+    caso.ejecutar(&categoria_id).map_err(a_dto)?;
+    drop(repo);
+    state.invalidar_indice_sugerencias();
+    Ok(())
+}
+
+#[tauri::command]
+fn definir_presupuesto(
+    state: State<'_, AppState>,
+    payload: aplicacion::casos_de_uso::DefinirPresupuestoDto,
+) -> Result<aplicacion::PresupuestoVigente, ErrorValidacionDto> {
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let mut caso = aplicacion::casos_de_uso::DefinirPresupuestoUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+    caso.ejecutar(payload).map_err(a_dto)
+}
+
+#[tauri::command]
+fn quitar_presupuesto(
+    state: State<'_, AppState>,
+    payload: aplicacion::casos_de_uso::QuitarPresupuestoDto,
+) -> Result<(), ErrorValidacionDto> {
+    let mut repo = state.repo.lock().map_err(error_sistema)?;
+    let mut caso = aplicacion::casos_de_uso::QuitarPresupuestoUseCase::nuevo(
+        &mut *repo,
+        &state.reloj,
+        &state.generador_id,
+        state.dispositivo.clone(),
+    );
+    caso.ejecutar(payload).map_err(a_dto)
+}
+
+#[tauri::command]
+fn consultar_presupuestos_mes(
+    state: State<'_, AppState>,
+    anio_mes: Option<String>,
+) -> Result<Vec<aplicacion::casos_de_uso::PresupuestoMesDto>, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    aplicacion::casos_de_uso::ConsultarPresupuestosMesUseCase::nuevo(&*repo)
+        .con_reloj(&state.reloj)
+        .ejecutar(anio_mes.as_deref())
+        .map_err(a_dto)
+}
+
+#[tauri::command]
+fn consultar_gasto_por_categoria(
+    state: State<'_, AppState>,
+    payload: Option<aplicacion::casos_de_uso::ConsultaGastoPorCategoriaDto>,
+) -> Result<aplicacion::casos_de_uso::InformeGastoPorCategoriaDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    aplicacion::casos_de_uso::ConsultarGastoPorCategoriaUseCase::nuevo(&*repo, &state.reloj)
+        .ejecutar(payload.unwrap_or_default())
+        .map_err(a_dto)
 }
