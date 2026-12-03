@@ -96,6 +96,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         fecha_registro: m.timestamp.to_rfc3339(),
                         movimiento_original_id: None,
                         es_de_grupo: false,
+                        avisos_presupuesto: Vec::new(),
+                        advertencia_presupuesto: None,
                         grupo_id: None,
                     };
 
@@ -117,6 +119,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         fecha_registro: gasto.timestamp.to_rfc3339(),
                         movimiento_original_id: None,
                         es_de_grupo: true,
+                        avisos_presupuesto: Vec::new(),
+                        advertencia_presupuesto: None,
                         grupo_id: Some(gasto.grupo_id.clone()),
                     };
 
@@ -179,6 +183,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         fecha_registro: c.timestamp.to_rfc3339(),
                         movimiento_original_id: Some(c.movimiento_original_id.to_string()),
                         es_de_grupo: false,
+                        avisos_presupuesto: Vec::new(),
+                        advertencia_presupuesto: None,
                         grupo_id: None,
                     };
 

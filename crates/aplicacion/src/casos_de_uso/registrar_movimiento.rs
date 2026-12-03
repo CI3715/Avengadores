@@ -1,7 +1,6 @@
 use chrono::NaiveDate;
 use dominio::{
-    catalogo_categorias_base, ErrorDominio, EventoLibro, Monto, MovimientoRegistrado,
-    TipoCategoria, TipoMovimiento,
+    ErrorDominio, EventoLibro, Monto, MovimientoRegistrado, TipoCategoria, TipoMovimiento,
 };
 use rust_decimal::Decimal;
 use uuid::Uuid;
@@ -124,45 +123,50 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
 
         let monto = Monto::nuevo(cmd.monto, cuenta.moneda)?;
 
-        // 4. Validar existencia de la categoría (en catálogo base o personalizadas creadas) y concordancia de tipo
-        let mut categoria_info = None;
-        for cat in catalogo_categorias_base() {
-            if cat.id == cmd.categoria_id.trim()
-                || cat
-                    .nombre
-                    .trim()
-                    .eq_ignore_ascii_case(cmd.categoria_id.trim())
-            {
-                categoria_info = Some((cat.nombre, cat.tipo));
-                break;
-            }
-        }
+        // 4. Resolver la categoría vigente y comprobar que esté activa.
+        let categorias = crate::proyeccion_e9::proyectar_categorias(&eventos);
+        let entrada_categoria = cmd.categoria_id.trim();
 
-        if categoria_info.is_none() {
-            for evento in &eventos {
-                if let EventoLibro::CategoriaCreada(cat) = evento {
-                    if cat.id.to_string() == cmd.categoria_id.trim()
-                        || cat
-                            .nombre
-                            .trim()
-                            .eq_ignore_ascii_case(cmd.categoria_id.trim())
-                    {
-                        categoria_info = Some((cat.nombre.clone(), cat.tipo));
-                        break;
-                    }
-                }
-            }
-        }
+        let categoria = if let Some(categoria) = categorias
+            .iter()
+            .find(|categoria| categoria.id == entrada_categoria)
+        {
+            categoria
+        } else {
+            let nombre = dominio::normalizar_texto(entrada_categoria);
+            let mut coincidencias = categorias.iter().filter(|categoria| {
+                !categoria.archivada && dominio::normalizar_texto(&categoria.nombre) == nombre
+            });
 
-        let (categoria_nombre, categoria_tipo) =
-            categoria_info.ok_or_else(|| ErrorAplicacion::Validacion {
+            let categoria = coincidencias
+                .next()
+                .ok_or_else(|| ErrorAplicacion::Validacion {
+                    campo: "categoria_id",
+                    mensaje: "La categoría indicada no existe.".into(),
+                })?;
+
+            if coincidencias.next().is_some() {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "categoria_id",
+                    mensaje:
+                        "Hay varias categorías con ese nombre. Selecciona una por su identificador."
+                            .into(),
+                });
+            }
+
+            categoria
+        };
+
+        if categoria.archivada {
+            return Err(ErrorAplicacion::Validacion {
                 campo: "categoria_id",
-                mensaje: format!(
-                    "La categoría '{}' no existe en el catálogo",
-                    cmd.categoria_id
-                ),
-            })?;
+                mensaje: "La categoría está archivada. Selecciona una categoría activa.".into(),
+            });
+        }
 
+        let categoria_id = categoria.id.clone();
+        let categoria_nombre = categoria.nombre.clone();
+        let categoria_tipo = categoria.tipo;
         let tipo_valido = matches!(
             (tipo, categoria_tipo),
             (TipoMovimiento::Ingreso, TipoCategoria::Ingreso)
@@ -190,7 +194,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
             cuenta_id,
             tipo,
             monto,
-            categoria_id: cmd.categoria_id.trim().to_string(),
+            categoria_id: categoria_id.clone(),
             descripcion: descripcion.clone(),
             fecha: cmd.fecha,
             timestamp,
@@ -198,7 +202,14 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
         };
 
         self.repo
-            .guardar_evento(&EventoLibro::MovimientoRegistrado(evento_mov))?;
+            .guardar_evento(&EventoLibro::MovimientoRegistrado(evento_mov.clone()))?;
+
+        let (avisos_presupuesto, advertencia_presupuesto) =
+            super::gestionar_presupuestos::avisos_del_movimiento(
+                &*self.repo,
+                &eventos,
+                &evento_mov,
+            );
 
         Ok(MovimientoDetalleDto {
             id: movimiento_id.to_string(),
@@ -207,7 +218,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
             monto_vigente: monto.cantidad,
             monto_formateado: formatear_monto(monto.cantidad, monto.moneda),
             monto_vigente_formateado: None,
-            categoria_id: cmd.categoria_id.trim().to_string(),
+            categoria_id: categoria_id.clone(),
             categoria_nombre,
             descripcion,
             fecha: cmd.fecha,
@@ -215,6 +226,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
             fecha_registro: timestamp.to_rfc3339(),
             movimiento_original_id: None,
             es_de_grupo: false,
+            avisos_presupuesto,
+            advertencia_presupuesto,
             grupo_id: None,
         })
     }

@@ -4,14 +4,14 @@
 
 use rust_decimal::{prelude::ToPrimitive, Decimal, RoundingStrategy};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EstadoPresupuesto {
     EnOrden,
     CercaDelLimite,
     Excedido { monto_excedido: Decimal },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AvisoPresupuesto {
     CercaDelLimite,
     Excedido { monto_excedido: Decimal },
