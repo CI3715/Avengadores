@@ -1,9 +1,62 @@
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aplicacion::dtos::ErrorValidacionDto;
+
+/// Cuerpo JSON de GET /ping (Entrega 1).
+#[derive(Debug, Serialize, Deserialize)]
+struct RespuestaPing {
+    estado: String,
+    mensaje: String,
+    version: String,
+    timestamp: String,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum TipoErrorPing {
+    Http,
+    Timeout,
+    RespuestaInvalida,
+    Conexion,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorPing {
+    tipo: TipoErrorPing,
+    #[serde(flatten)]
+    detalle: ErrorValidacionDto,
+}
+
+impl ErrorPing {
+    fn nuevo(tipo: TipoErrorPing, mensaje: impl Into<String>) -> Self {
+        Self {
+            tipo,
+            detalle: ErrorValidacionDto {
+                campo: "servidor".into(),
+                mensaje: mensaje.into(),
+            },
+        }
+    }
+
+    fn timeout() -> Self {
+        Self::nuevo(
+            TipoErrorPing::Timeout,
+            "Se agotó el tiempo de espera del servidor central.",
+        )
+    }
+}
+
+/// Resultado del comando ping_servidor. El código se conserva si llegaron cabeceras HTTP.
+#[derive(Debug, Serialize)]
+pub struct ResultadoPingDto {
+    datos: Option<RespuestaPing>,
+    codigo_http: Option<u16>,
+    latencia_ms: u128,
+    error: Option<ErrorPing>,
+}
 
 /// Payload para el registro de un nuevo usuario en el servidor central (RF-SOC-01).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -153,6 +206,53 @@ impl ClienteServidor {
 
     pub fn url_base(&self) -> &str {
         &self.url_base
+    }
+
+    /// Verifica la conexión con GET /ping sin enviar credenciales.
+    pub async fn ping(&self) -> ResultadoPingDto {
+        let url = format!("{}/ping", self.url_base.trim_end_matches('/'));
+        let inicio = Instant::now();
+        let (codigo_http, resultado) = match self.http.get(url).send().await {
+            Ok(respuesta) => {
+                let status = respuesta.status();
+                let codigo = status.as_u16();
+                let resultado = if status == StatusCode::OK {
+                    match respuesta.json::<RespuestaPing>().await {
+                        Ok(datos) => Ok(datos),
+                        Err(error) if error.is_timeout() => Err(ErrorPing::timeout()),
+                        Err(_) => Err(ErrorPing::nuevo(
+                            TipoErrorPing::RespuestaInvalida,
+                            "El servidor central devolvió una respuesta de ping inválida.",
+                        )),
+                    }
+                } else {
+                    Err(ErrorPing::nuevo(
+                        TipoErrorPing::Http,
+                        format!("El servidor central respondió con HTTP {codigo} al verificar la conexión."),
+                    ))
+                };
+                (Some(codigo), resultado)
+            }
+            Err(error) if error.is_timeout() => (None, Err(ErrorPing::timeout())),
+            Err(_) => (
+                None,
+                Err(ErrorPing::nuevo(
+                    TipoErrorPing::Conexion,
+                    "No se pudo conectar con el servidor central.",
+                )),
+            ),
+        };
+
+        let (datos, error) = match resultado {
+            Ok(datos) => (Some(datos), None),
+            Err(error) => (None, Some(error)),
+        };
+        ResultadoPingDto {
+            datos,
+            codigo_http,
+            latencia_ms: inicio.elapsed().as_millis(),
+            error,
+        }
     }
 
     /// Llama al endpoint POST /usuarios para registrar una cuenta en el servidor (RF-SOC-01).
@@ -497,6 +597,141 @@ impl ClienteServidor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{Ipv4Addr, TcpListener};
+    use std::thread;
+
+    const CUERPO_PING: &str = r#"{"estado":"ok","mensaje":"Servidor de prueba","version":"0.0.1-prueba","timestamp":"2026-11-01T10:00:00Z"}"#;
+
+    fn atender_ping(listener: &TcpListener, status: &str, cuerpo: &str, demora_cuerpo: Duration) {
+        let (mut conexion, _) = listener.accept().unwrap();
+        conexion
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut lector = BufReader::new(&conexion);
+        let mut linea = String::new();
+        lector.read_line(&mut linea).unwrap();
+        assert_eq!(linea.trim_end(), "GET /ping HTTP/1.1");
+        loop {
+            linea.clear();
+            assert_ne!(lector.read_line(&mut linea).unwrap(), 0);
+            if linea == "\r\n" {
+                break;
+            }
+            assert!(!linea.to_ascii_lowercase().starts_with("authorization:"));
+        }
+        write!(
+            conexion,
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            cuerpo.len()
+        )
+        .unwrap();
+        if demora_cuerpo.is_zero() {
+            conexion.write_all(cuerpo.as_bytes()).unwrap();
+        } else {
+            // Mantiene el cuerpo pendiente después de enviar las cabeceras.
+            thread::sleep(demora_cuerpo);
+        }
+    }
+
+    fn probar_ping_http(
+        status: &'static str,
+        cuerpo: &'static str,
+        demora_cuerpo: Duration,
+    ) -> ResultadoPingDto {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let cliente = ClienteServidor::nuevo(format!("http://{}/", listener.local_addr().unwrap()));
+        let servidor =
+            thread::spawn(move || atender_ping(&listener, status, cuerpo, demora_cuerpo));
+        let resultado = tauri::async_runtime::block_on(cliente.ping());
+        servidor.join().unwrap();
+        resultado
+    }
+
+    #[test]
+    fn ping_reintenta_con_el_mismo_cliente_despues_de_un_error_http() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let cliente = ClienteServidor::nuevo(format!("http://{}", listener.local_addr().unwrap()));
+        let servidor = thread::spawn(move || {
+            atender_ping(&listener, "503 Service Unavailable", "", Duration::ZERO);
+            atender_ping(&listener, "200 OK", CUERPO_PING, Duration::ZERO);
+        });
+
+        let (primer_intento, reintento) =
+            tauri::async_runtime::block_on(async { (cliente.ping().await, cliente.ping().await) });
+        servidor.join().unwrap();
+
+        assert_eq!(primer_intento.codigo_http, Some(503));
+        assert!(primer_intento.datos.is_none());
+        assert_eq!(primer_intento.error.unwrap().tipo, TipoErrorPing::Http);
+        assert_eq!(reintento.codigo_http, Some(200));
+        assert!(reintento.error.is_none());
+        assert_eq!(reintento.datos.unwrap().mensaje, "Servidor de prueba");
+    }
+
+    #[test]
+    fn ping_conserva_cuerpo_codigo_y_latencia_del_servidor_configurado() {
+        let resultado = probar_ping_http("200 OK", CUERPO_PING, Duration::ZERO);
+        let json = serde_json::to_value(resultado).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "datos": serde_json::from_str::<serde_json::Value>(CUERPO_PING).unwrap(),
+                "codigo_http": 200,
+                "latencia_ms": json["latencia_ms"].as_u64().unwrap(),
+                "error": null,
+            })
+        );
+    }
+
+    #[test]
+    fn ping_conserva_codigo_del_error_http() {
+        let resultado = probar_ping_http("503 Service Unavailable", "", Duration::ZERO);
+        assert_eq!(resultado.codigo_http, Some(503));
+        assert!(resultado.datos.is_none());
+        let error = serde_json::to_value(resultado.error.unwrap()).unwrap();
+        assert_eq!(
+            error,
+            serde_json::json!({
+                "tipo": "http",
+                "campo": "servidor",
+                "mensaje": "El servidor central respondió con HTTP 503 al verificar la conexión.",
+            })
+        );
+    }
+
+    #[test]
+    fn ping_rechaza_cuerpo_invalido_con_http_200() {
+        let resultado = probar_ping_http("200 OK", r#"{"estado":"ok"}"#, Duration::ZERO);
+        assert_eq!(resultado.codigo_http, Some(200));
+        assert!(resultado.datos.is_none());
+        assert_eq!(
+            resultado.error.unwrap().tipo,
+            TipoErrorPing::RespuestaInvalida
+        );
+    }
+
+    #[test]
+    fn ping_distingue_timeout_durante_la_lectura_del_cuerpo() {
+        let resultado = probar_ping_http("200 OK", CUERPO_PING, Duration::from_secs(6));
+        assert_eq!(resultado.codigo_http, Some(200));
+        assert!(resultado.datos.is_none());
+        assert!(resultado.latencia_ms >= 4_000);
+        assert_eq!(resultado.error.unwrap().tipo, TipoErrorPing::Timeout);
+    }
+
+    #[test]
+    fn ping_sin_servidor_devuelve_codigo_http_nulo() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let cliente = ClienteServidor::nuevo(format!("http://{}", listener.local_addr().unwrap()));
+        drop(listener);
+
+        let json = serde_json::to_value(tauri::async_runtime::block_on(cliente.ping())).unwrap();
+        assert!(json["datos"].is_null());
+        assert!(json["codigo_http"].is_null());
+        assert_eq!(json["error"]["tipo"], "conexion");
+        assert!(json["latencia_ms"].is_u64());
+    }
 
     #[test]
     fn test_cliente_servidor_url_base_y_default() {

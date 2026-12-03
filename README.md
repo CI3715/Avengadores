@@ -34,11 +34,13 @@ El servidor central colaborativo (`server_cc`) se configura mediante variables d
 | `JWT_SECRET` | **Obligatorio** (sin default) | Secreto criptográfico para firma HMAC-SHA256 de tokens de sesión JWT (RES-07). Debe tener al menos 32 caracteres aleatorios. **El servidor falla de inmediato en el arranque si esta variable no está definida.** |
 | `JWT_EXPIRACION_MINUTOS` | `60` | Tiempo de vida de los tokens JWT de sesión en minutos (usar `1` para demostraciones de expiración). |
 
-### Variables de Entorno en el Frontend (`tauri-app`)
+### Variable de entorno del cliente Tauri (`tauri-app`)
 
 | Variable | Tipo / Valor por defecto | Descripción |
 |---|---|---|
-| `SERVER_URL` / `VITE_SERVER_URL` | `http://127.0.0.1:3000` | URL base del servidor `server_cc` consumida por el cliente Tauri para autenticación, amistades y grupos colaborativos. |
+| `SERVER_URL` | `http://127.0.0.1:3000` | URL base que el cliente HTTP de Rust comparte entre el ping, la autenticación y las funciones colaborativas. Se define en el entorno del proceso Tauri. |
+
+Para verificar el ping desde **Estado del servidor**, consulta la [corrección de la Entrega 1](docs/correccion-entrega-1-ping.md#demostración-local).
 
 ---
 
