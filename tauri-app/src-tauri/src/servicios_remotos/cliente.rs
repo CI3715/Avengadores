@@ -603,42 +603,70 @@ mod tests {
 
     const CUERPO_PING: &str = r#"{"estado":"ok","mensaje":"Servidor de prueba","version":"0.0.1-prueba","timestamp":"2026-11-01T10:00:00Z"}"#;
 
-    fn probar_ping_http(status: &str, cuerpo: &str, demora_cuerpo: Duration) -> ResultadoPingDto {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let cliente = ClienteServidor::nuevo(format!("http://{}/", listener.local_addr().unwrap()));
-        let cabeceras = format!(
+    fn atender_ping(listener: &TcpListener, status: &str, cuerpo: &str, demora_cuerpo: Duration) {
+        let (mut conexion, _) = listener.accept().unwrap();
+        conexion
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut lector = BufReader::new(&conexion);
+        let mut linea = String::new();
+        lector.read_line(&mut linea).unwrap();
+        assert_eq!(linea.trim_end(), "GET /ping HTTP/1.1");
+        loop {
+            linea.clear();
+            assert_ne!(lector.read_line(&mut linea).unwrap(), 0);
+            if linea == "\r\n" {
+                break;
+            }
+            assert!(!linea.to_ascii_lowercase().starts_with("authorization:"));
+        }
+        write!(
+            conexion,
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             cuerpo.len()
-        );
-        let cuerpo = cuerpo.as_bytes().to_vec();
-        let servidor = thread::spawn(move || {
-            let (mut conexion, _) = listener.accept().unwrap();
-            conexion
-                .set_read_timeout(Some(Duration::from_secs(5)))
-                .unwrap();
-            let mut lector = BufReader::new(&conexion);
-            let mut linea = String::new();
-            lector.read_line(&mut linea).unwrap();
-            assert_eq!(linea.trim_end(), "GET /ping HTTP/1.1");
-            loop {
-                linea.clear();
-                assert_ne!(lector.read_line(&mut linea).unwrap(), 0);
-                if linea == "\r\n" {
-                    break;
-                }
-                assert!(!linea.to_ascii_lowercase().starts_with("authorization:"));
-            }
-            conexion.write_all(cabeceras.as_bytes()).unwrap();
-            if demora_cuerpo.is_zero() {
-                conexion.write_all(&cuerpo).unwrap();
-            } else {
-                // Mantiene el cuerpo pendiente después de enviar las cabeceras.
-                thread::sleep(demora_cuerpo);
-            }
-        });
+        )
+        .unwrap();
+        if demora_cuerpo.is_zero() {
+            conexion.write_all(cuerpo.as_bytes()).unwrap();
+        } else {
+            // Mantiene el cuerpo pendiente después de enviar las cabeceras.
+            thread::sleep(demora_cuerpo);
+        }
+    }
+
+    fn probar_ping_http(
+        status: &'static str,
+        cuerpo: &'static str,
+        demora_cuerpo: Duration,
+    ) -> ResultadoPingDto {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let cliente = ClienteServidor::nuevo(format!("http://{}/", listener.local_addr().unwrap()));
+        let servidor =
+            thread::spawn(move || atender_ping(&listener, status, cuerpo, demora_cuerpo));
         let resultado = tauri::async_runtime::block_on(cliente.ping());
         servidor.join().unwrap();
         resultado
+    }
+
+    #[test]
+    fn ping_reintenta_con_el_mismo_cliente_despues_de_un_error_http() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let cliente = ClienteServidor::nuevo(format!("http://{}", listener.local_addr().unwrap()));
+        let servidor = thread::spawn(move || {
+            atender_ping(&listener, "503 Service Unavailable", "", Duration::ZERO);
+            atender_ping(&listener, "200 OK", CUERPO_PING, Duration::ZERO);
+        });
+
+        let (primer_intento, reintento) =
+            tauri::async_runtime::block_on(async { (cliente.ping().await, cliente.ping().await) });
+        servidor.join().unwrap();
+
+        assert_eq!(primer_intento.codigo_http, Some(503));
+        assert!(primer_intento.datos.is_none());
+        assert_eq!(primer_intento.error.unwrap().tipo, TipoErrorPing::Http);
+        assert_eq!(reintento.codigo_http, Some(200));
+        assert!(reintento.error.is_none());
+        assert_eq!(reintento.datos.unwrap().mensaje, "Servidor de prueba");
     }
 
     #[test]

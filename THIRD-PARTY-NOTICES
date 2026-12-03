@@ -29,5 +29,4 @@ Todas las dependencias directas de Rust y Node.js/TypeScript son compatibles con
 | :--- | :--- | :--- |
 | `react`, `react-dom` | Interfaz de usuario declarativa | MIT |
 | `@tauri-apps/api`, `@tauri-apps/plugin-*` | Puente IPC `invoke()` y diálogos nativos | Apache-2.0 / MIT |
-| `axios` | Cliente HTTP (en migración hacia `invoke()`) | MIT |
 | `vite`, `typescript` | Empaquetado estático y tipado | MIT / Apache-2.0 |
