@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
@@ -24,6 +24,11 @@ interface ConsultaMes {
   error: ErrorApp | null;
 }
 
+const MESES = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
+
 function obtenerMesActual() {
   // Rust también determina el mes vigente con el reloj UTC.
   return new Date().toISOString().slice(0, 7);
@@ -44,6 +49,12 @@ export default function PresupuestosPantalla() {
   const { monedaBase, cargando: cargandoMoneda, error: errorMoneda } = useMonedaBase();
   const periodo = mesConsultado ?? mesActual;
   const viendoActual = mesConsultado === null;
+  const [anioActual, numeroMesActual] = mesActual.split("-");
+  const [anioEntrada, numeroMesEntrada] = (mesEntrada ?? periodo).split("-");
+  const opcionesAnio = useMemo(() => Array.from({ length: Number(anioActual) }, (_, indice) => {
+    const anio = String(Number(anioActual) - indice).padStart(4, "0");
+    return <option key={anio} value={anio}>{anio}</option>;
+  }), [anioActual]);
 
   useEffect(() => {
     function revisarMes() {
@@ -104,6 +115,12 @@ export default function PresupuestosPantalla() {
     solicitarMes(solicitado === vigente ? null : solicitado, vigente);
   }
 
+  function cambiarAnio(anio: string) {
+    const mes = anio === anioActual && numeroMesEntrada > numeroMesActual ? numeroMesActual : numeroMesEntrada;
+    setMesEntrada(`${anio}-${mes}`);
+    setErrorMes(null);
+  }
+
   function alGuardar(texto: string) {
     setAccion(null);
     setMensaje(texto);
@@ -116,15 +133,22 @@ export default function PresupuestosPantalla() {
       <div className="page-contenido">
         <section className="tarjeta presupuesto-periodo" aria-label="Mes del presupuesto">
           <form className="presupuesto-filtro" onSubmit={consultar} noValidate>
-            <CampoFormulario etiqueta="Consultar mes" htmlFor="presupuesto-mes" error={errorMes}>
-              <input
+            <CampoFormulario etiqueta="Mes" htmlFor="presupuesto-mes" error={errorMes}>
+              <select
                 id="presupuesto-mes"
-                type="month"
-                max={mesActual}
-                placeholder="AAAA-MM"
-                value={mesEntrada ?? periodo}
-                onChange={(e) => { setMesEntrada(e.target.value); setErrorMes(null); }}
-              />
+                value={numeroMesEntrada}
+                onChange={(e) => { setMesEntrada(`${anioEntrada}-${e.target.value}`); setErrorMes(null); }}
+              >
+                {MESES.map((nombre, indice) => {
+                  const mes = String(indice + 1).padStart(2, "0");
+                  return <option key={mes} value={mes} disabled={anioEntrada === anioActual && mes > numeroMesActual}>{nombre}</option>;
+                })}
+              </select>
+            </CampoFormulario>
+            <CampoFormulario etiqueta="Año" htmlFor="presupuesto-anio">
+              <select id="presupuesto-anio" value={anioEntrada} onChange={(e) => cambiarAnio(e.target.value)}>
+                {opcionesAnio}
+              </select>
             </CampoFormulario>
             <button type="submit" className="boton boton--secundario">Consultar</button>
           </form>

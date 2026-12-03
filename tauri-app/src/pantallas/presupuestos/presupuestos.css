@@ -23,7 +23,7 @@
   align-items: flex-end;
 }
 
-.presupuesto-filtro .campo input {
+.presupuesto-filtro .campo select {
   width: auto;
 }
 
