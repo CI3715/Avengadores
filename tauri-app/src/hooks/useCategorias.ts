@@ -7,26 +7,26 @@ import { crearCategoria as crearCategoriaServicio, listarCategorias } from "../s
 import type { CategoriaDto, CrearCategoriaPayload } from "../tipos/categoria";
 import type { ErrorApp } from "../tipos/errores";
 
-export function useCategorias() {
+export function useCategorias(incluirArchivadas = false) {
   const [categorias, setCategorias] = useState<CategoriaDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<ErrorApp | null>(null);
 
-  // Pide al núcleo la lista completa de categorías
+  // Pide al núcleo el catálogo con el filtro de archivadas solicitado.
   const iniciarConsulta = useUltimaConsulta();
   const recargar = useCallback(async () => {
     const esUltima = iniciarConsulta();
     setCargando(true);
     setError(null);
     try {
-      const respuesta = await listarCategorias();
+      const respuesta = await listarCategorias(incluirArchivadas);
       if (esUltima()) setCategorias(respuesta);
     } catch (e) {
       if (esUltima()) setError(e as ErrorApp);
     } finally {
       if (esUltima()) setCargando(false);
     }
-  }, [iniciarConsulta]);
+  }, [incluirArchivadas, iniciarConsulta]);
 
   // Carga las categorías al montar el componente que usa el hook
   useEffect(() => {
