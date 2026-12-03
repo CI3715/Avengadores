@@ -7,8 +7,12 @@
 import { useState } from "react";
 import Icono from "../../componentes/comunes/Icono";
 import MensajeError from "../../componentes/comunes/MensajeError";
+import { useCategorias } from "../../hooks/useCategorias";
 import { useCuentaDelGrupo } from "../../hooks/useCuentaDelGrupo";
+import { opcionesCategoria } from "../categorias/opcionesCategoria";
 import type { ErrorApp } from "../../tipos/errores";
+
+const CATEGORIA_PREDETERMINADA = "cat-otros";
 
 interface MiCuentaDelGrupoProps {
   grupoId: string;
@@ -27,9 +31,17 @@ function MiCuentaDelGrupo({
   onIrAMisCuentas,
   onIrASincronizacion,
 }: MiCuentaDelGrupoProps) {
-  const { cuentas, cuentaId, partes, error, recargar, elegir } = useCuentaDelGrupo(grupoId, moneda);
+  const {
+    cuentas, cuentaId, partes, error, recargar, elegir,
+    categoriaId, errorCategoria, recargarCategoria, elegirCategoria,
+  } = useCuentaDelGrupo(grupoId, moneda);
+  const {
+    categorias, cargando: cargandoCategorias, error: errorCatalogo, recargar: recargarCatalogo,
+  } = useCategorias(true);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
+  const [guardandoCategoria, setGuardandoCategoria] = useState(false);
+  const [errorGuardarCategoria, setErrorGuardarCategoria] = useState<string | null>(null);
 
   async function alElegir(nuevaCuentaId: string) {
     const cuenta = cuentas?.find((c) => c.id === nuevaCuentaId);
@@ -49,6 +61,25 @@ function MiCuentaDelGrupo({
       setGuardando(false);
     }
   }
+
+  async function alElegirCategoria(id: string) {
+    setGuardandoCategoria(true);
+    setErrorGuardarCategoria(null);
+    try {
+      await elegirCategoria(id === CATEGORIA_PREDETERMINADA ? null : id);
+      onAviso("Categoría de futuras cuotas guardada.");
+    } catch (e) {
+      setErrorGuardarCategoria((e as ErrorApp).mensaje);
+    } finally {
+      setGuardandoCategoria(false);
+    }
+  }
+
+  const opcionesGasto = opcionesCategoria(categorias, "gasto");
+  const categoriaGuardada = categorias.find((categoria) => categoria.id === categoriaId);
+  const valorCategoria = opcionesGasto.some((opcion) => opcion.id === categoriaId) ? categoriaId ?? "" : "";
+  const cargandoCategoria = cargandoCategorias || categoriaId === null;
+  const preferenciaNoDisponible = !cargandoCategoria && !valorCategoria;
 
   const sinCuentas = cuentas !== null && cuentas.length === 0;
   // Si la cuenta elegida ya no aparece entre las que sirven, el selector queda sin elección
@@ -146,6 +177,51 @@ function MiCuentaDelGrupo({
 
       {errorGuardar && <MensajeError mensaje={errorGuardar} />}
       {contenido}
+
+      <div className="mi-cuenta-grupo mi-cuenta-grupo-categoria">
+        <span className="mi-cuenta-grupo-icono">
+          <Icono nombre="carpeta" tamano={26} />
+        </span>
+        <div className="mi-cuenta-grupo-campo">
+          <label htmlFor={`categoria-grupo-${grupoId}`}>Categoría para futuras cuotas</label>
+          {errorCategoria ? (
+            <MensajeError mensaje={errorCategoria.mensaje} onReintentar={recargarCategoria} />
+          ) : errorCatalogo ? (
+            <MensajeError mensaje={errorCatalogo.mensaje} onReintentar={recargarCatalogo} />
+          ) : (
+            <select
+              id={`categoria-grupo-${grupoId}`}
+              value={valorCategoria}
+              onChange={(e) => alElegirCategoria(e.target.value)}
+              disabled={cargandoCategoria || guardandoCategoria}
+              aria-busy={cargandoCategoria || guardandoCategoria}
+              aria-describedby={`categoria-grupo-ayuda-${grupoId}`}
+            >
+              <option value="" disabled>
+                {cargandoCategoria ? "Cargando categorías…" : "Selecciona una categoría de gasto"}
+              </option>
+              {opcionesGasto.map((opcion) => (
+                <option key={opcion.id} value={opcion.id}>
+                  {opcion.id === CATEGORIA_PREDETERMINADA ? "Otros gastos (predeterminada)" : opcion.etiqueta}
+                </option>
+              ))}
+            </select>
+          )}
+          <small id={`categoria-grupo-ayuda-${grupoId}`}>
+            La elección se guarda en este dispositivo y solo afecta a las próximas cuotas que se registren.
+          </small>
+          {!errorCategoria && !errorCatalogo && preferenciaNoDisponible && (
+            <small role="status">
+              {categoriaGuardada?.archivada
+                ? `«${categoriaGuardada.nombre}» está archivada.`
+                : "La categoría guardada ya no está disponible."}{" "}
+              Las próximas cuotas usarán Otros gastos hasta que elijas otra categoría.
+            </small>
+          )}
+          {guardandoCategoria && <small role="status">Guardando categoría…</small>}
+          {errorGuardarCategoria && <MensajeError mensaje={errorGuardarCategoria} />}
+        </div>
+      </div>
     </section>
   );
 }

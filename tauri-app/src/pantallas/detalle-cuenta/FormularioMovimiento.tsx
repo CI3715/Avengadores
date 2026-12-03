@@ -12,7 +12,9 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
 import SelectorTipoMovimiento from "./SelectorTipoMovimiento";
 import FormularioNuevaCategoria from "../categorias/FormularioNuevaCategoria";
+import { opcionesCategoria } from "../categorias/opcionesCategoria";
 import { useCategorias } from "../../hooks/useCategorias";
+import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
@@ -94,14 +96,18 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
   const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
   const [monto, setMonto] = useState("");
   const [fecha, setFecha] = useState(fechaDeHoy());
-  const [categoriaId, setCategoriaId] = useState("");
+  const [categoriaManualId, setCategoriaManualId] = useState<string | null>(null);
   const [nota, setNota] = useState("");
 
-  // Solo las categorías del tipo del movimiento: un gasto usa categorías de gasto y un ingreso, de ingreso.
-  // Si la elegida es del otro tipo (porque se cambió de Gasto a Ingreso), queda sin elegir.
   const tipoCategoria: TipoCategoria = tipo === "Gasto" ? "gasto" : "ingreso";
-  const categoriasDelTipo = categorias.filter((c) => c.tipo === tipoCategoria);
-  const categoriaElegida = categoriasDelTipo.some((c) => c.id === categoriaId) ? categoriaId : "";
+  const opciones = opcionesCategoria(categorias, tipoCategoria);
+  const { sugerencia, cargando: buscandoSugerencia } = useSugerenciaCategoria({
+    texto: nota,
+    habilitada: tipo === "Gasto",
+  });
+  const sugerida = sugerencia && opciones.find((opcion) => opcion.id === (sugerencia.subcategoriaId ?? sugerencia.categoriaId));
+  const candidataId = categoriaManualId ?? sugerida?.id ?? "";
+  const categoriaElegida = opciones.some((opcion) => opcion.id === candidataId) ? candidataId : "";
 
   // Errores y estado del envío
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
@@ -226,6 +232,10 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
           <SelectorTipoMovimiento
             valor={tipo}
             onCambiar={(nuevo) => {
+              if (nuevo !== tipo) {
+                setCategoriaManualId(null);
+                setCreandoCategoria(false);
+              }
               setTipo(nuevo);
               limpiarError("tipo");
             }}
@@ -274,7 +284,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               id="movimiento-categoria"
               value={categoriaElegida}
               onChange={(e) => {
-                setCategoriaId(e.target.value);
+                setCategoriaManualId(e.target.value);
                 limpiarError("categoria");
               }}
               disabled={guardando || cargandoCategorias}
@@ -283,13 +293,21 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               <option value="">
                 {cargandoCategorias ? "Cargando categorías…" : `Elige una categoría de ${tipoCategoria}`}
               </option>
-              {categoriasDelTipo.map((categoria) => (
-                <option key={categoria.id} value={categoria.id}>
-                  {categoria.nombre}
+              {opciones.map((opcion) => (
+                <option key={opcion.id} value={opcion.id}>
+                  {opcion.etiqueta}
                 </option>
               ))}
             </select>
           </CampoFormulario>
+
+          {buscandoSugerencia && <p className="campo-mensaje" role="status">Buscando sugerencia…</p>}
+          {sugerida && sugerencia && (
+            <p className="campo-mensaje" role="status">
+              <span className="insignia insignia--base">Sugerida</span>
+              <span><strong>{sugerida.etiqueta}</strong> · {sugerencia.motivo}</span>
+            </p>
+          )}
 
           {creandoCategoria ? (
             // Mini formulario: al crear, la categoría nueva queda elegida en el selector
@@ -297,7 +315,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               tipo={tipoCategoria}
               onCrear={crearCategoria}
               onCreada={(categoria) => {
-                setCategoriaId(categoria.id);
+                setCategoriaManualId(categoria.id);
                 limpiarError("categoria");
                 setCreandoCategoria(false);
               }}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { sugerirCategoriaLocal } from "../servicios/categorias";
 import type { SugerenciaCategoria } from "../tipos/sugerenciasTipos";
 
@@ -13,41 +13,37 @@ export function useSugerenciaCategoria({
   habilitada,
   debounceMs = 80,
 }: OpcionesSugerencia) {
-  const [sugerencia, setSugerencia] = useState<SugerenciaCategoria | null>(null);
-  const [cargando, setCargando] = useState(false);
-  const peticionIdRef = useRef(0);
+  const textoConsulta = texto.trim();
+  const activa = habilitada && textoConsulta !== "";
+  const [respuesta, setRespuesta] = useState<{
+    texto: string;
+    sugerencia: SugerenciaCategoria | null;
+  } | null>(null);
 
   useEffect(() => {
-    const idActual = ++peticionIdRef.current;
+    setRespuesta(null);
+    if (!activa) return;
 
-    if (!habilitada || !texto.trim()) {
-      setSugerencia(null);
-      setCargando(false);
-      return;
-    }
-
-    setCargando(true);
+    let vigente = true;
     const timer = window.setTimeout(async () => {
+      let sugerencia: SugerenciaCategoria | null = null;
       try {
-        const resultado = await sugerirCategoriaLocal({ texto });
-        if (peticionIdRef.current === idActual) {
-          setSugerencia(resultado);
-        }
+        sugerencia = await sugerirCategoriaLocal({ texto: textoConsulta });
       } catch {
-        if (peticionIdRef.current === idActual) {
-          setSugerencia(null);
-        }
-      } finally {
-        if (peticionIdRef.current === idActual) {
-          setCargando(false);
-        }
+        // La selección manual sigue disponible si falla la sugerencia.
       }
+      if (vigente) setRespuesta({ texto: textoConsulta, sugerencia });
     }, debounceMs);
 
     return () => {
+      vigente = false;
       window.clearTimeout(timer);
     };
-  }, [texto, habilitada, debounceMs]);
+  }, [activa, textoConsulta, debounceMs]);
 
-  return { sugerencia, cargando };
+  const actual = activa && respuesta?.texto === textoConsulta;
+  return {
+    sugerencia: actual ? respuesta.sugerencia : null,
+    cargando: activa && !actual,
+  };
 }
