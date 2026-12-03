@@ -1,7 +1,7 @@
 // useTasas.ts — Hook de las pantallas de tasas de cambio (Entrega 4).
 // Carga las tasas registradas (todas, o solo las de un par como "USD/VES") y expone
 // { tasas, cargando, error, recargar, registrarTasa, eliminarTasa }. Después de registrar o eliminar vuelve a pedir la lista al núcleo.
-import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useAlCambiarLibro, useAvisarCambioLibro } from "./useCambiosLibro";
 import { useUltimaConsulta } from "./useUltimaConsulta";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -13,6 +13,7 @@ import type { RegistrarTasaPayload, TasaDto, TasaHistorialDto } from "../tipos/t
 import type { ErrorApp } from "../tipos/errores";
 
 export function useTasas(par?: string) {
+  const avisarCambioLibro = useAvisarCambioLibro();
   const [historial, setHistorial] = useState<TasaHistorialDto[]>([]); // todas las tasas, en el orden del núcleo
   const [cargando, setCargando] = useState(true);              // true mientras se espera la respuesta
   const [error, setError] = useState<ErrorApp | null>(null);   // error para mostrar si la carga falla
@@ -45,19 +46,19 @@ export function useTasas(par?: string) {
   const registrarTasa = useCallback(
     async (payload: RegistrarTasaPayload): Promise<TasaDto> => {
       const tasa = await registrarTasaServicio(payload);
-      await recargar();
+      avisarCambioLibro("personal");
       return tasa;
     },
-    [recargar],
+    [avisarCambioLibro],
   );
 
   // Elimina una tasa y recarga la lista
   const eliminarTasa = useCallback(
     async (tasaId: string): Promise<void> => {
       await eliminarTasaServicio(tasaId);
-      await recargar();
+      avisarCambioLibro("personal");
     },
-    [recargar],
+    [avisarCambioLibro],
   );
 
   // Las eliminadas no se muestran; se conserva el orden del núcleo (la primera de cada par es la vigente)

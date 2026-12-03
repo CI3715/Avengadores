@@ -4,7 +4,7 @@
 // También se recarga solo cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
 import { obtenerDetalleCuenta } from "../servicios/cuentasServicio";
-import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useAlCambiarLibro, useAvisarCambioLibro } from "./useCambiosLibro";
 import { useUltimaConsulta } from "./useUltimaConsulta";
 import { corregirMovimiento as corregirMovimientoServicio } from "../servicios/movimientosServicio";
 import type { DetalleCuentaDto } from "../tipos/cuenta";
@@ -15,6 +15,7 @@ import type {
 import type { ErrorApp } from "../tipos/errores";
 
 export function useDetalleCuenta(cuentaId: string) {
+  const avisarCambioLibro = useAvisarCambioLibro();
   const [detalle, setDetalle] = useState<DetalleCuentaDto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<ErrorApp | null>(null);
@@ -48,10 +49,10 @@ export function useDetalleCuenta(cuentaId: string) {
   const corregirMovimiento = useCallback(
     async (payload: CorregirMovimientoPayload): Promise<MovimientoDetalleDto> => {
       const movimiento = await corregirMovimientoServicio(payload);
-      await recargar();
+      avisarCambioLibro("personal");
       return movimiento;
     },
-    [recargar],
+    [avisarCambioLibro],
   );
 
   return { detalle, cargando, error, recargar, corregirMovimiento };

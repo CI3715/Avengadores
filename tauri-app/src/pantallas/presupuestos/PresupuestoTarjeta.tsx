@@ -1,7 +1,7 @@
 import Icono from "../../componentes/comunes/Icono";
 import type { PresupuestoMesResumen } from "../../tipos/sugerenciasTipos";
 import type { AccionPresupuesto } from "./ModalPresupuesto";
-import { mostrarMes, mostrarMonto } from "./presentacionPresupuesto";
+import { mostrarMes, mostrarMonto, presentarEstadoPresupuesto } from "./presentacionPresupuesto";
 
 interface PresupuestoTarjetaProps {
   presupuesto: PresupuestoMesResumen;
@@ -15,13 +15,7 @@ export default function PresupuestoTarjeta({
   presupuesto, nombrePadre, mostrarAcciones, monedaDisponible, onAccion,
 }: PresupuestoTarjetaProps) {
   const { estado, porcentaje, gastado, moneda, tasas_faltantes } = presupuesto;
-  const excedido = typeof estado === "object" && estado !== null ? estado.Excedido.monto_excedido : null;
-  const etiqueta = estado === "EnOrden" ? "En orden"
-    : estado === "CercaDelLimite" ? "Cerca del límite"
-    : excedido !== null ? "Excedido" : "Avance no disponible";
-  const claseEstado = estado === "EnOrden" ? "en-orden"
-    : estado === "CercaDelLimite" ? "cerca"
-    : excedido !== null ? "excedido" : "sin-avance";
+  const { etiqueta, clase: claseEstado, excedido } = presentarEstadoPresupuesto(estado);
 
   return (
     <article className="tarjeta presupuesto-tarjeta">

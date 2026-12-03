@@ -48,17 +48,9 @@ function PatrimonioPantalla() {
     setErrorBase(null);
     try {
       await cambiarMonedaBase(codigo);
-      await recargar();
     } catch (e) {
       setErrorBase((e as ErrorApp).mensaje);
     }
-  }
-
-  // Registra la tasa que faltaba y vuelve a pedir el patrimonio para que aparezca el total
-  async function registrarTasaFaltante(...args: Parameters<typeof registrarTasa>) {
-    const tasa = await registrarTasa(...args);
-    await recargar();
-    return tasa;
   }
 
   const tasasUsadas = patrimonio?.tasas_utilizadas ?? [];
@@ -172,7 +164,7 @@ function PatrimonioPantalla() {
         <FormularioTasa
           origenInicial={faltante?.moneda_origen}
           destinoInicial={faltante?.moneda_destino ?? base}
-          onRegistrar={registrarTasaFaltante}
+          onRegistrar={registrarTasa}
           onCerrar={() => setRegistrandoTasa(false)}
         />
       )}

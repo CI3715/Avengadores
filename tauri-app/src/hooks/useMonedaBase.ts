@@ -2,7 +2,7 @@
 // Cambiar la moneda base no altera ningún saldo: solo la moneda en la que se presenta el total consolidado.
 import { useCallback, useEffect, useState } from "react";
 import { cambiarMonedaBase as cambiarMonedaBaseServicio, obtenerMonedaBase } from "../servicios/monedasServicio";
-import { useVersionLibro } from "./useCambiosLibro";
+import { useAvisarCambioLibro, useVersionLibro } from "./useCambiosLibro";
 import type { ErrorApp } from "../tipos/errores";
 
 export function useMonedaBase() {
@@ -11,6 +11,7 @@ export function useMonedaBase() {
   const [error, setError] = useState<ErrorApp | null>(null);
 
   const versionLibro = useVersionLibro("personal");
+  const avisarCambioLibro = useAvisarCambioLibro();
 
   // Lee la moneda base al montar o al incorporar eventos al libro.
   useEffect(() => {
@@ -40,7 +41,8 @@ export function useMonedaBase() {
   const cambiarMonedaBase = useCallback(async (codigo: string): Promise<void> => {
     await cambiarMonedaBaseServicio(codigo);
     setMonedaBase(codigo);
-  }, []);
+    avisarCambioLibro("personal");
+  }, [avisarCambioLibro]);
 
   return { monedaBase, cargando, error, cambiarMonedaBase };
 }

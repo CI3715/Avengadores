@@ -14,7 +14,6 @@ import { useMonedas } from "../../hooks/useMonedas";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
 import { fechaDeHoy } from "../../utilidades/fechas";
-import type { RegistrarTasaPayload } from "../../tipos/tasa";
 import type { GrupoTasas } from "./gruposTasa";
 import "./tasas.css";
 
@@ -27,24 +26,11 @@ function TasasPantalla({ onAbrirGrupo }: TasasPantallaProps) {
   const { monedas, cargando: cargandoMonedas, error: errorMonedas, recargar: recargarMonedas, crearMoneda } = useMonedas();
   const { monedaBase } = useMonedaBase();
   // Patrimonio de hoy: solo para saber qué tasas usó el núcleo y marcarlas "Usada en tu patrimonio"
-  const { patrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
+  const { patrimonio } = usePatrimonio(fechaDeHoy());
   const idsUsadas = new Set((patrimonio?.tasas_utilizadas ?? []).map((t) => t.tasa_id ?? ""));
 
   // Ventana abierta: "tasa" (Registrar tasa de cambio), "moneda" (Crear moneda) o ninguna
   const [ventana, setVentana] = useState<"tasa" | "moneda" | null>(null);
-
-  // Registra la tasa y vuelve a pedir el patrimonio, porque la nueva tasa puede pasar a ser la usada
-  async function registrarYActualizar(payload: RegistrarTasaPayload) {
-    const tasa = await registrarTasa(payload);
-    await recargarPatrimonio();
-    return tasa;
-  }
-
-  // Elimina la tasa y vuelve a pedir el patrimonio, porque puede haber dejado de usarse
-  async function eliminarYActualizar(tasaId: string) {
-    await eliminarTasa(tasaId);
-    await recargarPatrimonio();
-  }
 
   return (
     <>
@@ -63,7 +49,7 @@ function TasasPantalla({ onAbrirGrupo }: TasasPantallaProps) {
           cargando={cargando}
           onRegistrar={() => setVentana("tasa")}
           onAbrirGrupo={onAbrirGrupo}
-          onEliminar={eliminarYActualizar}
+          onEliminar={eliminarTasa}
         />
 
         {errorMonedas && <MensajeError mensaje={errorMonedas.mensaje} onReintentar={recargarMonedas} />}
@@ -77,7 +63,7 @@ function TasasPantalla({ onAbrirGrupo }: TasasPantallaProps) {
       </div>
 
       {/* Ventana "Registrar tasa de cambio"; al guardar, el hook recarga la tabla */}
-      {ventana === "tasa" && <FormularioTasa onRegistrar={registrarYActualizar} onCerrar={() => setVentana(null)} />}
+      {ventana === "tasa" && <FormularioTasa onRegistrar={registrarTasa} onCerrar={() => setVentana(null)} />}
 
       {/* Ventana "Crear moneda"; al guardar, el hook recarga el catálogo */}
       {ventana === "moneda" && <FormularioMoneda onCrear={crearMoneda} onCerrar={() => setVentana(null)} />}
