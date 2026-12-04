@@ -507,6 +507,10 @@
   gap: 16px;
 }
 
+.mi-cuenta-grupo-categoria {
+  margin-top: 16px;
+}
+
 .mi-cuenta-grupo-icono {
   display: flex;
   flex: none;

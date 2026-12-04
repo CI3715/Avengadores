@@ -2,9 +2,9 @@
 import { invocar } from "./invocar";
 import type { CategoriaDto, CrearCategoriaPayload } from "../tipos/categoria";
 
-// Pide al núcleo todas las categorías (de fábrica + personalizadas)
-export function listarCategorias(): Promise<CategoriaDto[]> {
-  return invocar<CategoriaDto[]>("listar_categorias");
+// Los selectores existentes cargan solo categorías activas por defecto.
+export function listarCategorias(incluirArchivadas = false): Promise<CategoriaDto[]> {
+  return invocar<CategoriaDto[]>("listar_categorias", { incluirArchivadas });
 }
 
 // Crea una categoría personalizada. Si el nombre está vacío o repetido, el núcleo lo rechaza

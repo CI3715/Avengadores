@@ -10,6 +10,9 @@ import Icono from "../../componentes/comunes/Icono";
 import ListaMovimientos from "./ListaMovimientos";
 import FormularioMovimiento from "./FormularioMovimiento";
 import FormularioCorreccion from "./FormularioCorreccion";
+import AvisosPresupuesto from "../presupuestos/AvisosPresupuesto";
+import { useAvisarCambioLibro } from "../../hooks/useCambiosLibro";
+import { registrarMovimiento } from "../../servicios/movimientosServicio";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
 import { useDetalleCuenta } from "../../hooks/useDetalleCuenta";
 import { useGrupos } from "../../hooks/useGrupos";
@@ -24,7 +27,14 @@ interface DetalleCuentaPantallaProps {
 }
 
 function DetalleCuentaPantalla({ cuentaId, onVolver, onAbrirGrupo }: DetalleCuentaPantallaProps) {
-  const { detalle, cargando, error, recargar, registrarMovimiento, corregirMovimiento } = useDetalleCuenta(cuentaId);
+  const { detalle, cargando, error, recargar, corregirMovimiento } = useDetalleCuenta(cuentaId);
+  const avisarCambioLibro = useAvisarCambioLibro();
+  const [movimientoRegistrado, setMovimientoRegistrado] = useState<MovimientoDetalleDto | null>(null);
+
+  function alRegistrar(movimiento: MovimientoDetalleDto) {
+    setMovimientoRegistrado(movimiento);
+    avisarCambioLibro("personal");
+  }
 
   // Solo si hay gastos de grupo y sesión se preguntan tus grupos (sin conexión simplemente no aparece "Ver en el grupo")
   const { estado: estadoSesion } = useSesion();
@@ -63,6 +73,13 @@ function DetalleCuentaPantalla({ cuentaId, onVolver, onAbrirGrupo }: DetalleCuen
           )}
         </div>
 
+        {movimientoRegistrado && (
+          <AvisosPresupuesto
+            movimiento={movimientoRegistrado}
+            errorRecarga={Boolean(error)}
+            onCerrar={() => setMovimientoRegistrado(null)}
+          />
+        )}
         {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
 
         {/* Solo en la primera carga; al recargar se sigue viendo el detalle anterior */}
@@ -97,6 +114,7 @@ function DetalleCuentaPantalla({ cuentaId, onVolver, onAbrirGrupo }: DetalleCuen
         <FormularioMovimiento
           cuenta={detalle}
           onRegistrar={registrarMovimiento}
+          onRegistrado={alRegistrar}
           onCerrar={() => setFormularioAbierto(false)}
         />
       )}

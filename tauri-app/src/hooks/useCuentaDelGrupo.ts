@@ -6,6 +6,7 @@
 // Expone elegir la cuenta: Rust la guarda solo aquí (el servidor nunca la conoce) y aplica en ese momento las partes pendientes.
 // Se recarga sola cuando la sincronización trae partes nuevas.
 import { useCallback, useEffect, useState } from "react";
+import { configurarCategoriaGrupo, obtenerCategoriaGrupo } from "../servicios/gruposServicio";
 import {
   asociarCuentaGrupo,
   cuentasParaGrupo,
@@ -25,6 +26,8 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
   const [cuentaId, setCuentaId] = useState<string | null>(null);
   const [partes, setPartes] = useState<PartePendienteDto[]>([]);
   const [error, setError] = useState<ErrorApp | null>(null);
+  const [categoriaId, setCategoriaId] = useState<string | null>(null);
+  const [errorCategoria, setErrorCategoria] = useState<ErrorApp | null>(null);
 
   const recargar = useCallback(async () => {
     if (!moneda) return;
@@ -48,6 +51,26 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
     recargar();
   }, [recargar]);
 
+  // La preferencia local se puede consultar incluso si aún no se ha elegido una cuenta.
+  const recargarCategoria = useCallback(async () => {
+    setErrorCategoria(null);
+    try {
+      const preferencia = await obtenerCategoriaGrupo(grupoId);
+      setCategoriaId(preferencia.categoriaId);
+    } catch (e) {
+      setErrorCategoria(e as ErrorApp);
+    }
+  }, [grupoId]);
+
+  useEffect(() => {
+    recargarCategoria();
+  }, [recargarCategoria]);
+
+  async function elegirCategoria(nuevaCategoriaId: string | null) {
+    const preferencia = await configurarCategoriaGrupo({ grupoId, categoriaId: nuevaCategoriaId });
+    setCategoriaId(preferencia.categoriaId);
+  }
+
   // Si la sincronización trajo partes de este grupo, se actualiza el aviso
   useAlCambiarLibro(recargar, "compartido");
 
@@ -67,5 +90,8 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
     [grupoId, avisarCambioLocal, refrescarEstado],
   );
 
-  return { cuentas, cuentaId, partes, error, recargar, elegir };
+  return {
+    cuentas, cuentaId, partes, error, recargar, elegir,
+    categoriaId, errorCategoria, recargarCategoria, elegirCategoria,
+  };
 }

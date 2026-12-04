@@ -11,10 +11,14 @@ export interface CategoriaDto {
   nombre: string;
   es_personalizada: boolean; // true si la creó el usuario
   tipo: TipoCategoria;
+  padre_id: string | null;
+  archivada: boolean;
+  tiene_nombre_duplicado: boolean;
 }
 
-// Datos que se envían a invoke('crear_categoria'); el tipo es obligatorio
+// Si se omite el tipo de una subcategoría, Rust lo hereda del padre.
 export interface CrearCategoriaPayload {
   nombre: string;
-  tipo: TipoCategoria;
+  tipo?: TipoCategoria;
+  padre_id?: string | null;
 }

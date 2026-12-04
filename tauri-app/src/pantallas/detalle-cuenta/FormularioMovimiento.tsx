@@ -12,13 +12,16 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Icono from "../../componentes/comunes/Icono";
 import SelectorTipoMovimiento from "./SelectorTipoMovimiento";
 import FormularioNuevaCategoria from "../categorias/FormularioNuevaCategoria";
+import { opcionesCategoria } from "../categorias/opcionesCategoria";
 import { useCategorias } from "../../hooks/useCategorias";
+import { useVersionLibro } from "../../hooks/useCambiosLibro";
+import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
 import type { TipoCategoria } from "../../tipos/categoria";
-import type { RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
+import type { MovimientoDetalleDto, RegistrarMovimientoPayload, TipoMovimiento } from "../../tipos/movimiento";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioMovimiento.css";
 
@@ -74,11 +77,12 @@ function desdeLista(cuenta: CuentaDto): CuentaDelMovimiento {
 interface FormularioMovimientoProps {
   cuenta?: DetalleCuentaDto; // cuenta donde se anota el movimiento; no se muestra el campo "Cuenta"
   cuentas?: CuentaDto[];     // cuentas para elegir en el campo "Cuenta"
-  onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<unknown>;
+  onRegistrar: (payload: RegistrarMovimientoPayload) => Promise<MovimientoDetalleDto>;
+  onRegistrado: (movimiento: MovimientoDetalleDto) => void;
   onCerrar: () => void;
 }
 
-function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: FormularioMovimientoProps) {
+function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCerrar }: FormularioMovimientoProps) {
   const { categorias, cargando: cargandoCategorias, error: errorCategorias, crearCategoria } = useCategorias();
   // true mientras se muestra el mini formulario "Nueva categoría"
   const [creandoCategoria, setCreandoCategoria] = useState(false);
@@ -94,14 +98,20 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
   const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
   const [monto, setMonto] = useState("");
   const [fecha, setFecha] = useState(fechaDeHoy());
-  const [categoriaId, setCategoriaId] = useState("");
+  const [categoriaManualId, setCategoriaManualId] = useState<string | null>(null);
   const [nota, setNota] = useState("");
 
-  // Solo las categorías del tipo del movimiento: un gasto usa categorías de gasto y un ingreso, de ingreso.
-  // Si la elegida es del otro tipo (porque se cambió de Gasto a Ingreso), queda sin elegir.
   const tipoCategoria: TipoCategoria = tipo === "Gasto" ? "gasto" : "ingreso";
-  const categoriasDelTipo = categorias.filter((c) => c.tipo === tipoCategoria);
-  const categoriaElegida = categoriasDelTipo.some((c) => c.id === categoriaId) ? categoriaId : "";
+  const opciones = opcionesCategoria(categorias, tipoCategoria);
+  const versionLibro = useVersionLibro("personal");
+  const { sugerencia, cargando: buscandoSugerencia } = useSugerenciaCategoria({
+    texto: nota,
+    habilitada: tipo === "Gasto",
+    versionLibro,
+  });
+  const sugerida = sugerencia && opciones.find((opcion) => opcion.id === (sugerencia.subcategoriaId ?? sugerencia.categoriaId));
+  const candidataId = categoriaManualId ?? sugerida?.id ?? "";
+  const categoriaElegida = opciones.some((opcion) => opcion.id === candidataId) ? candidataId : "";
 
   // Errores y estado del envío
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
@@ -132,7 +142,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
     evento.preventDefault();
     setErrores({});
     setErrorGeneral(null);
-    if (!cuentaElegida) return;
+    if (guardando || !cuentaElegida) return;
 
     // 1. Pasar el monto escrito ("50,00") al formato del núcleo ("50.00")
     const montoNucleo = entradaMontoParaNucleo(monto);
@@ -147,10 +157,11 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
       return;
     }
 
-    // 3. Enviar al núcleo; si acepta, se cierra la ventana y la pantalla de atrás se recarga
+    // 3. El registro y la actualización posterior de la pantalla son operaciones distintas.
     setGuardando(true);
+    let movimiento: MovimientoDetalleDto;
     try {
-      await onRegistrar({
+      movimiento = await onRegistrar({
         cuenta_id: cuentaElegida.id,
         tipo_movimiento: tipo,
         monto: montoNucleo,
@@ -159,13 +170,15 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
         descripcion: nota,
         fecha,
       });
-      onCerrar();
     } catch (error) {
       setConfirmandoNegativo(false);
       mostrarError(error as ErrorApp);
+      return;
     } finally {
       setGuardando(false);
     }
+    onRegistrado(movimiento);
+    onCerrar();
   }
 
   // Botones del pie: cambian cuando se está pidiendo confirmar el saldo negativo
@@ -226,6 +239,10 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
           <SelectorTipoMovimiento
             valor={tipo}
             onCambiar={(nuevo) => {
+              if (nuevo !== tipo) {
+                setCategoriaManualId(null);
+                setCreandoCategoria(false);
+              }
               setTipo(nuevo);
               limpiarError("tipo");
             }}
@@ -274,7 +291,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               id="movimiento-categoria"
               value={categoriaElegida}
               onChange={(e) => {
-                setCategoriaId(e.target.value);
+                setCategoriaManualId(e.target.value);
                 limpiarError("categoria");
               }}
               disabled={guardando || cargandoCategorias}
@@ -283,13 +300,21 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               <option value="">
                 {cargandoCategorias ? "Cargando categorías…" : `Elige una categoría de ${tipoCategoria}`}
               </option>
-              {categoriasDelTipo.map((categoria) => (
-                <option key={categoria.id} value={categoria.id}>
-                  {categoria.nombre}
+              {opciones.map((opcion) => (
+                <option key={opcion.id} value={opcion.id}>
+                  {opcion.etiqueta}
                 </option>
               ))}
             </select>
           </CampoFormulario>
+
+          {buscandoSugerencia && <p className="campo-mensaje" role="status">Buscando sugerencia…</p>}
+          {sugerida && sugerencia && (
+            <p className="campo-mensaje" role="status">
+              <span className="insignia insignia--base">Sugerida</span>
+              <span><strong>{sugerida.etiqueta}</strong> · {sugerencia.motivo}</span>
+            </p>
+          )}
 
           {creandoCategoria ? (
             // Mini formulario: al crear, la categoría nueva queda elegida en el selector
@@ -297,7 +322,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onCerrar }: Formul
               tipo={tipoCategoria}
               onCrear={crearCategoria}
               onCreada={(categoria) => {
-                setCategoriaId(categoria.id);
+                setCategoriaManualId(categoria.id);
                 limpiarError("categoria");
                 setCreandoCategoria(false);
               }}

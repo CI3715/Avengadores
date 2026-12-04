@@ -1,0 +1,82 @@
+.informe-gasto-filtros,
+.informe-gasto-resumen,
+.informe-gasto-desglose {
+  padding: 18px;
+}
+
+.informe-gasto-formulario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.informe-gasto-formulario > .campo {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.informe-gasto-filtros > p,
+.informe-gasto-filtros > .mensaje-error {
+  margin-top: 12px;
+}
+
+.informe-gasto-resumen {
+  display: grid;
+  gap: 6px;
+}
+
+.informe-gasto-total {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.informe-gasto-tabla-contenedor {
+  overflow-x: auto;
+}
+
+.informe-gasto-tabla {
+  width: 100%;
+  min-width: 600px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.informe-gasto-tabla th,
+.informe-gasto-tabla td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-borde);
+  text-align: left;
+  vertical-align: top;
+}
+
+.informe-gasto-tabla thead th {
+  background: var(--color-superficie-alterna);
+}
+
+.informe-gasto-tabla .informe-gasto-subcategoria {
+  padding-left: 28px;
+  font-weight: 500;
+}
+
+.informe-gasto-tabla th > .insignia {
+  margin-left: 6px;
+}
+
+.informe-gasto-limite {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.informe-gasto-tasas {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-advertencia-texto);
+  overflow-wrap: anywhere;
+}
+
+.informe-gasto-tasas ul {
+  padding-left: 16px;
+}

@@ -1,5 +1,5 @@
 // Modal.tsx — Ventana emergente reutilizable: título, subtítulo, botón cerrar (X), contenido y pie con acciones. Se cierra con Escape o clic fuera, salvo que "bloqueado" sea true (ej. mientras se guarda).
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Icono from "./Icono";
 import "./comunes.css";
 
@@ -14,12 +14,56 @@ interface ModalProps {
   children: ReactNode;
 }
 
+const DIALOGOS = '[role="dialog"][aria-modal="true"]';
+const TABULABLES = "a[href], button, input, select, textarea, [tabindex]";
+
 function Modal({ titulo, subtitulo, etiqueta, onCerrar, pie, bloqueado = false, clase, children }: ModalProps) {
-  //precionas la tecla Escape para cerrar; se quita el listener al desmontar el modal
+  const tituloId = useId();
+  const dialogoRef = useRef<HTMLDivElement>(null);
+  // Los controles con autoFocus toman el foco al montarse. Guardamos antes el elemento de apertura.
+  const [origenFoco] = useState(() => document.activeElement);
+
+  useLayoutEffect(() => {
+    const dialogo = dialogoRef.current;
+    if (dialogo && !dialogo.contains(document.activeElement)) dialogo.focus();
+
+    return () => {
+      queueMicrotask(() => {
+        // En StrictMode el efecto también se limpia con el mismo nodo todavía montado.
+        if (dialogo?.isConnected || document.activeElement?.closest(DIALOGOS)) return;
+        if (origenFoco instanceof HTMLElement && origenFoco.isConnected && !origenFoco.matches(":disabled")) {
+          origenFoco.focus();
+        }
+      });
+    };
+  }, [origenFoco]);
+
   useEffect(() => {
     function alPresionarTecla(evento: KeyboardEvent) {
-      if (evento.key === "Escape" && !bloqueado) onCerrar();
+      const dialogo = dialogoRef.current;
+      if (!dialogo || evento.defaultPrevented) return;
+      const abiertos = document.querySelectorAll(DIALOGOS);
+      if (abiertos[abiertos.length - 1] !== dialogo) return;
+
+      if (evento.key === "Escape" && !bloqueado) {
+        onCerrar();
+      }
+      if (evento.key !== "Tab") return;
+
+      // Se consultan de nuevo porque los formularios habilitan y deshabilitan controles al guardar.
+      const controles = Array.from(dialogo.querySelectorAll<HTMLElement>(TABULABLES)).filter(
+        (control) => control.tabIndex >= 0 && !control.matches(":disabled")
+          && control.getClientRects().length > 0 && getComputedStyle(control).visibility === "visible",
+      );
+      const posicion = controles.indexOf(document.activeElement as HTMLElement);
+      const limite = evento.shiftKey ? 0 : controles.length - 1;
+      if (posicion === -1 || posicion === limite) {
+        evento.preventDefault();
+        const siguiente = evento.shiftKey ? controles[controles.length - 1] : controles[0];
+        (siguiente ?? dialogo).focus();
+      }
     }
+
     window.addEventListener("keydown", alPresionarTecla);
     return () => window.removeEventListener("keydown", alPresionarTecla);
   }, [onCerrar, bloqueado]);
@@ -30,17 +74,27 @@ function Modal({ titulo, subtitulo, etiqueta, onCerrar, pie, bloqueado = false, 
       className="modal-fondo"
       onMouseDown={(evento) => {
         // Solo cierra si el clic fue en el fondo oscuro, no dentro de la ventana.
-        if (evento.target === evento.currentTarget && !bloqueado) onCerrar();
+        if (evento.target === evento.currentTarget && !bloqueado) {
+          evento.preventDefault();
+          onCerrar();
+        }
       }}
     >
       {/*ventana modal*/}
       {/*se agregan los atributos role="dialog" y aria-modal="true" para accesibilidad, indicando que es un diálogo modal y que el contenido detrás de él no es accesible mientras está abierto*/}
-      <div className={clase ? `modal ${clase}` : "modal"} role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <div
+        ref={dialogoRef}
+        className={clase ? `modal ${clase}` : "modal"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
+      >
       {/*cabecera con título, subtítulo y botón cerrar*/}
         <header className="modal-cabecera">
           <div>
             {etiqueta && <p className="modal-etiqueta">{etiqueta}</p>}
-            <h2 id="modal-titulo">{titulo}</h2>
+            <h2 id={tituloId}>{titulo}</h2>
             {subtitulo && <p className="modal-subtitulo">{subtitulo}</p>}
           </div>
           <button
