@@ -89,8 +89,7 @@ pub fn borrar_token_seguro() -> Result<(), String> {
     if let Ok(entry) = Entry::new(SERVICE_NAME, USER_KEY) {
         let _ = entry.delete_password();
     }
-    borrar_de_fallback();
-    Ok(())
+    borrar_de_fallback()
 }
 
 // ---------------------------------------------------------------------------
@@ -154,36 +153,31 @@ pub fn borrar_credenciales_git_sync() -> Result<(), String> {
 }
 
 fn guardar_en_fallback(token: &str) -> Result<(), String> {
-    if let Some(ruta) = ruta_archivo_fallback() {
-        fs::write(&ruta, token).map_err(|e| format!("Error guardando token en fallback: {}", e))
-    } else {
-        Err("No se pudo determinar el directorio para el fallback de sesión".into())
-    }
+    let ruta = ruta_archivo_fallback()
+        .ok_or("No se pudo determinar el directorio para el fallback de sesión")?;
+    super::almacen_fallback::guardar(&ruta, token)
 }
 
 fn recuperar_de_fallback() -> Option<String> {
     let ruta = ruta_archivo_fallback()?;
-    let contenido = fs::read_to_string(ruta).ok()?;
-    let trim = contenido.trim().to_string();
-    if trim.is_empty() {
-        None
-    } else {
-        Some(trim)
-    }
+    super::almacen_fallback::recuperar(&ruta)
 }
 
-fn borrar_de_fallback() {
-    if let Some(ruta) = ruta_archivo_fallback() {
-        let _ = fs::remove_file(ruta);
+fn borrar_de_fallback() -> Result<(), String> {
+    match ruta_archivo_fallback() {
+        Some(ruta) => super::almacen_fallback::borrar(&ruta),
+        None => Ok(()),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    static BLOQUEO: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use super::*;
 
     #[test]
     fn test_ciclo_token_seguro_guardar_recuperar_borrar() {
+        let _guardia = BLOQUEO.lock().unwrap();
         let token_prueba = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.prueba_token";
 
         let resultado = guardar_token_seguro(token_prueba);
@@ -211,11 +205,12 @@ mod tests {
 
     #[test]
     fn test_fallback_directo() {
+        let _guardia = BLOQUEO.lock().unwrap();
         let token = "token_de_prueba_fallback_directo";
         if ruta_archivo_fallback().is_some() {
             assert!(guardar_en_fallback(token).is_ok());
             assert_eq!(recuperar_de_fallback().as_deref(), Some(token));
-            borrar_de_fallback();
+            borrar_de_fallback().unwrap();
             assert_eq!(recuperar_de_fallback(), None);
         }
     }

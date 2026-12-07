@@ -30,3 +30,5 @@ pub mod soporte_informes_pi;
 mod gastos_e9;
 
 mod proyeccion_e10;
+
+pub mod soporte_rango_informes_pi;

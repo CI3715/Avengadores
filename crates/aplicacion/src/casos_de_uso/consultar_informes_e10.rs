@@ -1,4 +1,4 @@
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use uuid::Uuid;
 
 use crate::{
@@ -9,28 +9,13 @@ use crate::{
     soporte_entrega4::catalogo,
 };
 
-fn retroceder_once_meses_inicio(fecha: NaiveDate) -> NaiveDate {
-    let total_meses = fecha.year() * 12 + (fecha.month() as i32 - 1) - 11;
-    let anio = total_meses.div_euclid(12);
-    let mes = (total_meses.rem_euclid(12) + 1) as u32;
-    NaiveDate::from_ymd_opt(anio, mes, 1).expect("fecha inicio de ventana de 12 meses válida")
-}
-
 fn resolver_rango(
     dto: &ConsultaInformeRangoDto,
     hoy: NaiveDate,
 ) -> Result<(NaiveDate, NaiveDate, Option<Uuid>), ErrorAplicacion> {
-    let hasta = dto.hasta.unwrap_or(hoy);
-    let desde = dto
-        .desde
-        .unwrap_or_else(|| retroceder_once_meses_inicio(hasta));
-
-    if desde > hasta {
-        return Err(validacion(
-            "desde",
-            "La fecha inicial debe ser anterior o igual a la final.",
-        ));
-    }
+    let (desde, hasta) =
+        crate::soporte_rango_informes_pi::validar_rango_fechas_informe(dto.desde, dto.hasta, hoy)
+            .map_err(|mensaje| validacion("desde", mensaje))?;
 
     let cuenta_id = dto
         .cuenta_id
