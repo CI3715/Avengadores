@@ -186,10 +186,38 @@ pub struct ClienteServidor {
     pub(super) url_base: String,
 }
 
+/// URL de respaldo cuando no hay `SERVER_URL` ni en ejecución ni en compilación.
+const URL_SERVIDOR_LOCAL: &str = "http://127.0.0.1:3000";
+
+/// Resuelve la URL base del servidor central: primero la variable de ejecución (desarrollo y pruebas),
+/// luego la inyectada al compilar el Release y, por último, el servidor local. Quita las `/` finales.
+pub fn resolver_url_servidor(env_runtime: Option<&str>, env_compilacion: Option<&str>) -> String {
+    let elegida = [env_runtime, env_compilacion]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|valor| !valor.is_empty())
+        .unwrap_or(URL_SERVIDOR_LOCAL);
+    elegida.trim_end_matches('/').to_string()
+}
+
+/// Comprueba que una URL sirva para producción: debe usar HTTPS y no apuntar a la máquina local.
+pub fn validar_url_https_produccion(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err(format!("La URL '{url}' debe comenzar con https://."));
+    }
+    if url.contains("localhost") || url.contains("127.0.0.1") {
+        return Err(format!(
+            "La URL '{url}' no puede apuntar a la máquina local."
+        ));
+    }
+    Ok(())
+}
+
 impl Default for ClienteServidor {
     fn default() -> Self {
-        let url_base =
-            std::env::var("SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:3000".to_string());
+        let env_runtime = std::env::var("SERVER_URL").ok();
+        let url_base = resolver_url_servidor(env_runtime.as_deref(), option_env!("SERVER_URL"));
         Self::nuevo(url_base)
     }
 }
@@ -731,6 +759,38 @@ mod tests {
         assert!(json["codigo_http"].is_null());
         assert_eq!(json["error"]["tipo"], "conexion");
         assert!(json["latencia_ms"].is_u64());
+    }
+
+    #[test]
+    fn resolver_url_prioriza_runtime_luego_compilacion_y_luego_local() {
+        assert_eq!(
+            resolver_url_servidor(Some("http://dev:1"), Some("https://prod.example")),
+            "http://dev:1"
+        );
+        assert_eq!(
+            resolver_url_servidor(Some("  "), Some("https://prod.example")),
+            "https://prod.example"
+        );
+        assert_eq!(
+            resolver_url_servidor(None, Some("")),
+            "http://127.0.0.1:3000"
+        );
+    }
+
+    #[test]
+    fn resolver_url_quita_barras_finales() {
+        assert_eq!(
+            resolver_url_servidor(Some(" https://api.example.com/// "), None),
+            "https://api.example.com"
+        );
+    }
+
+    #[test]
+    fn validar_url_produccion_exige_https_y_rechaza_local() {
+        assert!(validar_url_https_produccion("https://cuentas.onrender.com").is_ok());
+        assert!(validar_url_https_produccion("http://cuentas.onrender.com").is_err());
+        assert!(validar_url_https_produccion("https://localhost:3000").is_err());
+        assert!(validar_url_https_produccion("https://127.0.0.1").is_err());
     }
 
     #[test]
