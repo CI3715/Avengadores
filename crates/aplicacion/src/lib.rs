@@ -9,10 +9,11 @@ pub use casos_de_uso::{
     IndiceSugerencias, OrigenSugerencia, SugerenciaCategoriaDto, SugerirCategoriaUseCase,
 };
 pub use dtos::{
-    CategoriaDto, ColisionImportacionDto, ConfigurarExportacionDto, CorregirMovimientoDto,
-    CrearCategoriaDto, CuentaDto, DetalleCuentaDto, ErrorValidacionDto, ImportarLibroDto,
-    MonedaDto, MovimientoDetalleDto, RegistrarMovimientoDto, ResultadoExportacionDto,
-    ResumenCuentasDto, ResumenImportacionDto, SubtotalMonedaDto,
+    CategoriaDto, ColisionImportacionDto, ConfigurarExportacionDto, ConsultaInformeRangoDto,
+    CorregirMovimientoDto, CrearCategoriaDto, CuentaDto, DetalleCuentaDto, ErrorValidacionDto,
+    EvolucionMensualDto, EvolucionPatrimonioDto, ImportarLibroDto, MesEvolucionDto, MonedaDto,
+    MovimientoDetalleDto, PuntoPatrimonioMensualDto, RegistrarMovimientoDto,
+    ResultadoExportacionDto, ResumenCuentasDto, ResumenImportacionDto, SubtotalMonedaDto,
 };
 pub use errores::ErrorAplicacion;
 pub use proyeccion_e9::{
