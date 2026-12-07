@@ -10,10 +10,13 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::{
-    dtos::{MonedaDto, PuntoPatrimonioMensualDto},
+    dtos::{MesEvolucionDto, MonedaDto, PuntoPatrimonioMensualDto},
     errores::{validacion, ErrorAplicacion},
     soporte_entrega4::formatear,
-    soporte_informes_pi::{buscar_tasa_binaria, generar_cierres_mensuales},
+    soporte_informes_pi::{
+        buscar_tasa_binaria, calcular_neto_opcional, clasificar_flujo_mensual,
+        generar_cierres_mensuales,
+    },
 };
 
 /// Índice en memoria para resolver tasas de cambio en O(log T) por par de monedas.
@@ -316,6 +319,113 @@ pub(crate) fn proyectar_patrimonio_mensual(
     Ok((puntos, hay_datos))
 }
 
+#[derive(Default)]
+struct AcumuladoMes {
+    ingresos: Decimal,
+    gastos: Decimal,
+    ingreso_incompleto: bool,
+    gasto_incompleto: bool,
+    tasas_faltantes: BTreeSet<String>,
+}
+
+/// Proyecta la evolución mensual de ingresos, gastos y resultado neto en un solo paso O(N log T).
+pub(crate) fn proyectar_evolucion_mensual(
+    eventos: &[EventoLibro],
+    tasas: &[TasaRegistrada],
+    moneda_base: &MonedaDto,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    cuenta_filtro: Option<Uuid>,
+) -> Result<(Vec<MesEvolucionDto>, bool), ErrorAplicacion> {
+    let (cuentas, movimientos) = extraer_cuentas_y_movimientos(eventos)?;
+    if let Some(id_filtro) = cuenta_filtro {
+        if !cuentas.iter().any(|c| c.id == id_filtro) {
+            return Err(validacion("cuenta_id", "La cuenta indicada no existe."));
+        }
+    }
+
+    let indice_tasas = IndiceTasas::construir(tasas.to_vec());
+    let cierres = generar_cierres_mensuales(desde, hasta);
+    let mut por_mes: BTreeMap<String, AcumuladoMes> = cierres
+        .iter()
+        .map(|c| (c.format("%Y-%m").to_string(), AcumuladoMes::default()))
+        .collect();
+
+    let mut hay_datos = false;
+    let dec_base = u32::from(moneda_base.decimales);
+
+    for m in &movimientos {
+        if m.fecha < desde || m.fecha > hasta || cuenta_filtro.is_some_and(|f| f != m.cuenta_id) {
+            continue;
+        }
+        let mes_clave = m.fecha.format("%Y-%m").to_string();
+        let Some(acum) = por_mes.get_mut(&mes_clave) else {
+            continue;
+        };
+        hay_datos = true;
+
+        match indice_tasas.convertir(
+            m.monto.cantidad,
+            m.monto.moneda.as_str(),
+            &moneda_base.codigo,
+            m.fecha,
+        ) {
+            Ok(monto_base) => {
+                let (ing, gas) = clasificar_flujo_mensual(
+                    m.tipo == TipoMovimiento::Ingreso,
+                    m.tipo == TipoMovimiento::Gasto,
+                    monto_base,
+                );
+                acum.ingresos = acum
+                    .ingresos
+                    .checked_add(ing)
+                    .ok_or_else(|| validacion("monto", "Total de ingresos fuera de rango."))?;
+                acum.gastos = acum
+                    .gastos
+                    .checked_add(gas)
+                    .ok_or_else(|| validacion("monto", "Total de gastos fuera de rango."))?;
+            }
+            Err(_) => {
+                if m.tipo == TipoMovimiento::Ingreso {
+                    acum.ingreso_incompleto = true;
+                } else {
+                    acum.gasto_incompleto = true;
+                }
+                acum.tasas_faltantes.insert(format!(
+                    "{}/{}",
+                    m.monto.moneda.as_str(),
+                    moneda_base.codigo
+                ));
+            }
+        }
+    }
+
+    let meses = por_mes
+        .into_iter()
+        .map(|(mes, acum)| {
+            let ingresos = (!acum.ingreso_incompleto).then(|| acum.ingresos.round_dp(dec_base));
+            let gastos = (!acum.gasto_incompleto).then(|| acum.gastos.round_dp(dec_base));
+            let resultado_neto = calcular_neto_opcional(ingresos, gastos);
+
+            MesEvolucionDto {
+                mes,
+                ingresos,
+                gastos,
+                resultado_neto,
+                ingresos_formateado: ingresos
+                    .map(|v| formatear(v, &moneda_base.simbolo, moneda_base.decimales)),
+                gastos_formateado: gastos
+                    .map(|v| formatear(v, &moneda_base.simbolo, moneda_base.decimales)),
+                resultado_neto_formateado: resultado_neto
+                    .map(|v| formatear(v, &moneda_base.simbolo, moneda_base.decimales)),
+                tasas_faltantes: acum.tasas_faltantes.into_iter().collect(),
+            }
+        })
+        .collect();
+
+    Ok((meses, hay_datos))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,5 +571,106 @@ mod tests {
         )
         .unwrap();
         assert_eq!(solo_c1[1].patrimonio_total, Some(Decimal::new(10000, 2)));
+    }
+
+    #[test]
+    fn evolucion_mensual_valora_por_fecha_incluye_cuotas_y_marca_tasa_faltante() {
+        use chrono::TimeZone;
+        use dominio::{
+            CodigoMoneda, CuentaCreada, GastoDeGrupoAplicado, MovimientoRegistrado, TipoCuenta,
+        };
+
+        let c1 = Uuid::new_v4();
+        let ts = Utc.with_ymd_and_hms(2026, 1, 2, 10, 0, 0).unwrap();
+        let eur = CodigoMoneda::de_str("EUR").unwrap();
+        let usd = CodigoMoneda::de_str("USD").unwrap();
+
+        let eventos = vec![
+            EventoLibro::CuentaCreada(CuentaCreada {
+                id: Uuid::new_v4(),
+                cuenta_id: c1,
+                nombre: "Cuenta".to_string(),
+                tipo: TipoCuenta::Banco,
+                moneda: usd,
+                saldo_inicial: Decimal::ZERO,
+                timestamp: ts,
+                dispositivo_origen: "dev".to_string(),
+            }),
+            EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
+                id: Uuid::new_v4(),
+                cuenta_id: c1,
+                tipo: TipoMovimiento::Ingreso,
+                monto: Monto::nuevo(Decimal::from(100), eur).unwrap(),
+                fecha: NaiveDate::from_ymd_opt(2026, 1, 10).unwrap(),
+                categoria_id: "cat-salario".to_string(),
+                descripcion: "Pago".to_string(),
+                timestamp: ts,
+                dispositivo_origen: "dev".to_string(),
+            }),
+            EventoLibro::GastoDeGrupoAplicado(GastoDeGrupoAplicado {
+                id: Uuid::new_v4(),
+                evento_servidor_id: "evt-1".to_string(),
+                grupo_id: "grupo-1".to_string(),
+                gasto_id: Uuid::new_v4().to_string(),
+                cuenta_id: c1,
+                monto: Monto::nuevo(Decimal::from(30), usd).unwrap(),
+                fecha: NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+                descripcion: "Cena".to_string(),
+                incluye_redondeo: false,
+                categoria_id: None,
+                timestamp: ts,
+                dispositivo_origen: "dev".to_string(),
+            }),
+            // Febrero: gasto en EUR sin tasa en febrero (tasa solo existe en enero? No, tasa en enero aplica a febrero, asi que ponemos tasa en febrero para probar enero sin tasa!)
+            EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
+                id: Uuid::new_v4(),
+                cuenta_id: c1,
+                tipo: TipoMovimiento::Gasto,
+                monto: Monto::nuevo(Decimal::from(20), eur).unwrap(),
+                fecha: NaiveDate::from_ymd_opt(2026, 2, 10).unwrap(),
+                categoria_id: "cat-comida".to_string(),
+                descripcion: "Almuerzo".to_string(),
+                timestamp: ts,
+                dispositivo_origen: "dev".to_string(),
+            }),
+        ];
+
+        // Tasa EUR->USD solo desde 2026-02-01 (enero falta tasa para el ingreso en EUR)
+        let tasas = vec![tasa_ejemplo(
+            "EUR",
+            "USD",
+            NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
+            Decimal::new(12, 1), // 1.2
+        )];
+
+        let usd_dto = MonedaDto {
+            codigo: "USD".to_string(),
+            nombre: "Dolar".to_string(),
+            simbolo: "$".to_string(),
+            decimales: 2,
+            es_de_fabrica: true,
+        };
+
+        let (meses, hay_datos) = proyectar_evolucion_mensual(
+            &eventos,
+            &tasas,
+            &usd_dto,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 2, 28).unwrap(),
+            None,
+        )
+        .unwrap();
+
+        assert!(hay_datos);
+        assert_eq!(meses.len(), 2);
+        // Enero: ingreso sin tasa -> None, gasto de grupo en USD -> Some(30.00), neto -> None
+        assert_eq!(meses[0].ingresos, None);
+        assert_eq!(meses[0].gastos, Some(Decimal::new(3000, 2)));
+        assert_eq!(meses[0].resultado_neto, None);
+        assert_eq!(meses[0].tasas_faltantes, vec!["EUR/USD".to_string()]);
+        // Febrero: 0 ingreso, 20 EUR * 1.2 = 24.00 gasto, neto = -24.00
+        assert_eq!(meses[1].ingresos, Some(Decimal::new(0, 2)));
+        assert_eq!(meses[1].gastos, Some(Decimal::new(2400, 2)));
+        assert_eq!(meses[1].resultado_neto, Some(Decimal::new(-2400, 2)));
     }
 }
