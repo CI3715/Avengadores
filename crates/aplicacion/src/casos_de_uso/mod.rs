@@ -62,3 +62,8 @@ pub use consultar_gasto_por_categoria::{
     ConsultaGastoPorCategoriaDto, ConsultarGastoPorCategoriaUseCase, GastoCategoriaDto,
     InformeGastoPorCategoriaDto,
 };
+
+pub mod consultar_informes_e10;
+pub use consultar_informes_e10::{
+    ConsultarEvolucionMensualUseCase, ConsultarEvolucionPatrimonioUseCase,
+};
