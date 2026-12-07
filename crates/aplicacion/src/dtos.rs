@@ -336,3 +336,62 @@ pub struct ResumenImportacionDto {
     pub rechazados: Vec<ColisionImportacionDto>,
     pub mensaje_resumen: String,
 }
+
+// -------------------------------------------------------------
+// DTOs para Entrega 10: Informes de Evolución Mensual
+// -------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ConsultaInformeRangoDto {
+    #[serde(default)]
+    pub desde: Option<NaiveDate>,
+    #[serde(default)]
+    pub hasta: Option<NaiveDate>,
+    #[serde(default)]
+    pub cuenta_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PuntoPatrimonioMensualDto {
+    pub mes: String,
+    pub fecha_cierre: NaiveDate,
+    pub patrimonio_total: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patrimonio_formateado: Option<String>,
+    pub tasas_faltantes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvolucionPatrimonioDto {
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+    pub cuenta_id: Option<String>,
+    pub moneda_base: String,
+    pub hay_datos: bool,
+    pub puntos: Vec<PuntoPatrimonioMensualDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MesEvolucionDto {
+    pub mes: String,
+    pub ingresos: Option<Decimal>,
+    pub gastos: Option<Decimal>,
+    pub resultado_neto: Option<Decimal>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ingresos_formateado: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gastos_formateado: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resultado_neto_formateado: Option<String>,
+    pub tasas_faltantes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvolucionMensualDto {
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+    pub cuenta_id: Option<String>,
+    pub moneda_base: String,
+    pub hay_datos: bool,
+    pub meses: Vec<MesEvolucionDto>,
+}

@@ -24,4 +24,8 @@ mod soporte_entrega4;
 
 pub mod soporte_presupuestos_pi;
 
+pub mod soporte_informes_pi;
+
 mod gastos_e9;
+
+mod proyeccion_e10;
