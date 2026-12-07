@@ -1,17 +1,23 @@
 # Registro de Deuda Técnica — Cuentas Claras
 
 ## D-001 — Fallback en texto plano para token de sesión sin keyring del SO
-- estado: pendiente
 
-- **Que y donde:** Cuando falla el almacén nativo de credenciales (keyring::Entry con errores NoStorageService o PlatformFailure), el JWT de sesión se guarda sin cifrar en el archivo local .token_sesion_fallback dentro del directorio de datos de la aplicación (APPDATA en Windows o ~/.local/share/com.nando.tauri-app/ en Linux) (tauri-app/src-tauri/src/sesion/keyring_almacen.rs).
+- estado: resuelta
 
-- **Por que se acepto:** Garantizar la continuidad del desarrollo, la ejecución en entornos headless (WSL sin D-Bus, contenedores Docker de CI/CD) y la resiliencia offline (RNF-17) sin bloquear el flujo de autenticación cuando no existe un servicio de secretos activo.
+- **Problema original:** Cuando el llavero del sistema operativo no estaba disponible, el JWT se guardaba en texto plano en .token_sesion_fallback.
 
-- **Impacto si no se paga:** En entornos de producción sin un keyring disponible (por ejemplo, distribuciones Linux minimalistas o gestores de ventanas sin demonio Secret Service), el token JWT queda expuesto en texto plano en el sistema de archivos local, incumpliendo parcialmente el aislamiento seguro exigido por RES-07 ante acceso no autorizado al perfil de usuario.
+- **Solución implementada:** El fallback cifra el token con XChaCha20Poly1305 y genera un nonce aleatorio de 24 bytes en cada escritura. La cabecera de formato se autentica junto con el contenido. El llavero del SO sigue siendo la primera opción.
 
-- **Como resolverla:**
-	1) Integrar una crate de cifrado autenticado en Rust (como aes-gcm o chacha20poly1305) en Cargo.toml. 
-	2) Derivar una clave local vinculada al identificador único de la máquina o al contexto del usuario. 
-	3) Cifrar el contenido antes de escribir .token_sesion_fallback y descifrarlo al leer en keyring_almacen.rs, manteniendo la purga completa en cerrar_sesion — estimacion: 4 h
+- **Clave local:** Se deriva con SHA-256 a partir de CARGO_PKG_NAME, un separador fijo y una semilla aleatoria local de 32 bytes. La semilla persiste en un archivo separado dentro del directorio de datos de la aplicación. En Unix, los archivos nuevos se crean con permisos 0600; en Windows heredan los permisos del directorio.
 
-- **Condicion de disparo:** Antes del despliegue de la versión de producción final (Release 1.0) o al iniciar la auditoría de seguridad sobre los requerimientos RES-07 y RF-SOC-03.
+- **Lectura segura:** Los datos manipulados, truncados, las claves inválidas y los archivos antiguos en texto plano se tratan como sesión inexistente, sin panic. Las sesiones antiguas del fallback requieren iniciar sesión nuevamente.
+
+- **Cierre de sesión:** El borrado local elimina tanto el token cifrado como su semilla. Los errores de eliminación local se devuelven al llamador.
+
+- **Alcance de protección:** Evita almacenar el JWT en claro y permite detectar alteraciones. El acceso conjunto al token cifrado y a su semilla permite descifrarlo; el fallback depende también de los permisos del perfil local.
+
+- **Archivos:** tauri-app/src-tauri/src/sesion/keyring_almacen.rs, cifrado_fallback.rs, almacen_fallback.rs y soporte_seguridad_pi.rs.
+
+- **Pruebas realizadas:** Cifrado y recuperación, nonce distinto por escritura, rechazo de clave incorrecta, manipulación y truncamiento; verificación del archivo en disco sin JWT en claro y eliminación de token y semilla.
+
+- **Co-creación:** Función derivar_clave_fallback cocreada con pi, revisada e integrada con pruebas unitarias.

@@ -1888,6 +1888,9 @@ pub fn run() {
             quitar_presupuesto,
             consultar_presupuestos_mes,
             consultar_gasto_por_categoria,
+            consultar_evolucion_patrimonio,
+            consultar_evolucion_mensual,
+            obtener_version_app,
             registrar_movimiento,
             corregir_movimiento,
             obtener_detalle_cuenta,
@@ -2044,3 +2047,33 @@ fn consultar_gasto_por_categoria(
         .ejecutar(payload.unwrap_or_default())
         .map_err(a_dto)
 }
+
+#[tauri::command]
+fn consultar_evolucion_patrimonio(
+    state: State<'_, AppState>,
+    payload: aplicacion::dtos::ConsultaInformeRangoDto,
+) -> Result<aplicacion::dtos::EvolucionPatrimonioDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    aplicacion::casos_de_uso::ConsultarEvolucionPatrimonioUseCase::nuevo(&*repo, &state.reloj)
+        .ejecutar(payload)
+        .map_err(a_dto)
+}
+
+#[tauri::command]
+fn consultar_evolucion_mensual(
+    state: State<'_, AppState>,
+    payload: aplicacion::dtos::ConsultaInformeRangoDto,
+) -> Result<aplicacion::dtos::EvolucionMensualDto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    aplicacion::casos_de_uso::ConsultarEvolucionMensualUseCase::nuevo(&*repo, &state.reloj)
+        .ejecutar(payload)
+        .map_err(a_dto)
+}
+
+#[tauri::command]
+fn obtener_version_app(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[cfg(test)]
+mod comandos_e10_tests;
