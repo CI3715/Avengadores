@@ -90,9 +90,108 @@ jobs:
           path: dist-release/*
           if-no-files-found: error
 
+  android-apk:
+    name: Instalador android-apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validar SERVER_URL y secretos de firma Android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SERVER_URL" ]; then
+            echo "ERROR: define el secret o variable SERVER_URL con la URL HTTPS del servidor."
+            exit 1
+          fi
+          case "$SERVER_URL" in
+            https://*) ;;
+            *) echo "ERROR: SERVER_URL debe comenzar con https://"; exit 1 ;;
+          esac
+          case "$SERVER_URL" in
+            *localhost*|*127.0.0.1*) echo "ERROR: SERVER_URL no puede apuntar a la máquina local"; exit 1 ;;
+          esac
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "ERROR: falta el secret $var en GitHub Actions (D-003)."
+              exit 1
+            fi
+          done
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK y NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes Android SDK y NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37" "ndk;27.0.12077973"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Instalar toolchain Rust con targets Android
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tauri-app/package-lock.json
+
+      - name: Instalar dependencias del frontend
+        working-directory: tauri-app
+        run: npm ci
+
+      - name: Compilar y firmar APK Android
+        working-directory: tauri-app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r' | base64 -d > "$KEYSTORE_FILE"
+          export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+          npm run tauri android build -- --apk --target aarch64 armv7 --ci
+
+      - name: Limpiar keystore temporal
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Preparar artefacto APK firmado
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          APK_PATH=$(find tauri-app/src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" ! -name "*-unsigned.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "ERROR: no se encontró ningún APK firmado (solo unsigned o ausente)."
+            exit 1
+          fi
+          cp "$APK_PATH" dist-release/
+
+      - name: Subir artefacto APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: instalador-android-apk
+          path: dist-release/*
+          if-no-files-found: error
+
   publicar:
     name: Publicar GitHub Release
-    needs: instalador
+    needs: [instalador, android-apk]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -111,7 +210,7 @@ jobs:
         run: |
           cp LICENSE THIRD-PARTY-NOTICES dist-release/
           cd dist-release
-          sha256sum *.msi *.deb > SHA256SUMS.txt
+          sha256sum *.msi *.deb *.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publicar Release
@@ -120,6 +219,7 @@ jobs:
           files: |
             dist-release/*.msi
             dist-release/*.deb
+            dist-release/*.apk
             dist-release/LICENSE
             dist-release/THIRD-PARTY-NOTICES
             dist-release/SHA256SUMS.txt

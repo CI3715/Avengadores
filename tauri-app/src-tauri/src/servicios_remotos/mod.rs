@@ -1,5 +1,6 @@
 pub mod cliente;
 pub mod grupos;
+pub mod soporte_android_pi;
 
 pub use cliente::{
     AmigoRemoto, AmistadRemota, CambioEventoRemoto, CambiosResponseRemoto, ClienteServidor,
