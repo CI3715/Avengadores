@@ -2,10 +2,10 @@
 // y expone { patrimonio, cargando, error, recargar }. La conversión y el total los calcula siempre el núcleo (RF-CAM-04).
 // También se recarga solo cuando la sincronización trae gastos de grupo al libro (Entrega 7).
 import { useCallback, useEffect, useState } from "react";
-import { consultarPatrimonio } from "../servicios/patrimonioServicio";
+import { consultarPatrimonio, consultarEvolucionPatrimonio } from "../servicios/patrimonioServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useUltimaConsulta } from "./useUltimaConsulta";
-import type { PatrimonioDto } from "../tipos/patrimonio";
+import type { PatrimonioDto, EvolucionPatrimonioDto  } from "../tipos/patrimonio";
 import type { ErrorApp } from "../tipos/errores";
 
 // fecha: día de consulta "AAAA-MM-DD"; sin fecha, el núcleo usa la de hoy
