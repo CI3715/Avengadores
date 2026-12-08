@@ -1,0 +1,12 @@
+.git
+.github
+.agents
+target
+**/target
+tauri-app/node_modules
+tauri-app/dist
+*.db
+*.db-wal
+*.db-shm
+.env
+*.env
