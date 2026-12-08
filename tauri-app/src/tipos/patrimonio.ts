@@ -53,3 +53,21 @@ export interface PatrimonioDto {
   // ---- Pares que faltan, separados en origen y destino ----
   tasas_faltantes?: TasaFaltanteDto[]; // pares que faltan, para abrir "Registrar tasa de cambio" con el par ya elegido
 }
+
+export interface PuntoEvolucionPatrimonioDto {
+  anio_mes: string; // ej. "2026-11"
+  fecha_cierre: string; // ej. "2026-11-30"
+  patrimonio_moneda_base: string | null;
+  patrimonio_formateado: string | null;
+  tasa_faltante: boolean;
+  tasa_faltante_aviso: string | null;
+  par_faltante?: TasaFaltanteDto | null;
+}
+
+export interface EvolucionPatrimonioDto {
+  moneda_base: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  cuenta_id?: string | null;
+  puntos: PuntoEvolucionPatrimonioDto[];
+}
