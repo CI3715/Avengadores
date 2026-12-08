@@ -7,3 +7,15 @@ import type { PatrimonioDto } from "../tipos/patrimonio";
 export function consultarPatrimonio(fecha?: string): Promise<PatrimonioDto> {
   return invocar<PatrimonioDto>("consultar_patrimonio", { fecha: fecha ?? null });
 }
+
+export function consultarEvolucionPatrimonio(params: {
+  fechaInicio: string;
+  fechaFin: string;
+  cuentaId?: string | null;
+}): Promise<EvolucionPatrimonioDto> {
+  return invocar<EvolucionPatrimonioDto>("consultar_evolucion_patrimonio", {
+    fecha_inicio: params.fechaInicio,
+    fecha_fin: params.fechaFin,
+    cuenta_id: params.cuentaId ?? null,
+  });
+}

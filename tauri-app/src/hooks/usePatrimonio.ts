@@ -41,3 +41,47 @@ export function usePatrimonio(fecha?: string) {
 
   return { patrimonio, cargando, error, recargar };
 }
+
+export interface ParametrosEvolucionPatrimonio {
+  fechaInicio: string;
+  fechaFin: string;
+  cuentaId?: string | null;
+}
+
+export function useEvolucionPatrimonio({
+  fechaInicio,
+  fechaFin,
+  cuentaId = null,
+}: ParametrosEvolucionPatrimonio) {
+  const [evolucion, setEvolucion] = useState<EvolucionPatrimonioDto | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<ErrorApp | null>(null);
+
+  const iniciarConsulta = useUltimaConsulta();
+
+  const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
+    setCargando(true);
+    setError(null);
+    try {
+      const respuesta = await consultarEvolucionPatrimonio({
+        fechaInicio,
+        fechaFin,
+        cuentaId,
+      });
+      if (esUltima()) setEvolucion(respuesta);
+    } catch (e) {
+      if (esUltima()) setError(e as ErrorApp);
+    } finally {
+      if (esUltima()) setCargando(false);
+    }
+  }, [fechaInicio, fechaFin, cuentaId, iniciarConsulta]);
+
+  useEffect(() => {
+    recargar();
+  }, [recargar]);
+
+  useAlCambiarLibro(recargar);
+
+  return { evolucion, cargando, error, recargar };
+}
