@@ -30,3 +30,13 @@ Todas las dependencias directas de Rust y Node.js/TypeScript son compatibles con
 | `react`, `react-dom` | Interfaz de usuario declarativa | MIT |
 | `@tauri-apps/api`, `@tauri-apps/plugin-*` | Puente IPC `invoke()` y diálogos nativos | Apache-2.0 / MIT |
 | `vite`, `typescript` | Empaquetado estático y tipado | MIT / Apache-2.0 |
+| `echarts` | Barras y líneas de los informes del libro personal | Apache-2.0 |
+
+### Aviso de Apache ECharts
+
+Apache ECharts
+
+Copyright 2017-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
