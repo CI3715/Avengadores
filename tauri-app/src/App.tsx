@@ -15,6 +15,7 @@ import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPa
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import CategoriasPantalla from "./pantallas/categorias/CategoriasPantalla";
 import PresupuestosPantalla from "./pantallas/presupuestos/PresupuestosPantalla";
+import EvolucionMensualPantalla from "./pantallas/informes/EvolucionMensualPantalla";
 import GastoPorCategoriaPantalla from "./pantallas/informes/GastoPorCategoriaPantalla";
 import HistorialTasaPantalla from "./pantallas/tasas/HistorialTasaPantalla";
 import PatrimonioPantalla from "./pantallas/patrimonio/PatrimonioPantalla";
@@ -35,6 +36,7 @@ export type Pantalla =
   | "categorias"
   | "presupuestos"
   | "gasto-por-categoria"
+  | "evolucion-mensual"
   | "historial-tasa"
   | "patrimonio"
   | "amigos"
@@ -120,6 +122,7 @@ function ContenidoApp() {
             {pantalla === "categorias" && <CategoriasPantalla />}
             {pantalla === "presupuestos" && <PresupuestosPantalla />}
             {pantalla === "gasto-por-categoria" && <GastoPorCategoriaPantalla />}
+            {pantalla === "evolucion-mensual" && <EvolucionMensualPantalla />}
             {pantalla === "historial-tasa" && grupoAbierto && (
               <HistorialTasaPantalla
                 origen={grupoAbierto.origen}

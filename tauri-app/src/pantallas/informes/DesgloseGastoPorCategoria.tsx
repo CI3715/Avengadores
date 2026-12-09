@@ -1,3 +1,6 @@
+import { useState } from "react";
+import CampoFormulario from "../../componentes/comunes/CampoFormulario";
+import GraficoInforme, { colorGrafico, valorGrafico } from "./GraficoInforme";
 import type { FilaGastoPorCategoria, PresupuestoMesResumen } from "../../tipos/sugerenciasTipos";
 import { mostrarMonto, presentarEstadoPresupuesto } from "../presupuestos/presentacionPresupuesto";
 
@@ -19,20 +22,24 @@ export function DetalleTasasFaltantes({ tasas, titulo = "Tasas faltantes" }: { t
 }
 
 function PresupuestoDeLaCategoria({ presupuesto }: { presupuesto: PresupuestoMesResumen | null }) {
-  if (!presupuesto) return <span className="texto-explicativo">Sin presupuesto en la consulta</span>;
+  if (!presupuesto) return <span className="texto-explicativo">Sin límite</span>;
 
   const { etiqueta, clase } = presentarEstadoPresupuesto(presupuesto.estado);
   return (
-    <div className="informe-gasto-limite">
-      <strong className="monto">{mostrarMonto(presupuesto.monto_limite, presupuesto.moneda)}</strong>
-      <span className={`insignia presupuesto-estado presupuesto-estado--${clase}`}>{etiqueta}</span>
-      {presupuesto.porcentaje !== null && <span>{presupuesto.porcentaje} % consumido</span>}
+    <>
+      <div className="informe-gasto-limite">
+        <strong className="monto">{mostrarMonto(presupuesto.monto_limite, presupuesto.moneda)}</strong>
+        <span className={`insignia presupuesto-estado presupuesto-estado--${clase}`}>
+          {etiqueta}{presupuesto.porcentaje !== null && ` · ${presupuesto.porcentaje} %`}
+        </span>
+      </div>
       <DetalleTasasFaltantes tasas={presupuesto.tasas_faltantes} titulo="Tasas faltantes del presupuesto" />
-    </div>
+    </>
   );
 }
 
 export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrada }: DesgloseProps) {
+  const [categoriaElegida, setCategoriaElegida] = useState("");
   const ids = new Set(filas.map((fila) => fila.categoria_id));
   const raices: FilaGastoPorCategoria[] = [];
   const hijas = new Map<string, FilaGastoPorCategoria[]>();
@@ -48,6 +55,14 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
   }
   const ordenadas = raices.flatMap((raiz) => [raiz, ...(hijas.get(raiz.categoria_id) ?? [])]);
 
+  const seleccionada = ordenadas.find((fila) => fila.categoria_id === categoriaElegida);
+  const enTabla = seleccionada
+    ? [seleccionada, ...(hijas.get(seleccionada.categoria_id) ?? [])]
+    : ordenadas;
+  const enGrafico = seleccionada ? enTabla : raices;
+  const limites = enGrafico.map((fila) => fila.presupuesto?.moneda === moneda ? fila.presupuesto.monto_limite : null);
+  const mostrarLimites = limites.some((limite) => limite !== null);
+
   return (
     <section className="tarjeta informe-gasto-desglose" aria-labelledby="informe-gasto-desglose">
       <header className="tarjeta-encabezado">
@@ -58,8 +73,72 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
           )}
         </div>
       </header>
-      <div className="informe-gasto-tabla-contenedor" tabIndex={0} role="region" aria-label="Tabla de gastos por categoría">
-        <table className="informe-gasto-tabla">
+      {enGrafico.length > 0 && <GraficoInforme
+        etiqueta={`Gasto acumulado por categoría en ${moneda}`}
+        onSeleccionar={(indice) => setCategoriaElegida(enGrafico[indice]?.categoria_id ?? "")}
+        opciones={{
+          color: [colorGrafico("--color-marca")],
+          legend: mostrarLimites ? { top: 0 } : undefined,
+          grid: { left: 64, right: 20, top: mostrarLimites ? 40 : 20, bottom: 46 },
+          xAxis: { type: "category", data: enGrafico.map((fila) => fila.nombre), axisLabel: { hideOverlap: true, overflow: "truncate", width: 85 } },
+          yAxis: { type: "value" },
+          tooltip: {
+            trigger: "item",
+            confine: true,
+            formatter: (datos) => {
+              const item = Array.isArray(datos) ? datos[0] : datos;
+              if (!item) return "";
+              const esLimite = item.seriesType === "scatter";
+              const monto = esLimite ? limites[item.dataIndex] : enGrafico[item.dataIndex]?.gasto_con_subcategorias;
+              if (monto == null) return "";
+              const detalle = document.createElement("div");
+              detalle.textContent = `${esLimite ? "Límite mensual" : "Gasto"}: ${mostrarMonto(monto, moneda)}`;
+              return detalle;
+            },
+          },
+          series: [
+            {
+              name: "Gasto",
+              type: "bar",
+              barMaxWidth: 44,
+              data: enGrafico.map((fila) => ({
+                value: valorGrafico(fila.gasto_con_subcategorias),
+                itemStyle: seleccionada?.categoria_id === fila.categoria_id
+                  ? { color: colorGrafico("--color-advertencia") } : undefined,
+              })),
+            },
+            {
+              name: "Límite mensual",
+              type: "scatter",
+              symbol: "rect",
+              symbolSize: [20, 5],
+              itemStyle: { color: colorGrafico("--color-advertencia-texto") },
+              data: limites.map((limite, indice) => [indice, valorGrafico(limite)]),
+            },
+          ],
+        }}
+      />}
+      <div className="informe-filtro-categoria">
+        <CampoFormulario etiqueta="Categoría para el desglose" htmlFor="informe-gasto-categoria">
+          <select id="informe-gasto-categoria" value={seleccionada?.categoria_id ?? ""} onChange={(evento) => setCategoriaElegida(evento.target.value)}>
+            <option value="">Todas las categorías</option>
+            {ordenadas.map((fila) => (
+              <option key={fila.categoria_id} value={fila.categoria_id}>
+                {fila.padre_id ? `${filas.find((padre) => padre.categoria_id === fila.padre_id)?.nombre ?? "Subcategoría"} / ` : ""}
+                {fila.nombre}{fila.archivada ? " (archivada)" : ""}
+              </option>
+            ))}
+          </select>
+        </CampoFormulario>
+      </div>
+      <div className="informe-gasto-tabla-contenedor informe-tabla-distribuida" tabIndex={0} role="region" aria-label="Tabla de gastos por categoría">
+        <table className="informe-gasto-tabla informe-tabla-categorias">
+          <colgroup>
+            <col />
+            <col />
+            <col />
+            <col className="informe-col-limite" />
+          </colgroup>
           <thead>
             <tr>
               <th scope="col">Categoría</th>
@@ -69,9 +148,10 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
             </tr>
           </thead>
           <tbody>
-            {ordenadas.map((fila) => (
+            {enTabla.map((fila) => (
               <tr key={fila.categoria_id}>
                 <th scope="row" className={fila.padre_id ? "informe-gasto-subcategoria" : undefined}>
+                  {fila.padre_id && <span className="informe-gasto-marca-subcategoria" aria-hidden="true">↳ </span>}
                   {fila.nombre}
                   {fila.archivada && <span className="insignia insignia--neutra">Archivada</span>}
                   <DetalleTasasFaltantes tasas={fila.tasas_faltantes} />

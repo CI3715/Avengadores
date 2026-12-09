@@ -9,8 +9,8 @@ import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
+import { ComposicionPatrimonio, GraficasPatrimonio } from "./GraficasPatrimonio";
 import TablaPatrimonio from "./TablaPatrimonio";
-import ComposicionMoneda from "./ComposicionMoneda";
 import TasasUtilizadas from "./TasasUtilizadas";
 import FormularioTasa from "../tasas/FormularioTasa";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
@@ -135,11 +135,15 @@ function PatrimonioPantalla() {
           </section>
         )}
 
-        {/* Lado a lado: subtotales por moneda y tasas que usó el núcleo */}
         {hayCuentas && (
-          <div className="patrimonio-columnas">
-            <ComposicionMoneda subtotales={patrimonio.subtotales} monedas={monedas} />
-            <TasasUtilizadas tasas={tasasUsadas} />
+          <div className="patrimonio-resumen">
+            <ComposicionPatrimonio
+              cuentas={patrimonio.cuentas}
+              monedaBase={patrimonio.moneda_base}
+              subtotales={patrimonio.subtotales}
+              monedas={monedas}
+            />
+            <TasasUtilizadas tasas={tasasUsadas} hayTasasFaltantes={Boolean(patrimonio.tasa_faltante_aviso)} />
           </div>
         )}
 
@@ -157,6 +161,7 @@ function PatrimonioPantalla() {
             <TablaPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} tipoPorCuenta={tipoPorCuenta} />
           </section>
         )}
+        <GraficasPatrimonio />
       </div>
 
       {/* "Registrar tasa" desde el aviso: abre con la moneda base como destino (y el origen, si el núcleo lo envía) */}

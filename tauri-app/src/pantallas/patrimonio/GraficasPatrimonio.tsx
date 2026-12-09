@@ -1,287 +1,161 @@
-import { useEffect, useMemo, useRef } from "react";
-import * as echarts from "echarts";
+import { useState } from "react";
+import CampoFormulario from "../../componentes/comunes/CampoFormulario";
+import FiltroOpciones from "../../componentes/comunes/FiltroOpciones";
+import EstadoVacio from "../../componentes/comunes/EstadoVacio";
+import MensajeError from "../../componentes/comunes/MensajeError";
+import { useEvolucionPatrimonio } from "../../hooks/usePatrimonio";
 import type { SubtotalMonedaDto } from "../../tipos/cuenta";
 import type { MonedaDto } from "../../tipos/moneda";
-import type { PuntoEvolucionPatrimonioDto } from "../../tipos/patrimonio";
+import type { CuentaPatrimonioDto, EvolucionPatrimonioDto, PuntoEvolucionPatrimonioDto } from "../../tipos/patrimonio";
 import { formatearFecha } from "../../utilidades/fechas";
+import FiltrosInformeMensual from "../informes/FiltrosInformeMensual";
+import GraficoInforme, { colorGrafico, valorGrafico } from "../informes/GraficoInforme";
+import { mostrarMesCorto, mostrarMonto } from "../presupuestos/presentacionPresupuesto";
+import ComposicionMoneda from "./ComposicionMoneda";
 
-interface GraficasPatrimonioProps {
+const VISTAS_COMPOSICION = [
+  { valor: "cuenta", etiqueta: "Por cuenta" },
+  { valor: "moneda", etiqueta: "Por moneda" },
+];
+
+interface ComposicionPatrimonioProps {
+  cuentas: CuentaPatrimonioDto[];
   monedaBase: string;
   subtotales: SubtotalMonedaDto[];
   monedas: MonedaDto[];
-  puntosEvolucion: PuntoEvolucionPatrimonioDto[];
 }
 
-function leerColorCss(nombreVariable: string, respaldo: string): string {
-  if (typeof window === "undefined") return respaldo;
-  const valor = getComputedStyle(document.documentElement)
-    .getPropertyValue(nombreVariable)
-    .trim();
-  return valor || respaldo;
-}
-
-export function GraficasPatrimonio({
-  monedaBase,
-  subtotales,
-  monedas,
-  puntosEvolucion,
-}: GraficasPatrimonioProps) {
-  const refBarras = useRef<HTMLDivElement | null>(null);
-  const refLinea = useRef<HTMLDivElement | null>(null);
-
-  const paleta = useMemo(
-    () => [
-      leerColorCss("--grafico-1", "#2563eb"),
-      leerColorCss("--grafico-2", "#16a34a"),
-      leerColorCss("--grafico-3", "#d97706"),
-      leerColorCss("--grafico-4", "#9333ea"),
-      leerColorCss("--grafico-5", "#dc2626"),
-      leerColorCss("--grafico-6", "#0891b2"),
-    ],
-    []
-  );
-
-  // Gráfica 1: Barras de composición por moneda (valores calculados en el núcleo)
-  useEffect(() => {
-    const el = refBarras.current;
-    if (!el || subtotales.length === 0) return;
-
-    const chart = echarts.init(el);
-
-    const etiquetas = subtotales.map((s) => {
-      const nombre = monedas.find((m) => m.codigo === s.moneda)?.nombre;
-      return nombre ? `${s.moneda} · ${nombre}` : s.moneda;
-    });
-
-    const serieDatos = subtotales.map((s, idx) => ({
-      value: Number(s.total),
-      totalFormateado: s.total_formateado,
-      itemStyle: { color: paleta[idx % paleta.length] },
-    }));
-
-    chart.setOption({
-      tooltip: {
-        trigger: "axis",
-        axisPointer: { type: "shadow" },
-        formatter: (params: unknown) => {
-          const item = Array.isArray(params) ? params[0] : params;
-          const data = (item as { data?: { totalFormateado?: string }; name?: string })
-            ?.data;
-          const nombre = (item as { name?: string })?.name ?? "";
-          return `${nombre}<br/><strong>${data?.totalFormateado ?? ""}</strong>`;
-        },
-      },
-      grid: { left: 12, right: 16, top: 20, bottom: 28, containLabel: true },
-      xAxis: {
-        type: "category",
-        data: etiquetas,
-        axisLabel: { fontSize: 11, interval: 0, overflow: "truncate", width: 85 },
-      },
-      yAxis: {
-        type: "value",
-        axisLabel: { fontSize: 11 },
-      },
-      series: [
-        {
-          type: "bar",
-          data: serieDatos,
-          barMaxWidth: 44,
-        },
-      ],
-    });
-
-    const observador = new ResizeObserver(() => chart.resize());
-    observador.observe(el);
-
-    return () => {
-      observador.disconnect();
-      chart.dispose();
-    };
-  }, [subtotales, monedas, paleta]);
-
-  // Gráfica 2: Línea de evolución mensual al cierre en moneda base
-  // Si un mes tiene tasa faltante, no se dibuja como valor numérico válido y se marca explícitamente
-  useEffect(() => {
-    const el = refLinea.current;
-    if (!el || puntosEvolucion.length === 0) return;
-
-    const chart = echarts.init(el);
-    const colorLinea = leerColorCss("--color-marca", "#0f766e");
-    const colorAlerta = leerColorCss("--color-advertencia", "#d9a21b");
-
-    const meses = puntosEvolucion.map((p) => p.anio_mes);
-    const valoresSerie = puntosEvolucion.map((p) => {
-      if (p.tasa_faltante || p.patrimonio_moneda_base == null) {
-        return {
-          value: null,
-          tasaFaltante: true,
-          aviso: p.tasa_faltante_aviso ?? "Falta tasa de cambio para este mes",
-          fechaCierre: p.fecha_cierre,
-        };
-      }
-      return {
-        value: Number(p.patrimonio_moneda_base),
-        tasaFaltante: false,
-        formateado: p.patrimonio_formateado ?? p.patrimonio_moneda_base,
-        fechaCierre: p.fecha_cierre,
-      };
-    });
-
-    const puntosSinTasa = puntosEvolucion
-      .map((p, idx) =>
-        p.tasa_faltante || p.patrimonio_moneda_base == null
-          ? {
-              name: "Sin tasa",
-              coord: [idx, 0],
-              value: "!",
-              aviso: p.tasa_faltante_aviso ?? "Tasa faltante",
-            }
-          : null
-      )
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    chart.setOption({
-      tooltip: {
-        trigger: "axis",
-        formatter: (params: unknown) => {
-          const item = Array.isArray(params) ? params[0] : params;
-          const idx = (item as { dataIndex?: number })?.dataIndex ?? 0;
-          const punto = puntosEvolucion[idx];
-          if (!punto) return "";
-          const fechaLocal = formatearFecha(punto.fecha_cierre);
-          if (punto.tasa_faltante || punto.patrimonio_moneda_base == null) {
-            return `${punto.anio_mes} (cierre ${fechaLocal})<br/><strong>${
-              punto.tasa_faltante_aviso ?? "Tasa faltante — no se calcula"
-            }</strong>`;
-          }
-          return `${punto.anio_mes} (cierre ${fechaLocal})<br/><strong>${
-            punto.patrimonio_formateado ?? punto.patrimonio_moneda_base
-          }</strong>`;
-        },
-      },
-      grid: { left: 12, right: 16, top: 24, bottom: 28, containLabel: true },
-      xAxis: {
-        type: "category",
-        data: meses,
-        axisLabel: { fontSize: 11 },
-      },
-      yAxis: {
-        type: "value",
-        scale: true,
-        axisLabel: { fontSize: 11 },
-      },
-      series: [
-        {
-          name: `Patrimonio (${monedaBase})`,
-          type: "line",
-          data: valoresSerie,
-          connectNulls: false,
-          smooth: false,
-          lineStyle: { color: colorLinea, width: 2 },
-          itemStyle: { color: colorLinea },
-          markPoint:
-            puntosSinTasa.length > 0
-              ? {
-                  symbol: "diamond",
-                  symbolSize: 14,
-                  itemStyle: { color: colorAlerta },
-                  label: { color: "#111827", fontSize: 10 },
-                  data: puntosSinTasa,
-                }
-              : undefined,
-        },
-      ],
-    });
-
-    const observador = new ResizeObserver(() => chart.resize());
-    observador.observe(el);
-
-    return () => {
-      observador.disconnect();
-      chart.dispose();
-    };
-  }, [puntosEvolucion, monedaBase]);
-
-  const mesesConTasaFaltante = puntosEvolucion.filter((p) => p.tasa_faltante);
+export function ComposicionPatrimonio({ cuentas, monedaBase, subtotales, monedas }: ComposicionPatrimonioProps) {
+  const [vista, setVista] = useState("cuenta");
 
   return (
-    <div className="patrimonio-graficas-grid">
-      <section className="tarjeta patrimonio-tarjeta">
-        <header className="tarjeta-encabezado">
-          <div>
-            <h2 className="tarjeta-encabezado-titulo">Composición por moneda</h2>
-            <p className="tarjeta-encabezado-subtitulo">
-              Valores calculados por el núcleo; pasa el cursor o toca para ver el detalle
-            </p>
-          </div>
-        </header>
-        <div
-          ref={refBarras}
-          className="patrimonio-echarts-lienzo"
-          aria-label="Gráfica de barras de composición del patrimonio"
+    <section className="tarjeta patrimonio-tarjeta patrimonio-composicion-grafico" aria-labelledby="patrimonio-composicion">
+      <header className="patrimonio-composicion-cabecera">
+        <h2 id="patrimonio-composicion" className="tarjeta-encabezado-titulo">Composición</h2>
+        <FiltroOpciones
+          opciones={VISTAS_COMPOSICION}
+          valor={vista}
+          onCambiar={setVista}
+          etiquetaAccesible="Vista de composición"
         />
-      </section>
+      </header>
+      {vista === "cuenta"
+        ? <BarrasPorCuenta key={monedaBase} cuentas={cuentas} monedaBase={monedaBase} />
+        : <div className="patrimonio-resumen-lista" tabIndex={0} role="region" aria-label="Subtotales por moneda">
+          <ComposicionMoneda subtotales={subtotales} monedas={monedas} />
+        </div>}
+    </section>
+  );
+}
 
-      <section className="tarjeta patrimonio-tarjeta">
-        <header className="tarjeta-encabezado">
-          <div>
-            <h2 className="tarjeta-encabezado-titulo">
-              Evolución mensual al cierre ({monedaBase})
-            </h2>
-            <p className="tarjeta-encabezado-subtitulo">
-              Patrimonio al cierre de cada mes en moneda base
-            </p>
-          </div>
-        </header>
-        <div
-          ref={refLinea}
-          className="patrimonio-echarts-lienzo"
-          aria-label="Gráfica de línea de evolución mensual del patrimonio"
-        />
+function BarrasPorCuenta({ cuentas, monedaBase }: { cuentas: CuentaPatrimonioDto[]; monedaBase: string }) {
+  const [preferencia, setPreferencia] = useState("");
+  const monedas = [...new Set(cuentas.map((cuenta) => cuenta.moneda))];
+  const moneda = monedas.includes(preferencia) ? preferencia : monedas.includes(monedaBase) ? monedaBase : monedas[0];
+  const comparables = cuentas.filter((cuenta) => cuenta.moneda === moneda);
 
-        {mesesConTasaFaltante.length > 0 && (
-          <ul className="patrimonio-faltantes-lista">
-            {mesesConTasaFaltante.map((m) => (
-              <li key={m.anio_mes}>
-                <strong>{m.anio_mes}</strong> ({formatearFecha(m.fecha_cierre)}):{" "}
-                {m.tasa_faltante_aviso ?? "Falta tasa de cambio para este cierre"}.
-              </li>
-            ))}
-          </ul>
+  return (
+    <div className="patrimonio-barras-cuentas">
+      <div className="patrimonio-composicion-moneda">
+        {monedas.length > 1 ? (
+          <CampoFormulario etiqueta="Moneda de las cuentas" htmlFor="composicion-moneda">
+            <select id="composicion-moneda" value={moneda} onChange={(evento) => setPreferencia(evento.target.value)}>
+              {monedas.map((codigo) => <option key={codigo}>{codigo}</option>)}
+            </select>
+          </CampoFormulario>
+        ) : (
+          <p className="texto-explicativo">Saldos en {moneda}</p>
         )}
-
-        {puntosEvolucion.length > 0 && (
-          <div className="patrimonio-evolucion-tabla-wrap">
-            <table className="patrimonio-evolucion-tabla">
-              <thead>
-                <tr>
-                  <th>Mes</th>
-                  <th>Cierre</th>
-                  <th className="columna-derecha">Patrimonio ({monedaBase})</th>
-                </tr>
-              </thead>
-              <tbody>
-                {puntosEvolucion.map((punto) => (
-                  <tr key={punto.anio_mes}>
-                    <td>{punto.anio_mes}</td>
-                    <td>{formatearFecha(punto.fecha_cierre)}</td>
-                    <td className="columna-derecha">
-                      {punto.tasa_faltante || !punto.patrimonio_formateado ? (
-                        <span>
-                          Sin tasa —{" "}
-                          {punto.tasa_faltante_aviso ?? "Tasa faltante"}
-                        </span>
-                      ) : (
-                        <strong>{punto.patrimonio_formateado}</strong>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      </div>
+      <GraficoInforme etiqueta={`Saldos de cuentas en ${moneda}`} opciones={{
+        color: ["#477fb5"],
+        grid: { left: 54, right: 20, top: 12, bottom: 32 },
+        xAxis: {
+          type: "category",
+          data: comparables.map((cuenta) => cuenta.nombre),
+          axisLabel: { overflow: "truncate", width: 85, hideOverlap: true },
+        },
+        yAxis: { type: "value", splitNumber: 3 },
+        series: [{ type: "bar", barMaxWidth: 40, data: comparables.map((cuenta) => valorGrafico(cuenta.saldo)) }],
+      }} />
     </div>
+  );
+}
+
+export function GraficasPatrimonio() {
+  const { informe, error, cargando, filtros, rangoResuelto, setFiltros, recargar } = useEvolucionPatrimonio();
+
+  return (
+    <section className="tarjeta informe-gasto-desglose informe-bloque" aria-labelledby="patrimonio-evolucion-titulo">
+      <h2 id="patrimonio-evolucion-titulo" className="tarjeta-encabezado-titulo">Patrimonio al cierre de cada mes</h2>
+      <FiltrosInformeMensual id="patrimonio-evolucion" filtros={filtros} rangoResuelto={rangoResuelto} onConsultar={setFiltros} integrado periodosRapidos />
+      {cargando && <p role="status" className="texto-explicativo">Cargando evolución del patrimonio…</p>}
+      {error && <MensajeError mensaje={error.mensaje} onReintentar={recargar} />}
+      {informe && !informe.hay_datos && <EstadoVacio titulo="No hay saldos en este rango" />}
+      {informe?.hay_datos && <GraficaCierres informe={informe} />}
+    </section>
+  );
+}
+
+function importeDelCierre(punto: PuntoEvolucionPatrimonioDto, moneda: string) {
+  if (punto.patrimonio_total === null) return punto.tasas_faltantes.length ? "No disponible" : "Sin saldo";
+  return punto.patrimonio_formateado ?? mostrarMonto(punto.patrimonio_total, moneda);
+}
+
+function GraficaCierres({ informe }: { informe: EvolucionPatrimonioDto }) {
+  const { moneda_base: moneda, puntos } = informe;
+  const detalles = puntos.map((punto) => [
+    mostrarMesCorto(punto.mes),
+    `Cierre: ${formatearFecha(punto.fecha_cierre)}`,
+    `Patrimonio: ${importeDelCierre(punto, moneda)}`,
+    ...punto.tasas_faltantes.map((tasa) => `Falta la tasa ${tasa}`),
+  ]);
+
+  return (
+    <GraficoInforme
+      etiqueta={`Patrimonio al cierre en ${moneda}`}
+      puntosTeclado={puntos.map((punto, indice) => ({
+        serie: punto.tasas_faltantes.length ? 1 : 0,
+        texto: detalles[indice].join(". "),
+      }))}
+      opciones={{
+        color: [colorGrafico("--color-marca")],
+        grid: { left: 64, right: 20, top: 20, bottom: 42 },
+        xAxis: {
+          type: "category", data: puntos.map((punto) => punto.mes),
+          axisLabel: { interval: 0, hideOverlap: true, formatter: mostrarMesCorto },
+        },
+        yAxis: [{ type: "value", scale: true }, { type: "value", min: 0, max: 1, show: false }],
+        tooltip: {
+          trigger: "axis",
+          triggerOn: "mousemove|click|mousewheel",
+          confine: true,
+          formatter: (datos) => {
+            const item = Array.isArray(datos) ? datos[0] : datos;
+            const lineas = item && detalles[item.dataIndex];
+            if (!lineas) return "";
+            const detalle = document.createElement("div");
+            lineas.forEach((texto, indice) => {
+              const linea = document.createElement(indice === 0 ? "strong" : "div");
+              linea.textContent = texto;
+              detalle.append(linea);
+            });
+            return detalle;
+          },
+        },
+        series: [
+          {
+            type: "line", connectNulls: false, smooth: false, showSymbol: true, symbolSize: 7,
+            data: puntos.map((punto) => valorGrafico(punto.patrimonio_total)),
+          },
+          {
+            // Eje independiente: el aviso no es un monto ni un punto de la serie de patrimonio.
+            type: "scatter", yAxisIndex: 1, symbol: "diamond", symbolSize: 17,
+            itemStyle: { color: colorGrafico("--color-advertencia-texto") },
+            label: { show: true, position: "inside", formatter: "!", color: "#fff" },
+            data: puntos.map((punto) => [punto.mes, punto.tasas_faltantes.length ? 0.08 : "-"]),
+          },
+        ],
+      }} />
   );
 }

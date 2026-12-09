@@ -23,8 +23,23 @@
   align-items: flex-end;
 }
 
+.presupuesto-filtro .campo {
+  gap: 4px;
+}
+
+.presupuesto-filtro .campo-etiqueta {
+  font-size: 12px;
+}
+
 .presupuesto-filtro .campo select {
   width: auto;
+}
+
+.presupuesto-filtro .campo select,
+.presupuesto-filtro > .boton {
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
 }
 
 .presupuesto-periodo-titulo h2 {
