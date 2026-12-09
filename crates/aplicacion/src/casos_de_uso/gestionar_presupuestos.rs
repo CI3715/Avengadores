@@ -61,9 +61,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> DefinirPresupuestoUseCas
         dto: DefinirPresupuestoDto,
     ) -> Result<PresupuestoVigente, ErrorAplicacion> {
         let ahora = self.reloj.ahora();
+        let fecha_contable = self.reloj.fecha_contable();
         let anio_mes = dto
             .anio_mes
-            .unwrap_or_else(|| ahora.format("%Y-%m").to_string());
+            .unwrap_or_else(|| fecha_contable.format("%Y-%m").to_string());
         validar_mes_presupuesto(&anio_mes)?;
 
         let eventos = self.repo.listar_eventos()?;
@@ -139,9 +140,10 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> QuitarPresupuestoUseCase
 
     pub fn ejecutar(&mut self, dto: QuitarPresupuestoDto) -> Result<(), ErrorAplicacion> {
         let ahora = self.reloj.ahora();
+        let fecha_contable = self.reloj.fecha_contable();
         let anio_mes = dto
             .anio_mes
-            .unwrap_or_else(|| ahora.format("%Y-%m").to_string());
+            .unwrap_or_else(|| fecha_contable.format("%Y-%m").to_string());
         validar_mes_presupuesto(&anio_mes)?;
 
         let eventos = self.repo.listar_eventos()?;
@@ -220,7 +222,7 @@ impl<'a, R: RepositorioLibro> ConsultarPresupuestosMesUseCase<'a, R> {
             None => self
                 .reloj
                 .ok_or_else(|| error_categoria("anio_mes", "Indica el mes o configura el reloj."))?
-                .ahora()
+                .fecha_contable()
                 .format("%Y-%m")
                 .to_string(),
         };

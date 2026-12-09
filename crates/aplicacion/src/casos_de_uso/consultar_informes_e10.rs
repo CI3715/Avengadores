@@ -52,7 +52,7 @@ impl<'a, R: RepositorioLibro, C: Reloj> ConsultarEvolucionPatrimonioUseCase<'a, 
         &self,
         dto: ConsultaInformeRangoDto,
     ) -> Result<EvolucionPatrimonioDto, ErrorAplicacion> {
-        let hoy = self.reloj.ahora().date_naive();
+        let hoy = self.reloj.fecha_contable();
         let (desde, hasta, cuenta_filtro) = resolver_rango(&dto, hoy)?;
         let eventos = self.repo.listar_eventos()?;
         let tasas = self.repo.listar_tasas_activas()?;
@@ -92,7 +92,7 @@ impl<'a, R: RepositorioLibro, C: Reloj> ConsultarEvolucionMensualUseCase<'a, R, 
         &self,
         dto: ConsultaInformeRangoDto,
     ) -> Result<EvolucionMensualDto, ErrorAplicacion> {
-        let hoy = self.reloj.ahora().date_naive();
+        let hoy = self.reloj.fecha_contable();
         let (desde, hasta, cuenta_filtro) = resolver_rango(&dto, hoy)?;
         let eventos = self.repo.listar_eventos()?;
         let tasas = self.repo.listar_tasas_activas()?;

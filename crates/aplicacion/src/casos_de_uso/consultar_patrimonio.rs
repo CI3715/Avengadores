@@ -39,8 +39,7 @@ impl<'a, R: RepositorioLibro> ConsultarPatrimonioUseCase<'a, R> {
                 .ok_or_else(|| {
                     validacion("fecha", "Proporciona una fecha o configura el puerto Reloj")
                 })?
-                .ahora()
-                .date_naive(),
+                .fecha_contable(),
         };
 
         let monedas = catalogo(self.repo)?;

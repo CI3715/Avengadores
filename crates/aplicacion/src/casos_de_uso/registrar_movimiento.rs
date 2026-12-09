@@ -68,7 +68,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarMovimientoUseCa
             })?;
 
         // Validar que la fecha no sea futura (RF-LIB-03, Entrega 3)
-        let hoy = self.reloj.ahora().date_naive();
+        let hoy = self.reloj.fecha_contable();
         if cmd.fecha > hoy {
             return Err(ErrorAplicacion::Validacion {
                 campo: "fecha",

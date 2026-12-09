@@ -88,7 +88,7 @@ impl<'a, R: RepositorioLibro, C: Reloj> ConsultarGastoPorCategoriaUseCase<'a, R,
         &self,
         dto: ConsultaGastoPorCategoriaDto,
     ) -> Result<InformeGastoPorCategoriaDto, ErrorAplicacion> {
-        let mes_actual = self.reloj.ahora().format("%Y-%m").to_string();
+        let mes_actual = self.reloj.fecha_contable().format("%Y-%m").to_string();
         let (inicio_actual, fin_actual) = rango_mes_presupuesto(&mes_actual)?;
         let desde = dto.desde.unwrap_or(inicio_actual);
         let hasta = dto.hasta.unwrap_or(fin_actual);

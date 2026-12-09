@@ -113,6 +113,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CrearCuentaUseCase<'a, R
             tipo: cuenta.tipo,
             moneda: cuenta.moneda,
             saldo_inicial: cuenta.saldo_inicial,
+            fecha_contable: Some(self.reloj.fecha_contable()),
             timestamp: self.reloj.ahora(),
             dispositivo_origen: self.dispositivo.clone(),
         });
