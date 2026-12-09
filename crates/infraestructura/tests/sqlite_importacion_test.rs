@@ -443,6 +443,7 @@ fn colision_maliciosa_rf_int_02_duplicados_intra_archivo_y_atomicidad_acid() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::USD,
         saldo_inicial: dec("1000.00"),
+        fecha_contable: None,
         timestamp: ts_base,
         dispositivo_origen: "pc-local".into(),
     });
@@ -470,6 +471,7 @@ fn colision_maliciosa_rf_int_02_duplicados_intra_archivo_y_atomicidad_acid() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::USD,
         saldo_inicial: dec("999999.00"),
+        fecha_contable: None,
         timestamp: ts_base,
         dispositivo_origen: "pc-atacante".into(),
     });
@@ -592,6 +594,7 @@ fn reapertura_disco_y_ordenamiento_subsegundo_sqlite() {
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: dec("200.00"),
+        fecha_contable: None,
         timestamp: ts_cuenta,
         dispositivo_origen: "disp-a".into(),
     });

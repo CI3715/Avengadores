@@ -90,6 +90,7 @@ fn preparar(con_tasa: bool) -> (Repo, RelojPrueba, Ids, Uuid, Uuid) {
             tipo: TipoCuenta::Efectivo,
             moneda,
             saldo_inicial: Decimal::ZERO,
+            fecha_contable: None,
             timestamp: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
             dispositivo_origen: "prueba".into(),
         }))

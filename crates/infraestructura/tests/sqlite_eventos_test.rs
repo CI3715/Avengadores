@@ -22,6 +22,7 @@ fn test_persistencia_todos_los_tipos_de_eventos() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::USD,
         saldo_inicial: Decimal::new(100000, 2), // $1000.00
+        fecha_contable: None,
         timestamp: Utc::now(),
         dispositivo_origen: "desktop-stefano".into(),
     });

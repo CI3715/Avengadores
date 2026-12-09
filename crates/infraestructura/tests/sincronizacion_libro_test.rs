@@ -35,6 +35,7 @@ fn preparar() -> (RepositorioSqlite, Uuid) {
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: decimal("200.00"),
+        fecha_contable: None,
         timestamp: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
         dispositivo_origen: "prueba".into(),
     }))

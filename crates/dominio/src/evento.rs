@@ -18,8 +18,18 @@ pub struct CuentaCreada {
     pub tipo: TipoCuenta,
     pub moneda: CodigoMoneda,
     pub saldo_inicial: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fecha_contable: Option<NaiveDate>,
     pub timestamp: DateTime<Utc>,
     pub dispositivo_origen: String,
+}
+
+impl CuentaCreada {
+    /// Fecha contable de alta de la cuenta; en respaldos previos sin el campo se deduce del `timestamp`.
+    pub fn fecha_alta_contable(&self) -> NaiveDate {
+        self.fecha_contable
+            .unwrap_or_else(|| self.timestamp.date_naive())
+    }
 }
 
 /// Alejandro: Evento inmutable de registro de movimiento (RF-LIB-03, RF-LIB-04, INV-04)

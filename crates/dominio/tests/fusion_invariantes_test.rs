@@ -16,6 +16,7 @@ fn crear_evento_cuenta(id: Uuid, nombre: &str, dispositivo: &str, ts_secs: i64) 
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: Decimal::new(100, 0),
+        fecha_contable: None,
         timestamp: Utc.timestamp_opt(ts_secs, 0).unwrap(),
         dispositivo_origen: dispositivo.to_string(),
     })
