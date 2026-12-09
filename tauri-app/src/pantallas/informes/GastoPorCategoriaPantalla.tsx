@@ -89,42 +89,48 @@ export default function GastoPorCategoriaPantalla() {
     <>
       <CabeceraPagina titulo="Gasto por categoría" subtitulo="Consulta tus gastos por período y cuenta." />
       <div className="page-contenido">
-        <section className="tarjeta informe-gasto-filtros" aria-label="Filtros del informe">
-          <form onSubmit={consultar} className="informe-gasto-formulario" noValidate>
-            <CampoFormulario etiqueta="Desde" htmlFor="informe-gasto-desde">
-              <input id="informe-gasto-desde" type="date" value={fechaInicio} onChange={(e) => setEdicion({ ...edicion, fechaInicio: e.target.value })} />
-            </CampoFormulario>
-            <CampoFormulario etiqueta="Hasta" htmlFor="informe-gasto-hasta">
-              <input id="informe-gasto-hasta" type="date" value={fechaFin} onChange={(e) => setEdicion({ ...edicion, fechaFin: e.target.value })} />
-            </CampoFormulario>
-            <CampoFormulario etiqueta="Cuenta" htmlFor="informe-gasto-cuenta">
-              <select id="informe-gasto-cuenta" value={cuentaId} onChange={(e) => setEdicion({ ...edicion, cuentaId: e.target.value })}>
-                <option value="">Todas las cuentas</option>
-                {cuentas.map((cuenta) => <option key={cuenta.id} value={cuenta.id}>{cuenta.nombre} · {cuenta.moneda}</option>)}
-                {cuentaId && !cuentas.some((cuenta) => cuenta.id === cuentaId) && <option value={cuentaId}>Cuenta seleccionada</option>}
-              </select>
-            </CampoFormulario>
-            <button type="submit" className="boton boton--primario">Consultar</button>
-            {(filtros !== FILTROS_INICIALES || Object.keys(edicion).length > 0) && (
-              <button type="button" className="boton boton--secundario" onClick={volverAlMesActual}>Restablecer filtros</button>
+        <section className="tarjeta informe-gasto-resumen" aria-labelledby="informe-gasto-total">
+          <div className="informe-gasto-datos">
+            <h2 id="informe-gasto-total" className="tarjeta-encabezado-titulo">Total de gastos</h2>
+            {!actual && <p role="status" className="texto-explicativo">Cargando informe…</p>}
+            {actual?.error && <MensajeError mensaje={actual.error.mensaje} onReintentar={() => setIntento((anterior) => anterior + 1)} />}
+            {informe && (
+              <>
+                {informe.total_gastos === null
+                  ? <p className="texto-explicativo">No disponible</p>
+                  : <p className="monto informe-gasto-total">{mostrarMonto(informe.total_gastos, informe.moneda)}</p>}
+                <p className="texto-explicativo">
+                  {formatearFecha(informe.desde)} – {formatearFecha(informe.hasta)} · Base {informe.moneda}
+                </p>
+                <DetalleTasasFaltantes tasas={informe.tasas_faltantes} />
+              </>
             )}
-          </form>
-          {cargandoCuentas && cuentas.length === 0 && <p role="status" className="texto-explicativo">Cargando cuentas…</p>}
-          {errorCuentas && <MensajeError mensaje={errorCuentas.mensaje} onReintentar={recargarCuentas} />}
+          </div>
+          <div className="informe-gasto-filtros">
+            <form onSubmit={consultar} className="informe-gasto-formulario" aria-label="Filtros del informe" noValidate>
+              <CampoFormulario etiqueta="Desde" htmlFor="informe-gasto-desde">
+                <input id="informe-gasto-desde" type="date" value={fechaInicio} onChange={(e) => setEdicion({ ...edicion, fechaInicio: e.target.value })} />
+              </CampoFormulario>
+              <CampoFormulario etiqueta="Hasta" htmlFor="informe-gasto-hasta">
+                <input id="informe-gasto-hasta" type="date" value={fechaFin} onChange={(e) => setEdicion({ ...edicion, fechaFin: e.target.value })} />
+              </CampoFormulario>
+              <CampoFormulario etiqueta="Cuenta" htmlFor="informe-gasto-cuenta">
+                <select id="informe-gasto-cuenta" value={cuentaId} onChange={(e) => setEdicion({ ...edicion, cuentaId: e.target.value })}>
+                  <option value="">Todas las cuentas</option>
+                  {cuentas.map((cuenta) => <option key={cuenta.id} value={cuenta.id}>{cuenta.nombre} · {cuenta.moneda}</option>)}
+                  {cuentaId && !cuentas.some((cuenta) => cuenta.id === cuentaId) && <option value={cuentaId}>Cuenta seleccionada</option>}
+                </select>
+              </CampoFormulario>
+              <button type="submit" className="boton boton--primario">Consultar</button>
+              {(filtros !== FILTROS_INICIALES || Object.keys(edicion).length > 0) && (
+                <button type="button" className="boton boton--secundario" onClick={volverAlMesActual}>Restablecer filtros</button>
+              )}
+            </form>
+            {cargandoCuentas && cuentas.length === 0 && <p role="status" className="texto-explicativo">Cargando cuentas…</p>}
+            {errorCuentas && <MensajeError mensaje={errorCuentas.mensaje} onReintentar={recargarCuentas} />}
+          </div>
         </section>
 
-        {!actual && <p role="status" className="texto-explicativo">Cargando informe…</p>}
-        {actual?.error && <MensajeError mensaje={actual.error.mensaje} onReintentar={() => setIntento((anterior) => anterior + 1)} />}
-        {informe && (
-          <section className="tarjeta informe-gasto-resumen" aria-labelledby="informe-gasto-total">
-            <h2 id="informe-gasto-total" className="tarjeta-encabezado-titulo">Total de gastos</h2>
-            <p className="monto informe-gasto-total">{informe.total_gastos === null ? "No disponible" : mostrarMonto(informe.total_gastos, informe.moneda)}</p>
-            <p className="texto-explicativo">
-              {formatearFecha(informe.desde)} – {formatearFecha(informe.hasta)} · {informe.moneda}
-            </p>
-            <DetalleTasasFaltantes tasas={informe.tasas_faltantes} />
-          </section>
-        )}
         {sinGastos && (
           <section className="tarjeta"><EstadoVacio titulo="No hay gastos netos para estos filtros" /></section>
         )}
