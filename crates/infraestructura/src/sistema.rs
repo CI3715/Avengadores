@@ -1,15 +1,19 @@
 use aplicacion::puertos::{GeneradorId, Reloj};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, NaiveDate, Utc};
 use uuid::Uuid;
 
-/// Adaptador concreto que provee la hora real del sistema operativo en formato UTC.
-/// Utilizado en produccion para estampar los eventos inmutables del libro.
+/// Adaptador concreto que provee la hora real del sistema operativo en formato UTC
+/// y la fecha contable en el horario local del dispositivo.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RelojSistema;
 
 impl Reloj for RelojSistema {
     fn ahora(&self) -> DateTime<Utc> {
         Utc::now()
+    }
+
+    fn fecha_contable(&self) -> NaiveDate {
+        Local::now().date_naive()
     }
 }
 

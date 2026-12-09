@@ -12,9 +12,9 @@ import Icono from "../../componentes/comunes/Icono";
 import FormularioNuevaFuente from "./FormularioNuevaFuente";
 import { useMonedas } from "../../hooks/useMonedas";
 import { useFuentes } from "../../hooks/useFuentes";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { claveFuente } from "../../utilidades/fuentes";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
-import { fechaDeHoy } from "../../utilidades/fechas";
 import type { RegistrarTasaPayload } from "../../tipos/tasa";
 import type { ErrorApp } from "../../tipos/errores";
 import "./formularioTasa.css";
@@ -50,11 +50,13 @@ function FormularioTasa({ origenInicial, destinoInicial, fuenteInicial, onRegist
   // true mientras se muestra el mini formulario "Agregar fuente"
   const [agregandoFuente, setAgregandoFuente] = useState(false);
 
+  const { fechaContable } = useFechaContable();
   // Valores del formulario ("" = todavía no elegido por el usuario)
   const [origen, setOrigen] = useState(origenInicial ?? "");
   const [destino, setDestino] = useState(destinoInicial ?? "");
   const [valor, setValor] = useState(""); // texto tal como lo escribe el usuario, ej. "887,00"
-  const [fecha, setFecha] = useState(fechaDeHoy());
+  const [fechaEditada, setFechaEditada] = useState<string | null>(null);
+  const fecha = fechaEditada ?? fechaContable;
   const [fuente, setFuente] = useState(fuenteInicial ?? "");
 
   // Errores y estado del envío
@@ -224,7 +226,7 @@ function FormularioTasa({ origenInicial, destinoInicial, fuenteInicial, onRegist
               type="date"
               value={fecha}
               onChange={(e) => {
-                setFecha(e.target.value);
+                setFechaEditada(e.target.value);
                 limpiarError("fecha");
               }}
               disabled={guardando}

@@ -20,6 +20,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::VES,
         saldo_inicial: Decimal::new(8870000, 2),
+        fecha_contable: None,
         timestamp,
         dispositivo_origen: "test".into(),
     }))
@@ -32,6 +33,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: Decimal::new(20000, 2),
+        fecha_contable: None,
         timestamp,
         dispositivo_origen: "test".into(),
     }))
@@ -44,6 +46,7 @@ fn test_the_exchange_flow_seccion_2_3() {
         tipo: TipoCuenta::BilleteraDigital,
         moneda: CodigoMoneda::USDT,
         saldo_inicial: Decimal::new(5000, 2),
+        fecha_contable: None,
         timestamp,
         dispositivo_origen: "test".into(),
     }))

@@ -33,7 +33,7 @@ pub(crate) fn saldos_cuentas_a_fecha(
 
         match evento {
             EventoLibro::CuentaCreada(e) => {
-                if e.timestamp.date_naive() <= fecha {
+                if e.fecha_alta_contable() <= fecha {
                     if cuentas.contains_key(&e.cuenta_id) {
                         return Err(error("Cuenta creada más de una vez"));
                     }

@@ -125,6 +125,7 @@ fn gasto_por_categoria_expone_subcategoria_y_presupuesto() {
                 tipo: TipoCuenta::Efectivo,
                 moneda: CodigoMoneda::VES,
                 saldo_inicial: Decimal::ZERO,
+                fecha_contable: None,
                 timestamp,
                 dispositivo_origen: "prueba".into(),
             }),

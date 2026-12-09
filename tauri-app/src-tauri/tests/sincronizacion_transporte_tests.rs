@@ -174,6 +174,7 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
         tipo: TipoCuenta::Efectivo,
         moneda: CodigoMoneda::USD,
         saldo_inicial: rust_decimal::Decimal::ZERO,
+        fecha_contable: None,
         timestamp: Utc::now(),
         dispositivo_origen: "laptop".to_string(),
     });
@@ -271,6 +272,7 @@ fn test_auditoria_cifrado_y_cero_fuga_en_archivos() {
         tipo: TipoCuenta::Banco,
         moneda: CodigoMoneda::EUR,
         saldo_inicial: rust_decimal::Decimal::ZERO,
+        fecha_contable: None,
         timestamp: Utc::now(),
         dispositivo_origen: "laptop".to_string(),
     });

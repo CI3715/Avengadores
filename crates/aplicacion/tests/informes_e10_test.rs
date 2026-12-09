@@ -88,6 +88,7 @@ fn rendimiento_informes_e10_50_000_movimientos_en_menos_de_1_segundo() {
         tipo: TipoCuenta::Banco,
         moneda: usd,
         saldo_inicial: Decimal::from(5000),
+        fecha_contable: None,
         timestamp: ts,
         dispositivo_origen: "bench".to_string(),
     }));
@@ -98,6 +99,7 @@ fn rendimiento_informes_e10_50_000_movimientos_en_menos_de_1_segundo() {
         tipo: TipoCuenta::Banco,
         moneda: eur,
         saldo_inicial: Decimal::from(2000),
+        fecha_contable: None,
         timestamp: ts,
         dispositivo_origen: "bench".to_string(),
     }));

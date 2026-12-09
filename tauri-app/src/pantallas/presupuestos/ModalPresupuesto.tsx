@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Modal from "../../componentes/comunes/Modal";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { definirPresupuestoMensual, quitarPresupuestoMensual } from "../../servicios/categorias";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import type { ErrorApp } from "../../tipos/errores";
@@ -22,6 +23,7 @@ interface ModalPresupuestoProps {
 const ID_FORMULARIO = "formulario-presupuesto";
 
 export default function ModalPresupuesto({ accion, opciones, monedaBase, onCerrar, onGuardar }: ModalPresupuestoProps) {
+  const { mesContable } = useFechaContable();
   const presupuesto = accion.presupuesto;
   const quitando = accion.tipo === "quitar";
   const cambioMoneda = Boolean(presupuesto && presupuesto.moneda !== monedaBase);
@@ -36,7 +38,7 @@ export default function ModalPresupuesto({ accion, opciones, monedaBase, onCerra
     if (guardando) return;
     setError(null);
 
-    if (presupuesto && presupuesto.anio_mes !== new Date().toISOString().slice(0, 7)) {
+    if (presupuesto && presupuesto.anio_mes !== mesContable) {
       setError({ campo: null, mensaje: "Cambió el mes vigente. Cierra el formulario y vuelve a consultar." });
       return;
     }

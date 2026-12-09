@@ -88,7 +88,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> RegistrarTasaUseCase<'a,
             ));
         }
 
-        if tasa.fecha > ahora.date_naive() {
+        if tasa.fecha > self.reloj.fecha_contable() {
             return Err(validacion(
                 "fecha",
                 "La fecha de la tasa no puede ser futura",

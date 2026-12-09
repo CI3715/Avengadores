@@ -219,6 +219,7 @@ fn evento_cuenta(
         tipo: TipoCuenta::Banco,
         moneda,
         saldo_inicial: d(saldo),
+        fecha_contable: None,
         timestamp: ts(iso),
         dispositivo_origen: dispositivo.to_string(),
     })

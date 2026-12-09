@@ -25,9 +25,9 @@ import AvisosPresupuesto from "../presupuestos/AvisosPresupuesto";
 import { useAvisarCambioLibro } from "../../hooks/useCambiosLibro";
 import { useCuentas } from "../../hooks/useCuentas";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { useActividadReciente } from "../../hooks/useActividadReciente";
 import { registrarMovimiento } from "../../servicios/movimientosServicio";
-import { fechaDeHoy } from "../../utilidades/fechas";
 import type { CrearCuentaPayload } from "../../tipos/cuenta";
 import type { MovimientoDetalleDto } from "../../tipos/movimiento";
 import "./misCuentas.css";
@@ -46,8 +46,9 @@ interface MisCuentasPantallaProps {
 
 function MisCuentasPantalla({ onAbrirCuenta, onIrAPatrimonio, onIrAAmigos, onIrASincronizacion }: MisCuentasPantallaProps) {
   const { cuentas, subtotales, cargando, error, recargar, crearCuenta } = useCuentas();
+  const { fechaContable } = useFechaContable();
   // Patrimonio de hoy para el banner (lo calcula el núcleo)
-  const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaDeHoy());
+  const { patrimonio, error: errorPatrimonio, recargar: recargarPatrimonio } = usePatrimonio(fechaContable);
   // Últimos movimientos de todas las cuentas (se actualizan solos cuando la lista de cuentas se recarga)
   const actividad = useActividadReciente(cuentas);
   const avisarCambioLibro = useAvisarCambioLibro();

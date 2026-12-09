@@ -173,6 +173,7 @@ fn categoria_por_defecto_en_grupos_validaciones_y_aplicacion_de_partes() {
             tipo: TipoCuenta::Efectivo,
             moneda: CodigoMoneda::USD,
             saldo_inicial: Decimal::new(50_000, 2),
+            fecha_contable: None,
             timestamp: ts(1),
             dispositivo_origen: "nodo-test-e9".to_string(),
         }))
@@ -362,6 +363,7 @@ fn exportacion_ccbk_y_sincronizacion_multidispositivo_con_todos_los_eventos_entr
             tipo: TipoCuenta::Banco,
             moneda: CodigoMoneda::de_str("VES").unwrap(),
             saldo_inicial: Decimal::new(10_000_000, 2),
+            fecha_contable: None,
             timestamp: ts(1),
             dispositivo_origen: "disp-a".to_string(),
         }),
