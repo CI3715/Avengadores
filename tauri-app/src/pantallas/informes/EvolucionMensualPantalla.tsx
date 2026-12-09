@@ -4,7 +4,7 @@ import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import { useInformeMensual } from "../../hooks/useInformeMensual";
 import { consultarEvolucionMensual } from "../../servicios/informesPatrimonioServicio";
 import type { EvolucionMensualDto } from "../../tipos/patrimonio";
-import { mostrarMes, mostrarMonto } from "../presupuestos/presentacionPresupuesto";
+import { mostrarMes, mostrarMesCorto, mostrarMonto } from "../presupuestos/presentacionPresupuesto";
 import FiltrosInformeMensual from "./FiltrosInformeMensual";
 import GraficoInforme, { colorGrafico, valorGrafico } from "./GraficoInforme";
 
@@ -19,13 +19,53 @@ function DetalleMensual({ informe }: { informe: EvolucionMensualDto }) {
     <>
       <GraficoInforme etiqueta={`Ingresos y gastos mensuales en ${moneda}`} opciones={{
         color: [colorGrafico("--color-marca"), colorGrafico("--color-advertencia")],
-        legend: { top: 0 },
+        legend: { top: 0, data: ["Ingresos", "Gastos"] },
         grid: { left: 64, right: 20, top: 40, bottom: 42 },
-        xAxis: { type: "category", data: meses.map((mes) => mostrarMes(mes.mes)), axisLabel: { hideOverlap: true } },
-        yAxis: { type: "value" },
+        xAxis: {
+          type: "category",
+          data: meses.map((mes) => mes.mes),
+          axisLabel: { interval: 0, hideOverlap: true, formatter: mostrarMesCorto },
+        },
+        yAxis: [{ type: "value" }, { type: "value", min: 0, max: 1, show: false }],
+        tooltip: {
+          trigger: "item",
+          confine: true,
+          formatter: (datos) => {
+            const item = Array.isArray(datos) ? datos[0] : datos;
+            const mes = item && meses[item.dataIndex];
+            if (!item || !mes) return "";
+            const aviso = document.createElement("div");
+            if (item.seriesType === "bar") {
+              const ingreso = item.seriesIndex === 0;
+              const monto = ingreso ? mes.ingresos : mes.gastos;
+              if (monto === null) return "";
+              const formateado = ingreso ? mes.ingresos_formateado : mes.gastos_formateado;
+              aviso.textContent = `${ingreso ? "Ingreso" : "Gasto"}: ${formateado ?? mostrarMonto(monto, moneda)}`;
+              return aviso;
+            }
+
+            if (!mes.tasas_faltantes.length) return "";
+            const titulo = document.createElement("strong");
+            titulo.textContent = mostrarMesCorto(mes.mes);
+            aviso.append(titulo);
+            for (const tasa of mes.tasas_faltantes) {
+              const linea = document.createElement("div");
+              linea.textContent = `Falta la tasa ${tasa}`;
+              aviso.append(linea);
+            }
+            return aviso;
+          },
+        },
         series: [
           { name: "Ingresos", type: "bar", barMaxWidth: 28, data: meses.map((mes) => valorGrafico(mes.ingresos)) },
           { name: "Gastos", type: "bar", barMaxWidth: 28, data: meses.map((mes) => valorGrafico(mes.gastos)) },
+          {
+            // El indicador está en un eje propio y no representa un monto.
+            type: "scatter", yAxisIndex: 1, symbol: "diamond", symbolSize: 17,
+            itemStyle: { color: colorGrafico("--color-advertencia-texto") },
+            label: { show: true, position: "inside", formatter: "!", color: "#fff" },
+            data: meses.map((mes) => [mes.mes, mes.tasas_faltantes.length ? 0.08 : "-"]),
+          },
         ],
       }} />
       <div className="informe-gasto-tabla-contenedor informe-tabla-distribuida" tabIndex={0} role="region" aria-label="Tabla de evolución mensual">

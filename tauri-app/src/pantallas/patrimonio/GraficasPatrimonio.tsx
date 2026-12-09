@@ -10,7 +10,7 @@ import type { CuentaPatrimonioDto, EvolucionPatrimonioDto, PuntoEvolucionPatrimo
 import { formatearFecha } from "../../utilidades/fechas";
 import FiltrosInformeMensual from "../informes/FiltrosInformeMensual";
 import GraficoInforme, { colorGrafico, valorGrafico } from "../informes/GraficoInforme";
-import { mostrarMonto } from "../presupuestos/presentacionPresupuesto";
+import { mostrarMesCorto, mostrarMonto } from "../presupuestos/presentacionPresupuesto";
 import ComposicionMoneda from "./ComposicionMoneda";
 
 const VISTAS_COMPOSICION = [
@@ -97,15 +97,6 @@ export function GraficasPatrimonio() {
   );
 }
 
-const formatoMesCorto = new Intl.DateTimeFormat("es-VE", { month: "short", year: "numeric", timeZone: "UTC" });
-
-function mesCorto(mes: string) {
-  const partes = formatoMesCorto.formatToParts(new Date(`${mes}-01T00:00:00Z`));
-  const nombre = partes.find((parte) => parte.type === "month")?.value.replace(/\.$/, "");
-  const anio = partes.find((parte) => parte.type === "year")?.value;
-  return nombre && anio ? `${nombre[0].toUpperCase()}${nombre.slice(1)} ${anio}` : mes;
-}
-
 function importeDelCierre(punto: PuntoEvolucionPatrimonioDto, moneda: string) {
   if (punto.patrimonio_total === null) return punto.tasas_faltantes.length ? "No disponible" : "Sin saldo";
   return punto.patrimonio_formateado ?? mostrarMonto(punto.patrimonio_total, moneda);
@@ -114,7 +105,7 @@ function importeDelCierre(punto: PuntoEvolucionPatrimonioDto, moneda: string) {
 function GraficaCierres({ informe }: { informe: EvolucionPatrimonioDto }) {
   const { moneda_base: moneda, puntos } = informe;
   const detalles = puntos.map((punto) => [
-    mesCorto(punto.mes),
+    mostrarMesCorto(punto.mes),
     `Cierre: ${formatearFecha(punto.fecha_cierre)}`,
     `Patrimonio: ${importeDelCierre(punto, moneda)}`,
     ...punto.tasas_faltantes.map((tasa) => `Falta la tasa ${tasa}`),
@@ -132,7 +123,7 @@ function GraficaCierres({ informe }: { informe: EvolucionPatrimonioDto }) {
         grid: { left: 64, right: 20, top: 20, bottom: 42 },
         xAxis: {
           type: "category", data: puntos.map((punto) => punto.mes),
-          axisLabel: { interval: 0, hideOverlap: true, formatter: mesCorto },
+          axisLabel: { interval: 0, hideOverlap: true, formatter: mostrarMesCorto },
         },
         yAxis: [{ type: "value", scale: true }, { type: "value", min: 0, max: 1, show: false }],
         tooltip: {

@@ -82,6 +82,20 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
           grid: { left: 64, right: 20, top: mostrarLimites ? 40 : 20, bottom: 46 },
           xAxis: { type: "category", data: enGrafico.map((fila) => fila.nombre), axisLabel: { hideOverlap: true, overflow: "truncate", width: 85 } },
           yAxis: { type: "value" },
+          tooltip: {
+            trigger: "item",
+            confine: true,
+            formatter: (datos) => {
+              const item = Array.isArray(datos) ? datos[0] : datos;
+              if (!item) return "";
+              const esLimite = item.seriesType === "scatter";
+              const monto = esLimite ? limites[item.dataIndex] : enGrafico[item.dataIndex]?.gasto_con_subcategorias;
+              if (monto == null) return "";
+              const detalle = document.createElement("div");
+              detalle.textContent = `${esLimite ? "Límite mensual" : "Gasto"}: ${mostrarMonto(monto, moneda)}`;
+              return detalle;
+            },
+          },
           series: [
             {
               name: "Gasto",
