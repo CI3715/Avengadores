@@ -16,6 +16,39 @@
   min-width: 0;
 }
 
+.informe-bloque > section {
+  container-type: inline-size;
+}
+
+.informe-filtros-periodos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: end;
+  gap: 8px 16px;
+}
+
+.informe-filtros-periodos--personalizado {
+  grid-template-columns: minmax(0, 1fr) clamp(500px, 63%, 750px);
+}
+
+.informe-filtros-periodos .informe-gasto-formulario {
+  justify-content: flex-end;
+}
+
+@container (max-width: 860px) {
+  .informe-filtros-periodos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.informe-periodos {
+  min-width: 0;
+}
+
+.informe-periodos .filtro-opcion {
+  padding: 5px 10px;
+}
+
 .informe-gasto-filtros > p,
 .informe-gasto-filtros > .mensaje-error {
   margin-top: 12px;
@@ -83,8 +116,29 @@
 
 .informe-bloque {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
+}
+
+.informe-bloque .informe-gasto-formulario {
+  gap: 8px 10px;
+}
+
+.informe-bloque .informe-gasto-formulario > .campo {
+  flex: 0 1 164px;
+  gap: 4px;
+}
+
+.informe-bloque .informe-gasto-formulario .campo-etiqueta {
+  font-size: 12px;
+}
+
+.informe-bloque .informe-gasto-formulario :is(input, select, .boton) {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 13px;
 }
 
 .informe-grafico {
@@ -100,4 +154,17 @@
 .informe-gasto-desglose > .campo {
   max-width: 260px;
   margin-top: 12px;
+}
+
+.informe-bloque .informe-grafico {
+  overflow: hidden;
+}
+
+.informe-grafico-lectura {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

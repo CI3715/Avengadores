@@ -11,7 +11,6 @@ import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
 import { ComposicionPatrimonio, GraficasPatrimonio } from "./GraficasPatrimonio";
 import TablaPatrimonio from "./TablaPatrimonio";
-import ComposicionMoneda from "./ComposicionMoneda";
 import TasasUtilizadas from "./TasasUtilizadas";
 import FormularioTasa from "../tasas/FormularioTasa";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
@@ -136,15 +135,17 @@ function PatrimonioPantalla() {
           </section>
         )}
 
-        {/* Lado a lado: subtotales por moneda y tasas que usó el núcleo */}
         {hayCuentas && (
-          <div className="patrimonio-columnas">
-            <ComposicionMoneda subtotales={patrimonio.subtotales} monedas={monedas} />
-            <TasasUtilizadas tasas={tasasUsadas} />
+          <div className="patrimonio-resumen">
+            <ComposicionPatrimonio
+              cuentas={patrimonio.cuentas}
+              monedaBase={patrimonio.moneda_base}
+              subtotales={patrimonio.subtotales}
+              monedas={monedas}
+            />
+            <TasasUtilizadas tasas={tasasUsadas} hayTasasFaltantes={Boolean(patrimonio.tasa_faltante_aviso)} />
           </div>
         )}
-
-        {hayCuentas && <ComposicionPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} />}
 
         {/* Detalle por cuenta */}
         {hayCuentas && (
