@@ -9,6 +9,7 @@ import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
+import { ComposicionPatrimonio, GraficasPatrimonio } from "./GraficasPatrimonio";
 import TablaPatrimonio from "./TablaPatrimonio";
 import ComposicionMoneda from "./ComposicionMoneda";
 import TasasUtilizadas from "./TasasUtilizadas";
@@ -143,6 +144,8 @@ function PatrimonioPantalla() {
           </div>
         )}
 
+        {hayCuentas && <ComposicionPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} />}
+
         {/* Detalle por cuenta */}
         {hayCuentas && (
           <section className="tarjeta patrimonio-detalle">
@@ -157,6 +160,7 @@ function PatrimonioPantalla() {
             <TablaPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} tipoPorCuenta={tipoPorCuenta} />
           </section>
         )}
+        <GraficasPatrimonio />
       </div>
 
       {/* "Registrar tasa" desde el aviso: abre con la moneda base como destino (y el origen, si el núcleo lo envía) */}

@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { consultarPatrimonio, consultarEvolucionPatrimonio } from "../servicios/patrimonioServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useInformeMensual } from "./useInformeMensual";
 import { useUltimaConsulta } from "./useUltimaConsulta";
-import type { PatrimonioDto, EvolucionPatrimonioDto  } from "../tipos/patrimonio";
+import type { PatrimonioDto } from "../tipos/patrimonio";
 import type { ErrorApp } from "../tipos/errores";
 
 // fecha: día de consulta "AAAA-MM-DD"; sin fecha, el núcleo usa la de hoy
@@ -42,46 +43,6 @@ export function usePatrimonio(fecha?: string) {
   return { patrimonio, cargando, error, recargar };
 }
 
-export interface ParametrosEvolucionPatrimonio {
-  fechaInicio: string;
-  fechaFin: string;
-  cuentaId?: string | null;
-}
-
-export function useEvolucionPatrimonio({
-  fechaInicio,
-  fechaFin,
-  cuentaId = null,
-}: ParametrosEvolucionPatrimonio) {
-  const [evolucion, setEvolucion] = useState<EvolucionPatrimonioDto | null>(null);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState<ErrorApp | null>(null);
-
-  const iniciarConsulta = useUltimaConsulta();
-
-  const recargar = useCallback(async () => {
-    const esUltima = iniciarConsulta();
-    setCargando(true);
-    setError(null);
-    try {
-      const respuesta = await consultarEvolucionPatrimonio({
-        fechaInicio,
-        fechaFin,
-        cuentaId,
-      });
-      if (esUltima()) setEvolucion(respuesta);
-    } catch (e) {
-      if (esUltima()) setError(e as ErrorApp);
-    } finally {
-      if (esUltima()) setCargando(false);
-    }
-  }, [fechaInicio, fechaFin, cuentaId, iniciarConsulta]);
-
-  useEffect(() => {
-    recargar();
-  }, [recargar]);
-
-  useAlCambiarLibro(recargar);
-
-  return { evolucion, cargando, error, recargar };
+export function useEvolucionPatrimonio() {
+  return useInformeMensual(consultarEvolucionPatrimonio);
 }
