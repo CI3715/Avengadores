@@ -104,7 +104,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
   const tipoCategoria: TipoCategoria = tipo === "Gasto" ? "gasto" : "ingreso";
   const opciones = opcionesCategoria(categorias, tipoCategoria);
   const versionLibro = useVersionLibro("personal");
-  const { sugerencia, cargando: buscandoSugerencia } = useSugerenciaCategoria({
+  const { sugerencia } = useSugerenciaCategoria({
     texto: nota,
     habilitada: tipo === "Gasto",
     versionLibro,
@@ -308,7 +308,6 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
             </select>
           </CampoFormulario>
 
-          {buscandoSugerencia && <p className="campo-mensaje" role="status">Buscando sugerencia…</p>}
           {sugerida && sugerencia && (
             <p className="campo-mensaje" role="status">
               <span className="insignia insignia--base">Sugerida</span>
