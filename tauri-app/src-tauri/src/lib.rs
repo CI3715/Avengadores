@@ -1891,6 +1891,7 @@ pub fn run() {
             consultar_evolucion_patrimonio,
             consultar_evolucion_mensual,
             obtener_version_app,
+            obtener_fecha_contable,
             registrar_movimiento,
             corregir_movimiento,
             obtener_detalle_cuenta,
@@ -2073,6 +2074,14 @@ fn consultar_evolucion_mensual(
 #[tauri::command]
 fn obtener_version_app(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
+}
+
+/// Expone la fecha contable local ("AAAA-MM-DD") determinada por `RelojSistema`
+/// para que el frontend use exactamente el mismo día y mes vigente que Rust.
+#[tauri::command]
+fn obtener_fecha_contable(state: State<'_, AppState>) -> String {
+    use aplicacion::puertos::Reloj;
+    state.reloj.fecha_contable().format("%Y-%m-%d").to_string()
 }
 
 #[cfg(test)]

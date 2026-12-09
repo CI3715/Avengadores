@@ -12,8 +12,8 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Avatar from "../../componentes/comunes/Avatar";
 import Icono from "../../componentes/comunes/Icono";
 import { previsualizarDivision } from "../../servicios/gruposServicio";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
-import { fechaDeHoy } from "../../utilidades/fechas";
 import type { GrupoDetalleDto, RegistrarGastoPayload, ReglaDivision, VistaPreviaDivisionDto } from "../../tipos/grupo";
 import type { ErrorApp } from "../../tipos/errores";
 import "../sesion/sesion.css";
@@ -47,9 +47,11 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
   const moneda = grupo.grupo.moneda;
   const yo = miembros.find((m) => m.username === miUsuario);
 
+  const { fechaContable } = useFechaContable();
   const [concepto, setConcepto] = useState("");
   const [monto, setMonto] = useState("");
-  const [fecha, setFecha] = useState(fechaDeHoy());
+  const [fechaEditada, setFechaEditada] = useState<string | null>(null);
+  const fecha = fechaEditada ?? fechaContable;
   const [pagadoPor, setPagadoPor] = useState(yo?.usuario_id ?? miembros[0]?.usuario_id ?? "");
   const [regla, setRegla] = useState<ReglaDivision>("PARTES_IGUALES");
   // Participantes marcados: todos al empezar
@@ -220,7 +222,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
               type="date"
               value={fecha}
               onChange={(e) => {
-                setFecha(e.target.value);
+                setFechaEditada(e.target.value);
                 limpiarErrores();
               }}
               disabled={guardando}

@@ -11,3 +11,7 @@ export function consultarPatrimonio(fecha?: string): Promise<PatrimonioDto> {
 export function consultarEvolucionPatrimonio(payload: FiltrosInformeMensual) {
   return invocar<EvolucionPatrimonioDto>("consultar_evolucion_patrimonio", { payload });
 }
+
+export function obtenerFechaContable(): Promise<string> {
+  return invocar<string>("obtener_fecha_contable");
+}

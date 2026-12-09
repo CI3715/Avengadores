@@ -13,7 +13,7 @@ import { useTasas } from "../../hooks/useTasas";
 import { useMonedas } from "../../hooks/useMonedas";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
-import { fechaDeHoy } from "../../utilidades/fechas";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import type { GrupoTasas } from "./gruposTasa";
 import "./tasas.css";
 
@@ -25,8 +25,9 @@ function TasasPantalla({ onAbrirGrupo }: TasasPantallaProps) {
   const { tasas, cargando, error, recargar, registrarTasa, eliminarTasa } = useTasas();
   const { monedas, cargando: cargandoMonedas, error: errorMonedas, recargar: recargarMonedas, crearMoneda } = useMonedas();
   const { monedaBase } = useMonedaBase();
+  const { fechaContable } = useFechaContable();
   // Patrimonio de hoy: solo para saber qué tasas usó el núcleo y marcarlas "Usada en tu patrimonio"
-  const { patrimonio } = usePatrimonio(fechaDeHoy());
+  const { patrimonio } = usePatrimonio(fechaContable);
   const idsUsadas = new Set((patrimonio?.tasas_utilizadas ?? []).map((t) => t.tasa_id ?? ""));
 
   // Ventana abierta: "tasa" (Registrar tasa de cambio), "moneda" (Crear moneda) o ninguna

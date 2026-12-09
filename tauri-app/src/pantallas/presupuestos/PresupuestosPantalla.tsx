@@ -6,6 +6,7 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import CabeceraPagina from "../../componentes/layout/CabeceraPagina";
 import { useAvisarCambioLibro, useVersionLibro } from "../../hooks/useCambiosLibro";
 import { useCategorias } from "../../hooks/useCategorias";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
 import { consultarPresupuestosMes } from "../../servicios/categorias";
 import type { ErrorApp } from "../../tipos/errores";
@@ -29,13 +30,8 @@ const MESES = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
-function obtenerMesActual() {
-  // Rust también determina el mes vigente con el reloj UTC.
-  return new Date().toISOString().slice(0, 7);
-}
-
 export default function PresupuestosPantalla() {
-  const [mesActual, setMesActual] = useState(obtenerMesActual);
+  const { mesContable: mesActual } = useFechaContable();
   const [mesEntrada, setMesEntrada] = useState<string | null>(null);
   const [mesConsultado, setMesConsultado] = useState<string | null>(null);
   const [errorMes, setErrorMes] = useState<string | null>(null);
@@ -55,18 +51,6 @@ export default function PresupuestosPantalla() {
     const anio = String(Number(anioActual) - indice).padStart(4, "0");
     return <option key={anio} value={anio}>{anio}</option>;
   }), [anioActual]);
-
-  useEffect(() => {
-    function revisarMes() {
-      setMesActual(obtenerMesActual());
-    }
-    const reloj = window.setInterval(revisarMes, 60_000);
-    window.addEventListener("focus", revisarMes);
-    return () => {
-      window.clearInterval(reloj);
-      window.removeEventListener("focus", revisarMes);
-    };
-  }, []);
 
   useEffect(() => {
     let vigente = true;
@@ -91,8 +75,7 @@ export default function PresupuestosPantalla() {
   const monedaDisponible = !cargandoMoneda && !errorMoneda && monedaBase !== null;
   const puedeCrear = consulta && !consulta.error && monedaDisponible && !cargandoCategorias && !errorCategorias && opciones.length > 0;
 
-  function solicitarMes(mes: string | null, vigente: string) {
-    setMesActual(vigente);
+  function solicitarMes(mes: string | null) {
     setMesEntrada(null);
     setMesConsultado(mes);
     setErrorMes(null);
@@ -101,18 +84,18 @@ export default function PresupuestosPantalla() {
   }
 
   function volverAlMesActual() {
-    solicitarMes(null, obtenerMesActual());
+    solicitarMes(null);
   }
 
   function consultar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    const vigente = obtenerMesActual();
+    const vigente = mesActual;
     const solicitado = mesEntrada ?? mesConsultado ?? vigente;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(solicitado) || solicitado > vigente) {
       setErrorMes("Indica el mes actual o uno anterior (AAAA-MM).");
       return;
     }
-    solicitarMes(solicitado === vigente ? null : solicitado, vigente);
+    solicitarMes(solicitado === vigente ? null : solicitado);
   }
 
   function cambiarAnio(anio: string) {

@@ -15,9 +15,9 @@ import FormularioNuevaCategoria from "../categorias/FormularioNuevaCategoria";
 import { opcionesCategoria } from "../categorias/opcionesCategoria";
 import { useCategorias } from "../../hooks/useCategorias";
 import { useVersionLibro } from "../../hooks/useCambiosLibro";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
-import { fechaDeHoy } from "../../utilidades/fechas";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
 import type { TipoCategoria } from "../../tipos/categoria";
@@ -95,9 +95,11 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
   const cuentaElegida = opcionesCuenta.find((c) => c.id === cuentaId) ?? opcionesCuenta[0];
 
   // Valores del formulario
+  const { fechaContable } = useFechaContable();
   const [tipo, setTipo] = useState<TipoMovimiento>("Gasto");
   const [monto, setMonto] = useState("");
-  const [fecha, setFecha] = useState(fechaDeHoy());
+  const [fechaEditada, setFechaEditada] = useState<string | null>(null);
+  const fecha = fechaEditada ?? fechaContable;
   const [categoriaManualId, setCategoriaManualId] = useState<string | null>(null);
   const [nota, setNota] = useState("");
 
@@ -277,7 +279,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
             type="date"
             value={fecha}
             onChange={(e) => {
-              setFecha(e.target.value);
+              setFechaEditada(e.target.value);
               limpiarError("fecha");
             }}
             disabled={guardando}

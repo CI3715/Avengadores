@@ -14,21 +14,23 @@ import TablaPatrimonio from "./TablaPatrimonio";
 import TasasUtilizadas from "./TasasUtilizadas";
 import FormularioTasa from "../tasas/FormularioTasa";
 import { usePatrimonio } from "../../hooks/usePatrimonio";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
 import { useMonedas } from "../../hooks/useMonedas";
 import { useCuentas } from "../../hooks/useCuentas";
 import { useTasas } from "../../hooks/useTasas";
-import { fechaDeHoy, formatearFecha } from "../../utilidades/fechas";
+import { formatearFecha } from "../../utilidades/fechas";
 import type { TipoCuenta } from "../../tipos/cuenta";
 import type { ErrorApp } from "../../tipos/errores";
 import "../mis-cuentas/misCuentas.css";
 import "./patrimonio.css";
 
 function PatrimonioPantalla() {
-  // Fecha de consulta: hoy por defecto; se puede elegir una fecha pasada
-  const [fecha, setFecha] = useState(fechaDeHoy());
-  // Siempre se envía una fecha: si el usuario borra el calendario se consulta a hoy
-  const { patrimonio, cargando, error, recargar } = usePatrimonio(fecha || fechaDeHoy());
+  const { fechaContable } = useFechaContable();
+  // Fecha de consulta: si el usuario no eligió otra, sigue la fecha contable de hoy (actualizable si cambia el día)
+  const [fechaEditada, setFechaEditada] = useState<string | null>(null);
+  const fecha = fechaEditada ?? fechaContable;
+  const { patrimonio, cargando, error, recargar } = usePatrimonio(fecha);
   const { monedaBase, cambiarMonedaBase } = useMonedaBase();
   const { monedas } = useMonedas();
   const { cuentas } = useCuentas();       // solo para el tipo de cada cuenta (ícono), mientras el núcleo no lo envíe aquí
@@ -77,7 +79,7 @@ function PatrimonioPantalla() {
           </CampoFormulario>
 
           <CampoFormulario etiqueta="Consultar al" htmlFor="patrimonio-fecha">
-            <input id="patrimonio-fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
+            <input id="patrimonio-fecha" type="date" value={fecha} onChange={(e) => setFechaEditada(e.target.value || null)} />
           </CampoFormulario>
 
           <p className="patrimonio-filtros-ayuda">
