@@ -7,6 +7,9 @@ import Icono from "../comunes/Icono";
 import logo from "../../assets/dolar-de-saco.svg";
 import { useSesion } from "../../hooks/useSesion";
 import type { Pantalla } from "../../App";
+
+import { useAppVersion } from "../../hooks/useAppVersion.tsx"
+
 import "./layout.css";
 
 interface SideBarProps {
@@ -19,6 +22,8 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
   // Sin sesión activa, lo compartido lleva candado (se puede entrar y ahí se invita a iniciar sesión)
   const { estado } = useSesion();
   const sinSesion = estado !== "activa";
+
+  const version = useAppVersion();
 
   return (
     <aside className="sidebar">
@@ -143,6 +148,9 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
             </span>
           </div>
         </section>
+
+        <span>version:{version}</span>
+
       </div>
     </aside>
   );
