@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "cuentas-claras",
+  "productName": "Cuentas Claras",
   "version": "1.0.1",
   "identifier": "com.nando.tauri-app",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Cuentas claras",
+        "title": "Cuentas Claras",
         "width": 1280,
         "height": 800,
         "minWidth": 360,

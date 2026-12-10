@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">"tauri-app"</string>
-    <string name="main_activity_title">"tauri-app"</string>
+    <string name="app_name">"Cuentas Claras"</string>
+    <string name="main_activity_title">"Cuentas Claras"</string>
 </resources>
