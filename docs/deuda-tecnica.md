@@ -21,3 +21,12 @@
 - **Pruebas realizadas:** Cifrado y recuperación, nonce distinto por escritura, rechazo de clave incorrecta, manipulación y truncamiento; verificación del archivo en disco sin JWT en claro y eliminación de token y semilla.
 
 - **Co-creación:** Función derivar_clave_fallback cocreada con pi, revisada e integrada con pruebas unitarias.
+
+
+## D-002 bug visual de advertencia de prueba de indempotencia
+
+- **Que y donde:** aparece un bug visual al momento de darle a prueba de indempotencia desde el cursor 0 donde aparece un aviso de que no se pudo, pero realmente si se pudo, solo que con un pequeo retraso, y el aviso no se va a menos que salgas de la pantalla. En tauri-app/src/pantallas/sincronizacion/
+- **Por que se acepto:** como no se rompe nada realmente, se decidio aceptar el uso provisional para deshacerse del bug y no dedicar recursos a ese apartado sin necesidad
+- **Impacto si no se paga:** el usuario podria ver ese aviso y pensar que algo salio mal, cuando no fue asi
+- **Como resolverla:** buscar en tauri-app/src/pantallas/sincronizacion la causa del delay o simplemente forzar al aviso a permanecer solopor unos instantes. Estimacion 4-8 horas
+- **Condicion de disparo:** darle al boton prueba de indempotencia en sincronizacion
