@@ -48,33 +48,42 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Verificar linter estricto (clippy -D warnings)
-        run: cargo clippy -p dominio -p aplicacion -p infraestructura -p server_cc --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Ejecutar pruebas (dominio, aplicacion, infraestructura, server_cc)
-        run: cargo test -p dominio -p aplicacion -p infraestructura -p server_cc
+      - name: Ejecutar pruebas (workspace completo)
+        run: cargo test --workspace
 
       - name: Fitness Function — Fronteras Hexagonales (Guia 2.5)
         run: |
-          echo "Verificando que dominio no importe rusqlite, tauri ni reqwest..."
+          echo "Verificando que dominio no importe rusqlite, tauri, reqwest ni tokio..."
           if cargo tree -p dominio | grep -E "rusqlite|tauri|reqwest|tokio"; then
             echo "ERROR: dominio viola la regla de dependencia"
             exit 1
           fi
-          echo "Verificando que aplicacion no importe rusqlite, tauri ni reqwest..."
-          if cargo tree -p aplicacion | grep -E "rusqlite|tauri|reqwest"; then
+          echo "Verificando que aplicacion no importe rusqlite, tauri, reqwest ni tokio..."
+          if cargo tree -p aplicacion | grep -E "rusqlite|tauri|reqwest|tokio"; then
             echo "ERROR: aplicacion viola la regla de dependencia"
             exit 1
           fi
 
-      - name: Fitness Function — Sin coma flotante en dominio (INV-03)
+      - name: Fitness Function — Sin coma flotante en núcleo (INV-03)
         run: |
-          if grep -rnE "\b(f32|f64)\b" crates/dominio/src/; then
-            echo "ERROR: se detecto f32/f64 en crates/dominio/src/"
+          if grep -rnE "\b(f32|f64)\b" crates/dominio/src/ crates/aplicacion/src/; then
+            echo "ERROR: se detecto f32/f64 en crates/dominio/src/ o crates/aplicacion/src/"
             exit 1
           fi
 
-      - name: Fitness Function — Licencia presente
-        run: test -f LICENSE
+      - name: Fitness Function — Sin HTTP directo en Frontend
+        run: |
+          if grep -rnE "\b(fetch|axios)\s*\(" tauri-app/src/; then
+            echo "ERROR: el frontend no debe realizar llamadas HTTP directas fuera de invoke()"
+            exit 1
+          fi
+
+      - name: Fitness Function — Licencia y avisos de terceros presentes
+        run: |
+          test -f LICENSE
+          test -f THIRD-PARTY-NOTICES
 
       - name: Build Frontend (TypeScript + Vite)
         working-directory: tauri-app
