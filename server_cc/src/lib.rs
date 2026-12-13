@@ -9,7 +9,14 @@ pub mod sincronizacion_helpers;
 pub mod validaciones;
 pub mod validaciones_grupos;
 
-use axum::{routing::get, Json, Router};
+use axum::{
+    http::{
+        header::{AUTHORIZATION, CONTENT_TYPE},
+        HeaderName, HeaderValue, Method,
+    },
+    routing::get,
+    Json, Router,
+};
 use chrono::Utc;
 use config::Config;
 use db::DbPool;
@@ -75,8 +82,23 @@ pub fn router(state: AppState) -> Router {
         // Sincronización y Log de Cambios (Entrega 7 - ADR-15, RF-COM-10)
         // =====================================================================
         .merge(handlers::cambios::rutas())
-        // Capa de CORS permisiva y asociación de estado global compartido
-        .layer(CorsLayer::permissive())
+        // Orígenes de la aplicación y desarrollo; las llamadas nativas no necesitan Origin.
+        .layer(
+            CorsLayer::new()
+                .allow_origin([
+                    HeaderValue::from_static("http://localhost:1420"),
+                    HeaderValue::from_static("http://127.0.0.1:1420"),
+                    HeaderValue::from_static("tauri://localhost"),
+                    HeaderValue::from_static("http://tauri.localhost"),
+                    HeaderValue::from_static("https://tauri.localhost"),
+                ])
+                .allow_methods([Method::GET, Method::POST, Method::DELETE])
+                .allow_headers([
+                    AUTHORIZATION,
+                    CONTENT_TYPE,
+                    HeaderName::from_static("idempotency-key"),
+                ]),
+        )
         .with_state(state)
 }
 

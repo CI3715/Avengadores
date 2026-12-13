@@ -168,16 +168,17 @@ mod tests {
     #[test]
     /// test generado con la IA pi
     fn test_serializar_payload_offline_error() {
-        // Este test demuestra cómo se manejan los errores
-        // En este caso, cualquier tipo que no sea serializable provocará un error
-        // Pero como no tenemos datos mal formateados en esta prueba, usamos un caso básico
-        let datos = serde_json::json!({
-            "nombre": "Juan",
-            "edad": 30
-        });
-
-        let resultado = serializar_payload_offline(&datos);
-        assert!(resultado.is_ok());
+        struct FalloDeliberado;
+        impl serde::Serialize for FalloDeliberado {
+            fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
+            where
+                S: serde::Serializer,
+            {
+                Err(serde::ser::Error::custom("fallo deliberado de prueba"))
+            }
+        }
+        let error = serializar_payload_offline(&FalloDeliberado).unwrap_err();
+        assert!(error.contains("fallo deliberado de prueba"));
     }
 
     #[test]

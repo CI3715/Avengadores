@@ -85,12 +85,7 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
             activo={pantallaActiva === "evolucion-mensual"}
             onClick={() => onNavegar("evolucion-mensual")}
           />
-          {/* <SideBarButton
-            texto="Estado del servidor"
-            icono="servidor"
-            activo={pantallaActiva === "estado-servidor"}
-            onClick={() => onNavegar("estado-servidor")}
-          /> */}
+
         </nav>
       </div>
 
@@ -126,6 +121,12 @@ function SideBar({ pantallaActiva, onNavegar }: SideBarProps) {
 
       <div className="sidebar-pie">
         <nav className="sidebar-nav" aria-label="Ajustes de la aplicación">
+          <SideBarButton
+            texto="Estado del servidor"
+            icono="servidor"
+            activo={pantallaActiva === "estado-servidor"}
+            onClick={() => onNavegar("estado-servidor")}
+          />
           <SideBarButton
             texto="Copia de seguridad"
             icono="respaldo"
