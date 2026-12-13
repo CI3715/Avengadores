@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   configurarSincronizacionPersonal,
+  desactivarSincronizacionPersonal,
   obtenerConfiguracionSincronizacionPersonal,
   sincronizarLibroPersonal,
 } from "../servicios/sincronizacionPersonalServicio";
@@ -14,7 +15,7 @@ import { esUrlGitValida } from "../utilidades/destinoSincronizacionPersonal";
 import { mensajeVersionRespaldo } from "../utilidades/mensajesRespaldo";
 import { useAvisarCambioLibro } from "./useCambiosLibro";
 
-type Operacion = "cargando" | "guardando" | "sincronizando";
+type Operacion = "cargando" | "guardando" | "sincronizando" | "desactivando";
 
 interface FalloSincronizacion {
   tipo: "sin-conexion" | "credenciales" | "error";
@@ -113,7 +114,30 @@ export function useSincronizacionPersonal() {
       const cambio = cambioDestino(configuracion, payload);
       if (cambio) setResultado(null);
       setFallo(null);
-      await leerConfiguracion(cambio);
+      const actual = await leerConfiguracion(cambio);
+      if (payload.borrar_credenciales_git && actual?.tiene_credenciales_git !== false) {
+        throw {
+          campo: "borrar_credenciales_git",
+          mensaje: actual ? "La credencial de Git sigue guardada en este dispositivo." : "No se pudo comprobar si se eliminó la credencial de Git.",
+        } satisfies ErrorApp;
+      }
+    } finally {
+      terminar();
+    }
+  }
+
+  async function desactivar() {
+    if (!iniciar("desactivando")) {
+      throw { campo: null, mensaje: "Espera a que termine la operación actual." } satisfies ErrorApp;
+    }
+    try {
+      await desactivarSincronizacionPersonal();
+      setResultado(null);
+      setFallo(null);
+      await leerConfiguracion();
+    } catch (error) {
+      await leerConfiguracion();
+      throw error;
     } finally {
       terminar();
     }
@@ -149,7 +173,7 @@ export function useSincronizacionPersonal() {
     return ejecutarSincronizacion(configuracion);
   }
 
-  return { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, sincronizar };
+  return { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, desactivar, sincronizar };
 }
 
 export type SincronizacionPersonal = ReturnType<typeof useSincronizacionPersonal>;

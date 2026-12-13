@@ -7,7 +7,7 @@
 //    un error { campo: "servidor" }.
 //  - Registrar un gasto con el grupo en copia local lo guarda en la cola de este dispositivo ("Pendiente de envío").
 //    Si el grupo está en vivo pero el envío falla por falta de conexión, Rust ya lo guarda en la cola por su cuenta, con la
-//    misma clave del intento: aquí NO se vuelve a guardar (quedaría dos veces), solo se revisa que haya quedado.
+//    misma clave del intento. La pantalla espera la confirmación del comando antes de anunciar que se guardó en cola.
 //    Se envía cuando vuelve la conexión y el balance del grupo no cambia hasta que el servidor lo confirme.
 //  - Con conexión, después de registrar se sincroniza para traer tu parte al libro.
 //  - El grupo se vuelve a pedir cuando la sincronización envía la cola o trae cambios, y cuando vuelve la conexión.
@@ -18,7 +18,7 @@ import { useSesion } from "./useSesion";
 import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useSincronizacion } from "./useSincronizacion";
 import { useUltimaConsulta } from "./useUltimaConsulta";
-import type { GrupoDetalleDto, RegistrarGastoPayload } from "../tipos/grupo";
+import type { GrupoDetalleDto, RegistrarGastoPayload, ResultadoRegistroGastoDto } from "../tipos/grupo";
 import type { GastoEnColaDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -27,7 +27,7 @@ export type ResultadoRegistroGasto = "registrado" | "en-cola";
 
 export function useGrupo(grupoId: string, activo: boolean) {
   const { usuario, marcarSesionVencida } = useSesion();
-  const { estado: estadoSincronizacion, sincronizar, refrescarEstado } = useSincronizacion();
+  const { estado: estadoSincronizacion, sincronizarTrasRegistrar, refrescarEstado } = useSincronizacion();
   const ambito = activo && `${usuario?.nombre_de_usuario ?? ""}:${grupoId}`;
   const iniciarConsulta = useUltimaConsulta(ambito);
   const iniciarConsultaCola = useUltimaConsulta(ambito);
@@ -46,18 +46,15 @@ export function useGrupo(grupoId: string, activo: boolean) {
     [marcarSesionVencida],
   );
 
-  // Lee de la cola los gastos de este grupo y los muestra. Devuelve null si no se pudo leer:
-  // el grupo se sigue mostrando igual y la cola completa está en "Sincronización"
-  const recargarCola = useCallback(async (): Promise<GastoEnColaDto[] | null> => {
+  const recargarCola = useCallback(async () => {
     const esUltima = iniciarConsultaCola();
-    if (!esUltima()) return null;
+    if (!esUltima()) return;
     try {
       const todos = await listarColaOffline();
       const delGrupo = todos.filter((gasto) => gasto.grupo_id === grupoId);
       if (esUltima()) setCola(delGrupo);
-      return delGrupo;
     } catch {
-      return null;
+      // La vista conserva los últimos gastos pendientes que pudo leer.
     }
   }, [grupoId, iniciarConsultaCola]);
 
@@ -130,8 +127,7 @@ export function useGrupo(grupoId: string, activo: boolean) {
         nombre_grupo: detalle.grupo.nombre,
         moneda: detalle.grupo.moneda,
       });
-      await recargarCola();
-      await refrescarEstado();
+      await Promise.all([recargarCola(), refrescarEstado()]);
       return "en-cola";
     },
     [grupoId, detalle, recargarCola, refrescarEstado],
@@ -142,37 +138,28 @@ export function useGrupo(grupoId: string, activo: boolean) {
       // Con la copia guardada ya se sabe que no hay conexión: va directo a la cola
       if (detalle?.es_copia_local) return encolar(payload);
 
-      // Qué había en la cola antes de enviar, para reconocer el gasto si Rust tiene que guardarlo
-      const colaAntes = await recargarCola();
+      let resultado: ResultadoRegistroGastoDto;
       try {
-        await registrarGastoServicio(payload);
+        resultado = await registrarGastoServicio(payload);
       } catch (e) {
         const errorApp = revisarError(e);
         if (errorApp.campo !== "servidor") throw errorApp;
 
-        // Sin conexión: Rust ya lo guardó en la cola. Solo se comprueba que aparezca uno nuevo
-        const colaDespues = await recargarCola();
-        await refrescarEstado();
-        const quedoEnCola =
-          colaAntes !== null &&
-          colaDespues !== null &&
-          colaDespues.some((gasto) => !colaAntes.some((anterior) => anterior.id === gasto.id));
-        if (quedoEnCola) return "en-cola";
-
-        // No se puede asegurar que quedó guardado: se avisa para que no se registre dos veces
-        const sinConfirmar: ErrorApp = {
+        await Promise.all([recargarCola(), refrescarEstado()]);
+        throw {
           campo: null,
           mensaje:
-            "No hay conexión y no se pudo confirmar que el gasto quedara guardado. Revisa los gastos pendientes de envío en Sincronización antes de volver a intentarlo.",
-        };
-        throw sinConfirmar;
+            "No se pudo confirmar qué pasó con el gasto. Revisa el grupo y los gastos pendientes de envío en Sincronización antes de volver a intentarlo.",
+        } satisfies ErrorApp;
       }
-      await recargar();
-      // Trae tu parte de este gasto al libro personal (sin esperar: el estado se ve en la cabecera)
-      sincronizar();
+      if (resultado.estado === "en_cola") {
+        await Promise.all([recargarCola(), refrescarEstado()]);
+        return "en-cola";
+      }
+      void sincronizarTrasRegistrar();
       return "registrado";
     },
-    [detalle, encolar, recargar, recargarCola, refrescarEstado, revisarError, sincronizar],
+    [detalle, encolar, recargarCola, refrescarEstado, revisarError, sincronizarTrasRegistrar],
   );
 
   return { detalle, cargando, error, cola, recargar, invitar, registrarGasto };

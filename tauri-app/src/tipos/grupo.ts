@@ -115,6 +115,10 @@ export interface RegistrarGastoPayload {
   participantes: ParticipanteGastoPayload[];
 }
 
+export type ResultadoRegistroGastoDto =
+  | { estado: "registrado"; gasto: { id: string } }
+  | { estado: "en_cola"; id: string };
+
 // Datos que se envían a invoke('previsualizar_division') (cálculo en Rust, sin servidor)
 export interface VistaPreviaPayload {
   monto: string; // vacío si todavía no se escribió un monto válido

@@ -8,6 +8,7 @@ export interface ConfigurarSincronizacionPersonalPayload {
   rama_git?: string | null;
   frase_paso?: string | null;
   credenciales_git?: string | null;
+  borrar_credenciales_git?: boolean;
 }
 
 export interface ConfiguracionSincronizacionPersonalDto {

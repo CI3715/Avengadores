@@ -9,10 +9,12 @@ import type {
   GrupoDto,
   ListadoGruposDto,
   RegistrarGastoPayload,
+  ResultadoRegistroGastoDto,
   VistaPreviaDivisionDto,
   VistaPreviaPayload,
 } from "../tipos/grupo";
 import type { ConfiguracionGrupoCategoria } from "../tipos/sugerenciasTipos";
+import type { ErrorApp } from "../tipos/errores";
 
 // Mis grupos y las invitaciones pendientes
 export function listarGrupos(): Promise<ListadoGruposDto> {
@@ -39,10 +41,21 @@ export function obtenerGrupo(grupoId: string): Promise<GrupoDetalleDto> {
   return invocar<GrupoDetalleDto>("obtener_grupo", { payload: { grupo_id: grupoId } });
 }
 
-// Registra un gasto; el servidor vuelve a validar y calcula la división que se guarda.
-// La pantalla no usa la respuesta: después vuelve a pedir el grupo para ver gastos y balances al día
-export function registrarGasto(payload: RegistrarGastoPayload): Promise<unknown> {
-  return invocar("registrar_gasto", { payload });
+export async function registrarGasto(payload: RegistrarGastoPayload): Promise<ResultadoRegistroGastoDto> {
+  const respuesta = await invocar<ResultadoRegistroGastoDto | { id: string }>("registrar_gasto", { payload });
+  if (typeof respuesta === "object" && respuesta !== null) {
+    if ("estado" in respuesta) {
+      if (respuesta.estado === "en_cola" && typeof respuesta.id === "string" && respuesta.id.trim()) return respuesta;
+      if (respuesta.estado === "registrado" && typeof respuesta.gasto?.id === "string" && respuesta.gasto.id.trim()) return respuesta;
+    } else if (typeof respuesta.id === "string" && respuesta.id.trim()) {
+      return { estado: "registrado", gasto: respuesta };
+    }
+  }
+
+  throw {
+    campo: "respuesta",
+    mensaje: "No se pudo confirmar el registro del gasto. Revisa el grupo antes de volver a intentarlo.",
+  } satisfies ErrorApp;
 }
 
 // Vista previa en vivo de cuánto le toca a cada participante (no guarda nada)
