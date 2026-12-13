@@ -199,8 +199,8 @@ pub fn dividir_porcentajes(
     for p in &participantes {
         let pct = p.valor.expect("validado");
         let producto = monto_total
-        .checked_mul(pct)
-        .ok_or_else(|| "Desbordamiento al calcular porcentaje".to_string())?;
+            .checked_mul(pct)
+            .ok_or_else(|| "Desbordamiento al calcular porcentaje".to_string())?;
         let parte = (producto / Decimal::from(100)).trunc_with_scale(2);
         cuotas_truncadas.push((p.clone(), parte));
         suma_truncada += parte;
