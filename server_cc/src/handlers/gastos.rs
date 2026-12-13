@@ -13,7 +13,7 @@ use crate::{
     dtos::{GastoResponseDto, GrupoDetalleResponseDto, RegistrarGastoRequestDto},
     errores::ApiError,
     sincronizacion_helpers::{calcular_hash_sha256, extraer_idempotency_key},
-    validaciones_grupos::{validar_participantes_gasto, verificar_suma_cero},
+    validaciones_grupos::validar_participantes_gasto,
     AppState,
 };
 
@@ -83,8 +83,14 @@ async fn registrar_gasto(
         participante.username = usuario.username;
     }
 
-    let cuotas = division::calcular_division(dto.monto, dto.regla, dto.participantes)
-        .map_err(|mensaje| ApiError::bad_request(&mensaje))?;
+    let decimales = db::obtener_precision_grupo(&state.pool, &grupo_id)?;
+    let cuotas = division::calcular_division_con_precision(
+        dto.monto,
+        dto.regla,
+        dto.participantes,
+        decimales,
+    )
+    .map_err(|mensaje| ApiError::bad_request(&mensaje))?;
 
     let idempotencia = clave_idempotencia.as_deref().map(|clave| {
         (
@@ -142,21 +148,18 @@ async fn obtener_detalle_grupo(
     db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
     let detalle = db::obtener_detalle_grupo_con_balances(&state.pool, &grupo_id)?;
 
-    let centavos = detalle
-        .balances
-        .iter()
-        .map(|miembro| {
-            let balance = miembro.balance.normalize();
-            let escala = balance.scale();
-            if escala > 2 {
-                return Err(ApiError::interno());
-            }
-
-            let centavos = balance.mantissa() * 10_i128.pow(2 - escala);
-            i64::try_from(centavos).map_err(|_| ApiError::interno())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    verificar_suma_cero(&centavos).map_err(|_| ApiError::interno())?;
+    let decimales = detalle.grupo.decimales;
+    let mut suma = rust_decimal::Decimal::ZERO;
+    for miembro in &detalle.balances {
+        if miembro.balance.normalize().scale() > decimales {
+            return Err(ApiError::interno());
+        }
+        suma = suma
+            .checked_add(miembro.balance)
+            .ok_or_else(ApiError::interno)?;
+    }
+    if suma != rust_decimal::Decimal::ZERO {
+        return Err(ApiError::interno());
+    }
     Ok(Json(detalle))
 }

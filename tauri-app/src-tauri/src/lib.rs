@@ -880,6 +880,20 @@ async fn registrar_gasto(
     };
 
     let token = token_de_sesion()?;
+    let grupo = match grupo_local_para_gasto(&state, &payload.grupo_id) {
+        Ok(grupo) => grupo,
+        Err(error) if error.campo == "grupo_id" => {
+            purgar_si_vencida(
+                state
+                    .cliente_servidor
+                    .obtener_grupo(&token, &payload.grupo_id)
+                    .await,
+            )?
+            .grupo
+        }
+        Err(error) => return Err(error),
+    };
+    validar_gasto_grupo_local(&gasto, grupo.decimales)?;
     let key = cola_offline::despachador::generar_clave_idempotencia();
 
     let resultado = state
@@ -889,47 +903,32 @@ async fn registrar_gasto(
 
     match resultado {
         Ok(gasto_creado) => Ok(gasto_creado),
-        Err(e) => {
-            if e.campo == "servidor" {
-                // Riesgo de duplicado mitigado (Punto 14): compartir la misma clave en cola offline
-                if let Ok(repo) = state.repo.lock() {
-                    if let Ok(conn) = repo.conexion_mutex().lock() {
-                        let mut val = serde_json::to_value(&gasto).unwrap_or_default();
-                        if let Ok(Some((listado_json, _))) =
-                            sincronizacion::obtener_copia_listado_grupos(&conn)
-                        {
-                            if let Ok(listado) =
-                                serde_json::from_str::<ListadoGruposRemoto>(&listado_json)
-                            {
-                                if let Some(g) =
-                                    listado.grupos.iter().find(|g| g.id == payload.grupo_id)
-                                {
-                                    val["nombre_grupo"] =
-                                        serde_json::Value::String(g.nombre.clone());
-                                    val["moneda"] = serde_json::Value::String(g.moneda.clone());
-                                }
-                            }
-                        }
-                        let payload_json = serde_json::to_string(&val).unwrap_or_default();
-                        let _ = sincronizacion::guardar_en_cola_offline(
-                            &conn,
-                            &key,
-                            &payload.grupo_id,
-                            &payload_json,
-                        );
-                    }
-                }
-            }
-            purgar_si_vencida(Err(e))
+        Err(error) if error.campo == "servidor" => {
+            let mut valor = serde_json::to_value(&gasto).map_err(error_sistema)?;
+            valor["nombre_grupo"] = serde_json::json!(grupo.nombre);
+            valor["moneda"] = serde_json::json!(grupo.moneda);
+            valor["decimales"] = serde_json::json!(grupo.decimales);
+            let json = serde_json::to_string(&valor).map_err(error_sistema)?;
+
+            let repo = state.repo.lock().map_err(error_sistema)?;
+            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+            sincronizacion::guardar_en_cola_offline(&conn, &key, &payload.grupo_id, &json)
+                .map_err(error_sistema)?;
+
+            Err(error)
         }
+        Err(error) => purgar_si_vencida(Err(error)),
     }
 }
 
 /// Comando IPC de la vista previa en vivo de "Nuevo gasto": cuánto le toca a cada uno, qué parte lleva residuo
 /// y, si no cuadra, la diferencia exacta. Se calcula aquí en Rust (sin servidor) con decimales exactos (RNF-08).
 #[tauri::command]
-fn previsualizar_division(payload: VistaPreviaPayload) -> VistaPreviaDivisionDto {
-    vista_grupos::previsualizar_division(&payload)
+fn previsualizar_division(
+    payload: VistaPreviaPayload,
+    decimales: Option<u32>,
+) -> VistaPreviaDivisionDto {
+    vista_grupos::previsualizar_division_con_precision(&payload, decimales.unwrap_or(2))
 }
 
 /// Asocia localmente un grupo a una cuenta personal activa en su misma moneda (INV-18, RF-COM-10).
@@ -940,6 +939,21 @@ async fn asociar_cuenta_grupo(
     grupo_id: String,
     cuenta_id: String,
 ) -> Result<usize, ErrorValidacionDto> {
+    let grupo = match grupo_local_para_gasto(&state, &grupo_id) {
+        Ok(grupo) => grupo,
+        Err(error) if error.campo == "grupo_id" => {
+            let token = token_de_sesion()?;
+            purgar_si_vencida(
+                state
+                    .cliente_servidor
+                    .obtener_grupo(&token, &grupo_id)
+                    .await,
+            )?
+            .grupo
+        }
+        Err(error) => return Err(error),
+    };
+
     let (_cuenta_moneda, usuario_id) = {
         let repo = state.repo.lock().map_err(error_sistema)?;
         let use_case = ListarCuentasUseCase::nuevo(&*repo);
@@ -952,37 +966,18 @@ async fn asociar_cuenta_grupo(
 
         let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
 
-        // Validar compatibilidad de moneda contra grupo si tenemos su información
-        if let Ok(Some((json_str, _))) = sincronizacion::obtener_copia_grupo(&conn, &grupo_id) {
-            if let Ok(grupo_remoto) = serde_json::from_str::<GrupoDetalleRemoto>(&json_str) {
-                if grupo_remoto.grupo.moneda.trim().to_uppercase()
-                    != cuenta.moneda.trim().to_uppercase()
-                {
-                    return Err(error_campo(
-                        "cuenta_id",
-                        format!(
-                            "La moneda de la cuenta ({}) no coincide con la moneda del grupo ({}).",
-                            cuenta.moneda, grupo_remoto.grupo.moneda
-                        ),
-                    ));
-                }
-            }
-        } else if let Ok(Some((listado_str, _))) =
-            sincronizacion::obtener_copia_listado_grupos(&conn)
+        if !grupo
+            .moneda
+            .trim()
+            .eq_ignore_ascii_case(cuenta.moneda.trim())
         {
-            if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_str) {
-                if let Some(g) = listado.grupos.iter().find(|g| g.id == grupo_id) {
-                    if g.moneda.trim().to_uppercase() != cuenta.moneda.trim().to_uppercase() {
-                        return Err(error_campo(
-                            "cuenta_id",
-                            format!(
-                                "La moneda de la cuenta ({}) no coincide con la moneda del grupo ({}).",
-                                cuenta.moneda, g.moneda
-                            ),
-                        ));
-                    }
-                }
-            }
+            return Err(error_campo(
+                "cuenta_id",
+                format!(
+                    "La moneda de la cuenta ({}) no coincide con la moneda del grupo ({}).",
+                    cuenta.moneda, grupo.moneda,
+                ),
+            ));
         }
 
         sincronizacion::asociar_cuenta_a_grupo(&conn, &grupo_id, &cuenta_id)
@@ -1135,15 +1130,27 @@ fn registrar_gasto_grupo_offline(
         })
         .collect::<Result<Vec<_>, ErrorValidacionDto>>()?;
 
+    let grupo = grupo_local_para_gasto(&state, &grupo_id)?;
+    let gasto_validado = RegistrarGastoRemoto {
+        concepto: concepto_trim.to_string(),
+        monto,
+        fecha: payload.fecha.clone(),
+        pagado_por: payload.pagado_por.clone(),
+        regla: payload.regla,
+        participantes: participantes.clone(),
+    };
+    validar_gasto_grupo_local(&gasto_validado, grupo.decimales)?;
+
     let gasto_para_envio = serde_json::json!({
         "concepto": concepto_trim,
         "monto": monto,
         "fecha": payload.fecha,
         "pagado_por": payload.pagado_por,
         "regla": payload.regla,
+        "decimales": grupo.decimales,
         "participantes": participantes,
-        "nombre_grupo": payload.nombre_grupo,
-        "moneda": payload.moneda,
+        "nombre_grupo": grupo.nombre,
+        "moneda": grupo.moneda,
     });
 
     let key = cola_offline::despachador::generar_clave_idempotencia();
@@ -2086,3 +2093,200 @@ fn obtener_fecha_contable(state: State<'_, AppState>) -> String {
 
 #[cfg(test)]
 mod comandos_e10_tests;
+
+fn validar_gasto_grupo_local(
+    gasto: &RegistrarGastoRemoto,
+    decimales: u32,
+) -> Result<(), ErrorValidacionDto> {
+    if !(2..=8).contains(&decimales) {
+        return Err(error_campo(
+            "moneda",
+            "La precisión del grupo debe estar entre 2 y 8 decimales.",
+        ));
+    }
+
+    let concepto = gasto.concepto.trim();
+    if concepto.is_empty() || concepto.chars().count() > 255 {
+        return Err(error_campo(
+            "concepto",
+            "El concepto debe tener entre 1 y 255 caracteres.",
+        ));
+    }
+
+    if gasto.monto <= rust_decimal::Decimal::ZERO {
+        return Err(error_campo("monto", "El monto debe ser mayor a cero."));
+    }
+    if gasto.monto.normalize().scale() > decimales {
+        return Err(error_campo(
+            "monto",
+            format!("El monto admite hasta {decimales} decimales."),
+        ));
+    }
+
+    if gasto.fecha.len() != 10
+        || chrono::NaiveDate::parse_from_str(&gasto.fecha, "%Y-%m-%d")
+            .map(|fecha| fecha.format("%Y-%m-%d").to_string())
+            .ok()
+            .as_deref()
+            != Some(gasto.fecha.as_str())
+    {
+        return Err(error_campo(
+            "fecha",
+            "La fecha debe tener el formato AAAA-MM-DD.",
+        ));
+    }
+
+    if gasto.pagado_por.trim().is_empty() {
+        return Err(error_campo("pagado_por", "Selecciona quién pagó el gasto."));
+    }
+
+    let datos = VistaPreviaPayload {
+        monto: gasto.monto.to_string(),
+        regla: gasto.regla,
+        participantes: gasto
+            .participantes
+            .iter()
+            .map(|p| vista_grupos::ParticipanteVistaPrevia {
+                usuario_id: p.usuario_id.clone(),
+                username: p.usuario_id.clone(),
+                valor: p.valor.map(|valor| valor.to_string()),
+            })
+            .collect(),
+    };
+
+    let vista = vista_grupos::previsualizar_division_con_precision(&datos, decimales);
+    if !vista.valida {
+        return Err(error_campo(
+            "participantes",
+            vista
+                .mensaje
+                .as_deref()
+                .unwrap_or("Revisa el reparto del gasto."),
+        ));
+    }
+
+    Ok(())
+}
+
+fn grupo_local_para_gasto(
+    state: &AppState,
+    grupo_id: &str,
+) -> Result<GrupoRemoto, ErrorValidacionDto> {
+    let repo = state.repo.lock().map_err(error_sistema)?;
+    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+
+    if let Some((json, _)) =
+        sincronizacion::obtener_copia_grupo(&conn, grupo_id).map_err(error_sistema)?
+    {
+        let detalle: GrupoDetalleRemoto = serde_json::from_str(&json).map_err(error_sistema)?;
+        if detalle.grupo.id != grupo_id {
+            return Err(error_campo(
+                "grupo_id",
+                "La copia local no corresponde al grupo solicitado.",
+            ));
+        }
+        return Ok(detalle.grupo);
+    }
+
+    if let Some((json, _)) =
+        sincronizacion::obtener_copia_listado_grupos(&conn).map_err(error_sistema)?
+    {
+        let listado: ListadoGruposRemoto = serde_json::from_str(&json).map_err(error_sistema)?;
+        if let Some(grupo) = listado
+            .grupos
+            .into_iter()
+            .find(|grupo| grupo.id == grupo_id)
+        {
+            return Ok(grupo);
+        }
+    }
+
+    Err(error_campo(
+        "grupo_id",
+        "Actualiza el grupo con conexión antes de guardar gastos offline.",
+    ))
+}
+
+#[cfg(test)]
+mod validacion_gastos_locales_tests {
+    use super::*;
+    use rust_decimal::Decimal;
+
+    fn gasto_valido() -> RegistrarGastoRemoto {
+        RegistrarGastoRemoto {
+            concepto: "Compra de prueba".into(),
+            monto: Decimal::from(10),
+            fecha: "2026-12-13".into(),
+            pagado_por: "ana".into(),
+            regla: ReglaDivision::PartesIguales,
+            participantes: vec![ParticipanteGastoRemoto {
+                usuario_id: "ana".into(),
+                valor: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn rechaza_datos_invalidos_antes_del_envio() {
+        let mut gasto = gasto_valido();
+        gasto.concepto = " ".into();
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+
+        gasto = gasto_valido();
+        gasto.concepto = "a".repeat(256);
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+
+        for fecha in ["2026-02-30", "2026-1-01", "texto"] {
+            gasto = gasto_valido();
+            gasto.fecha = fecha.into();
+            assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+        }
+
+        for monto in [Decimal::ZERO, Decimal::from(-1)] {
+            gasto = gasto_valido();
+            gasto.monto = monto;
+            assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+        }
+    }
+
+    #[test]
+    fn rechaza_participantes_y_repartos_invalidos() {
+        let mut gasto = gasto_valido();
+        gasto.participantes.clear();
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+
+        gasto = gasto_valido();
+        gasto.participantes.push(gasto.participantes[0].clone());
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+
+        gasto = gasto_valido();
+        gasto.regla = ReglaDivision::Porcentajes;
+        gasto.participantes[0].valor = Some(Decimal::from(95));
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+
+        gasto.regla = ReglaDivision::MontosFijos;
+        gasto.participantes[0].valor = Some(Decimal::from(9));
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+    }
+
+    #[test]
+    fn respeta_precision_y_acepta_ceros_sobrantes() {
+        let mut gasto = gasto_valido();
+        gasto.monto = Decimal::new(1, 8);
+        assert!(validar_gasto_grupo_local(&gasto, 8).is_ok());
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+        assert!(validar_gasto_grupo_local(&gasto, 9).is_err());
+
+        gasto.monto = Decimal::new(100_000, 4);
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_ok());
+    }
+
+    #[test]
+    fn desbordamiento_devuelve_error_sin_panic() {
+        let mut gasto = gasto_valido();
+        gasto.monto = Decimal::MAX;
+        gasto.regla = ReglaDivision::Porcentajes;
+        gasto.participantes[0].valor = Some(Decimal::from(100));
+        assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+    }
+}

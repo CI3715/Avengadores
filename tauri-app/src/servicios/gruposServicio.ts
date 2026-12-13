@@ -46,8 +46,8 @@ export function registrarGasto(payload: RegistrarGastoPayload): Promise<unknown>
 }
 
 // Vista previa en vivo de cuánto le toca a cada participante (no guarda nada)
-export function previsualizarDivision(payload: VistaPreviaPayload): Promise<VistaPreviaDivisionDto> {
-  return invocar<VistaPreviaDivisionDto>("previsualizar_division", { payload });
+export function previsualizarDivision(payload: VistaPreviaPayload, decimales = 2): Promise<VistaPreviaDivisionDto> {
+  return invocar<VistaPreviaDivisionDto>("previsualizar_division", { payload, decimales });
 }
 
 // La categoría de las cuotas se guarda en este dispositivo.

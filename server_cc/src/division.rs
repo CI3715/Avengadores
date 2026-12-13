@@ -68,11 +68,13 @@ pub fn validar_porcentajes_division(porcentajes: &[Decimal]) -> Result<(), Strin
             return Err("Los porcentajes deben ser mayores a cero".to_string());
         }
 
-        if porcentaje.scale() > 2 {
+        if porcentaje.normalize().scale() > 2 {
             return Err("Los porcentajes no pueden tener más de dos decimales".to_string());
         }
 
-        suma += porcentaje;
+        suma = suma
+            .checked_add(porcentaje)
+            .ok_or("La suma de porcentajes excede el rango permitido")?;
     }
 
     if suma == Decimal::from(100) {
@@ -98,8 +100,19 @@ pub fn validar_porcentajes_division(porcentajes: &[Decimal]) -> Result<(), Strin
 /// Generada mediante IA pi del laboratorio para Entrega 6.
 pub fn calcular_partes_iguales(
     monto_total: Decimal,
-    mut participantes: Vec<(String, String)>,
+    participantes: Vec<(String, String)>,
 ) -> Result<Vec<CuotaParticipante>, String> {
+    calcular_partes_iguales_con_precision(monto_total, participantes, 2)
+}
+
+pub fn calcular_partes_iguales_con_precision(
+    monto_total: Decimal,
+    mut participantes: Vec<(String, String)>,
+    decimales: u32,
+) -> Result<Vec<CuotaParticipante>, String> {
+    if !(2..=8).contains(&decimales) {
+        return Err("La precisión debe estar entre 2 y 8 decimales".to_string());
+    }
     if participantes.is_empty() {
         return Err("Debe haber al menos un participante".to_string());
     }
@@ -108,8 +121,10 @@ pub fn calcular_partes_iguales(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
-        return Err("El monto total no puede tener más de dos decimales".to_string());
+    if monto_total.normalize().scale() > decimales {
+        return Err(format!(
+            "El monto total no puede tener más de {decimales} decimales"
+        ));
     }
 
     // Validar unicidad de participantes en partes iguales
@@ -124,9 +139,9 @@ pub fn calcular_partes_iguales(
     participantes.sort_by_key(|a| a.1.to_lowercase());
 
     let n = Decimal::from(participantes.len());
-    let cuota_base = (monto_total / n).trunc_with_scale(2);
+    let cuota_base = (monto_total / n).trunc_with_scale(decimales);
     let mut residuo = monto_total - (cuota_base * n);
-    let un_centimo = Decimal::new(1, 2);
+    let un_centimo = Decimal::new(1, decimales);
 
     let mut resultado = Vec::new();
 
@@ -154,8 +169,19 @@ pub fn calcular_partes_iguales(
 /// Divide un gasto por porcentajes aplicando residuo alfabético si hay céntimos inexactos (RF-COM-05, INV-07).
 pub fn dividir_porcentajes(
     monto_total: Decimal,
-    mut participantes: Vec<ParticipanteGastoInput>,
+    participantes: Vec<ParticipanteGastoInput>,
 ) -> Result<Vec<CuotaParticipante>, String> {
+    dividir_porcentajes_con_precision(monto_total, participantes, 2)
+}
+
+pub fn dividir_porcentajes_con_precision(
+    monto_total: Decimal,
+    mut participantes: Vec<ParticipanteGastoInput>,
+    decimales: u32,
+) -> Result<Vec<CuotaParticipante>, String> {
+    if !(2..=8).contains(&decimales) {
+        return Err("La precisión debe estar entre 2 y 8 decimales".to_string());
+    }
     if participantes.is_empty() {
         return Err("Debe haber al menos un participante".to_string());
     }
@@ -164,8 +190,10 @@ pub fn dividir_porcentajes(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
-        return Err("El monto total no puede tener más de dos decimales".to_string());
+    if monto_total.normalize().scale() > decimales {
+        return Err(format!(
+            "El monto total no puede tener más de {decimales} decimales"
+        ));
     }
 
     let porcentajes: Vec<Decimal> = participantes
@@ -198,13 +226,17 @@ pub fn dividir_porcentajes(
 
     for p in &participantes {
         let pct = p.valor.expect("validado");
-        let parte = (monto_total * pct / Decimal::from(100)).trunc_with_scale(2);
+        let parte = monto_total
+            .checked_mul(pct)
+            .and_then(|valor| valor.checked_div(Decimal::from(100)))
+            .ok_or("El cálculo del porcentaje excede el rango permitido")?
+            .trunc_with_scale(decimales);
         cuotas_truncadas.push((p.clone(), parte));
         suma_truncada += parte;
     }
 
     let mut residuo = monto_total - suma_truncada;
-    let un_centimo = Decimal::new(1, 2);
+    let un_centimo = Decimal::new(1, decimales);
     let mut resultado = Vec::with_capacity(participantes.len());
 
     for (p, cuota_base) in cuotas_truncadas {
@@ -234,6 +266,17 @@ pub fn dividir_montos_fijos(
     monto_total: Decimal,
     participantes: Vec<ParticipanteGastoInput>,
 ) -> Result<Vec<CuotaParticipante>, String> {
+    dividir_montos_fijos_con_precision(monto_total, participantes, 2)
+}
+
+pub fn dividir_montos_fijos_con_precision(
+    monto_total: Decimal,
+    participantes: Vec<ParticipanteGastoInput>,
+    decimales: u32,
+) -> Result<Vec<CuotaParticipante>, String> {
+    if !(2..=8).contains(&decimales) {
+        return Err("La precisión debe estar entre 2 y 8 decimales".to_string());
+    }
     if participantes.is_empty() {
         return Err("Debe haber al menos un participante".to_string());
     }
@@ -242,8 +285,10 @@ pub fn dividir_montos_fijos(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
-        return Err("El monto total no puede tener más de dos decimales".to_string());
+    if monto_total.normalize().scale() > decimales {
+        return Err(format!(
+            "El monto total no puede tener más de {decimales} decimales"
+        ));
     }
 
     // Validar unicidad de participantes en porcentajes
@@ -266,11 +311,15 @@ pub fn dividir_montos_fijos(
             return Err("Cada monto fijo debe ser estrictamente positivo".to_string());
         }
 
-        if monto_asignado.scale() > 2 {
-            return Err("Los montos fijos no pueden tener más de dos decimales".to_string());
+        if monto_asignado.normalize().scale() > decimales {
+            return Err(format!(
+                "Los montos fijos no pueden tener más de {decimales} decimales"
+            ));
         }
 
-        suma += monto_asignado;
+        suma = suma
+            .checked_add(monto_asignado)
+            .ok_or("La suma de montos excede el rango permitido")?;
         resultado.push(CuotaParticipante {
             usuario_id: p.usuario_id,
             username: p.username,
@@ -305,16 +354,32 @@ pub fn calcular_division(
     regla: ReglaDivision,
     participantes: Vec<ParticipanteGastoInput>,
 ) -> Result<Vec<CuotaParticipante>, String> {
+    calcular_division_con_precision(monto_total, regla, participantes, 2)
+}
+
+pub fn calcular_division_con_precision(
+    monto_total: Decimal,
+    regla: ReglaDivision,
+    participantes: Vec<ParticipanteGastoInput>,
+    decimales: u32,
+) -> Result<Vec<CuotaParticipante>, String> {
+    if !(2..=8).contains(&decimales) {
+        return Err("La precisión debe estar entre 2 y 8 decimales".to_string());
+    }
     match regla {
         ReglaDivision::PartesIguales => {
             let pares: Vec<(String, String)> = participantes
                 .into_iter()
                 .map(|p| (p.usuario_id, p.username))
                 .collect();
-            calcular_partes_iguales(monto_total, pares)
+            calcular_partes_iguales_con_precision(monto_total, pares, decimales)
         }
-        ReglaDivision::Porcentajes => dividir_porcentajes(monto_total, participantes),
-        ReglaDivision::MontosFijos => dividir_montos_fijos(monto_total, participantes),
+        ReglaDivision::Porcentajes => {
+            dividir_porcentajes_con_precision(monto_total, participantes, decimales)
+        }
+        ReglaDivision::MontosFijos => {
+            dividir_montos_fijos_con_precision(monto_total, participantes, decimales)
+        }
     }
 }
 

@@ -115,6 +115,12 @@ DROP TABLE idempotencia_claves;
 ALTER TABLE idempotencia_claves_v2 RENAME TO idempotencia_claves;
 ";
 
+const PRECISION_GRUPOS: &str = "
+ALTER TABLE grupos
+ADD COLUMN decimales INTEGER NOT NULL DEFAULT 2
+CHECK(decimales BETWEEN 2 AND 8);
+";
+
 pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
@@ -130,6 +136,7 @@ pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
     for (version, nombre, sql) in [
         (1_i64, "esquema_inicial", ESQUEMA_INICIAL),
         (2_i64, "idempotencia_por_ruta", IDEMPOTENCIA_POR_RUTA),
+        (3_i64, "precision_grupos", PRECISION_GRUPOS),
     ] {
         let aplicada = tx
             .query_row(
@@ -203,7 +210,7 @@ mod tests {
                 fila.get(0)
             })
             .unwrap();
-        assert_eq!(versiones, 2);
+        assert_eq!(versiones, 3);
 
         // La misma clave y usuario pueden existir en otra ruta.
         conn.execute(

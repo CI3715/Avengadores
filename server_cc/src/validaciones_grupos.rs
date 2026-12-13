@@ -11,17 +11,7 @@ pub fn validar_nombre_grupo(nombre: &str) -> Result<String, String> {
 }
 
 pub fn validar_moneda_grupo(moneda: &str) -> Result<String, String> {
-    let moneda_trim = moneda.trim();
-
-    if moneda_trim.len() != 3 {
-        return Err("La moneda debe tener exactamente tres letras".to_string());
-    }
-
-    if !moneda_trim.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err("La moneda debe tener exactamente tres letras".to_string());
-    }
-
-    Ok(moneda_trim.to_ascii_uppercase())
+    crate::validaciones::validar_moneda_grupo(moneda)
 }
 
 pub fn validar_actividad_grupo(actividad: Option<&str>) -> Result<Option<String>, String> {

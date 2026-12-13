@@ -123,6 +123,8 @@ pub struct CrearGrupoRequestDto {
     pub nombre: String,
     pub descripcion: Option<String>,
     pub moneda: String,
+    #[serde(default)]
+    pub decimales: Option<u32>,
     pub actividad: Option<String>,
 }
 
@@ -132,6 +134,7 @@ pub struct GrupoResponseDto {
     pub nombre: String,
     pub descripcion: Option<String>,
     pub moneda: String,
+    pub decimales: u32,
     pub actividad: Option<String>,
     pub creado_por: String,
     pub creado_en: String,

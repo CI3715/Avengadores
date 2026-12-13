@@ -78,7 +78,7 @@ fn test_the_split_flow_flujo_canonico_seccion_2_8() {
     // =========================================================================
     // Validar moneda con la función 1 de la IA pi del lab
     assert!(validar_moneda_grupo("").is_err());
-    assert!(validar_moneda_grupo("USDT").is_err());
+    assert_eq!(validar_moneda_grupo("USDT").unwrap(), "USDT");
     assert!(validar_moneda_grupo("123").is_err());
     let moneda_valida = validar_moneda_grupo("usd").unwrap();
     assert_eq!(moneda_valida, "USD");

@@ -699,22 +699,18 @@ pub fn listar_cola_offline_dtos(
         let error_mensaje: Option<String> = row.get(4)?;
 
         let val: serde_json::Value = serde_json::from_str(&payload_json).unwrap_or_default();
-        let nombre_grupo = val["nombre_grupo"].as_str().unwrap_or("Grupo").to_string();
+        let nombre_grupo = val["nombre_grupo"]
+            .as_str()
+            .unwrap_or("Grupo sin nombre")
+            .to_string();
         let concepto = val["concepto"].as_str().unwrap_or("Gasto").to_string();
         let fecha = val["fecha"].as_str().unwrap_or("").to_string();
-        let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
+        let moneda = val["moneda"]
+            .as_str()
+            .unwrap_or("Moneda desconocida")
+            .to_string();
 
-        let monto_raw = if let Some(s) = val["monto"].as_str() {
-            s.to_string()
-        } else if let Some(n) = val["monto"].as_f64() {
-            format!("{:.2}", n)
-        } else {
-            "0.00".to_string()
-        };
-        let monto_dec = monto_raw
-            .parse::<rust_decimal::Decimal>()
-            .unwrap_or_default();
-        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+        let monto_formateado = formatear_monto_pendiente(&val);
 
         Ok(GastoColaOfflineDto {
             id,
@@ -792,19 +788,18 @@ pub fn listar_partes_pendientes_dtos(
         let evento_json: String = row.get(2)?;
 
         let val: serde_json::Value = serde_json::from_str(&evento_json).unwrap_or_default();
-        let nombre_grupo = val["nombre_grupo"].as_str().unwrap_or("Grupo").to_string();
+        let nombre_grupo = val["nombre_grupo"]
+            .as_str()
+            .unwrap_or("Grupo sin nombre")
+            .to_string();
         let concepto = val["concepto"].as_str().unwrap_or("Gasto").to_string();
         let fecha = val["fecha"].as_str().unwrap_or("").to_string();
-        let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
+        let moneda = val["moneda"]
+            .as_str()
+            .unwrap_or("Moneda desconocida")
+            .to_string();
 
-        let monto_dec = if let Some(m) = val["monto"].as_str() {
-            m.parse::<rust_decimal::Decimal>().unwrap_or_default()
-        } else if let Some(m) = val["monto"].as_f64() {
-            rust_decimal::Decimal::try_from(m).unwrap_or_default()
-        } else {
-            rust_decimal::Decimal::ZERO
-        };
-        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+        let monto_formateado = formatear_monto_pendiente(&val);
         let incluye_redondeo = val["incluye_redondeo"].as_bool().unwrap_or(false);
 
         Ok(PartePendienteDto {
@@ -1257,6 +1252,88 @@ mod tests {
         assert_eq!(
             obtener_cuenta_grupo(&conn_legacy, "g_legacy").unwrap(),
             Some("cta_1".to_string())
+        );
+    }
+}
+
+fn formatear_monto_pendiente(valor: &serde_json::Value) -> String {
+    let texto = match &valor["monto"] {
+        serde_json::Value::String(texto) => texto.clone(),
+        serde_json::Value::Number(numero) => numero.to_string(),
+        _ => return "Monto inválido".to_string(),
+    };
+
+    let monto = match texto.parse::<rust_decimal::Decimal>() {
+        Ok(monto) => monto,
+        Err(_) => return "Monto inválido".to_string(),
+    };
+
+    let decimales = match valor.get("decimales") {
+        Some(precision) => match precision.as_u64() {
+            Some(precision) if (2..=8).contains(&precision) => precision as u32,
+            _ => return "Precisión inválida".to_string(),
+        },
+        // Los registros antiguos no guardaban la precisión.
+        // Conservamos sus decimales significativos, con un mínimo de dos.
+        None => monto.normalize().scale().max(2),
+    };
+
+    if decimales > 8 || monto.normalize().scale() > decimales {
+        return "Precisión inválida".to_string();
+    }
+
+    crate::vista_grupos::formatear_monto_con_precision(monto, decimales)
+}
+
+#[cfg(test)]
+mod formato_pendientes_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn conserva_ocho_decimales_y_separadores_de_miles() {
+        assert_eq!(
+            formatear_monto_pendiente(&json!({
+                "monto": "1234.00000001",
+                "decimales": 8
+            })),
+            "1.234,00000001"
+        );
+        assert_eq!(
+            formatear_monto_pendiente(&json!({
+                "monto": "0.00000001",
+                "decimales": 8
+            })),
+            "0,00000001"
+        );
+    }
+
+    #[test]
+    fn admite_registros_antiguos_sin_precision() {
+        assert_eq!(
+            formatear_monto_pendiente(&json!({"monto": "1234.50"})),
+            "1.234,50"
+        );
+        assert_eq!(
+            formatear_monto_pendiente(&json!({"monto": "0.00000001"})),
+            "0,00000001"
+        );
+        assert_eq!(formatear_monto_pendiente(&json!({"monto": 10})), "10,00");
+    }
+
+    #[test]
+    fn no_convierte_datos_invalidos_en_cero() {
+        assert_eq!(
+            formatear_monto_pendiente(&json!({"monto": "incorrecto"})),
+            "Monto inválido"
+        );
+        assert_eq!(formatear_monto_pendiente(&json!({})), "Monto inválido");
+        assert_eq!(
+            formatear_monto_pendiente(&json!({
+                "monto": "0.00000001",
+                "decimales": 2
+            })),
+            "Precisión inválida"
         );
     }
 }

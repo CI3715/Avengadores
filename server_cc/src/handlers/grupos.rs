@@ -42,13 +42,14 @@ async fn crear_grupo(
     let actividad = validar_actividad_grupo(dto.actividad.as_deref())
         .map_err(|mensaje| ApiError::validacion(&mensaje, "actividad"))?;
 
-    let grupo = db::crear_grupo_con_admin(
+    let grupo = db::crear_grupo_con_precision(
         &state.pool,
         &nombre,
         dto.descripcion.as_deref(),
         &moneda,
         actividad.as_deref(),
         &claims.sub,
+        dto.decimales.unwrap_or(2),
     )?;
 
     Ok((StatusCode::CREATED, Json(grupo)))

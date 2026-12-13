@@ -6,10 +6,11 @@ export type ReglaDivision = "PARTES_IGUALES" | "PORCENTAJES" | "MONTOS_FIJOS";
 
 // Un grupo de la lista "Mis grupos"
 export interface GrupoDto {
+  decimales: number;
   id: string;
   nombre: string;
   descripcion: string | null;
-  moneda: string;            // código ISO de 3 letras, ej. "USD"
+  moneda: string;            // código de 3 a 5 letras, ej. "USD"
   actividad: string | null;  // fecha o actividad asociada, ej. "Viaje a Mérida, marzo"
   creado_por: string;        // id del administrador
   creado_en: string;         // formato ISO

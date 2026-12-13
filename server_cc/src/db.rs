@@ -511,6 +511,24 @@ pub fn crear_grupo_con_admin(
     actividad: Option<&str>,
     admin_id: &str,
 ) -> Result<GrupoResponseDto, ApiError> {
+    crear_grupo_con_precision(pool, nombre, descripcion, moneda, actividad, admin_id, 2)
+}
+
+pub fn crear_grupo_con_precision(
+    pool: &DbPool,
+    nombre: &str,
+    descripcion: Option<&str>,
+    moneda: &str,
+    actividad: Option<&str>,
+    admin_id: &str,
+    decimales: u32,
+) -> Result<GrupoResponseDto, ApiError> {
+    if !(2..=8).contains(&decimales) {
+        return Err(ApiError::validacion(
+            "La precisión debe estar entre 2 y 8 decimales",
+            "decimales",
+        ));
+    }
     let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
     let grupo_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
@@ -519,8 +537,8 @@ pub fn crear_grupo_con_admin(
     let tx = conn.transaction().map_err(|_| ApiError::interno())?;
 
     tx.execute(
-        "INSERT INTO grupos (id, nombre, descripcion, moneda, actividad, creado_por, creado_en)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO grupos (id, nombre, descripcion, moneda, actividad, creado_por, creado_en, decimales)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             grupo_id,
             nombre,
@@ -528,7 +546,8 @@ pub fn crear_grupo_con_admin(
             moneda,
             actividad,
             admin_id,
-            ahora
+            ahora,
+            decimales
         ],
     )
     .map_err(|_| ApiError::interno())?;
@@ -547,6 +566,7 @@ pub fn crear_grupo_con_admin(
         nombre: nombre.to_string(),
         descripcion: descripcion.map(str::to_string),
         moneda: moneda.to_string(),
+        decimales,
         actividad: actividad.map(str::to_string),
         creado_por: admin_id.to_string(),
         creado_en: ahora,
@@ -566,7 +586,7 @@ pub fn listar_grupos_usuario(
         .prepare(
             "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
                     (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
-                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos, g.decimales
              FROM grupos g
              JOIN grupo_miembros gm ON g.id = gm.grupo_id
              WHERE gm.usuario_id = ?1 AND gm.estado = 'ACEPTADO'
@@ -581,6 +601,7 @@ pub fn listar_grupos_usuario(
                 nombre: r.get(1)?,
                 descripcion: r.get(2)?,
                 moneda: r.get(3)?,
+                decimales: r.get(9)?,
                 actividad: r.get(4)?,
                 creado_por: r.get(5)?,
                 creado_en: r.get(6)?,
@@ -952,7 +973,7 @@ pub fn obtener_detalle_grupo_con_balances(
         .query_row(
             "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
                     (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
-                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos, g.decimales
              FROM grupos g WHERE g.id = ?1",
             params![grupo_id],
             |r| {
@@ -961,6 +982,7 @@ pub fn obtener_detalle_grupo_con_balances(
                     nombre: r.get(1)?,
                     descripcion: r.get(2)?,
                     moneda: r.get(3)?,
+                decimales: r.get(9)?,
                     actividad: r.get(4)?,
                     creado_por: r.get(5)?,
                     creado_en: r.get(6)?,
@@ -1299,4 +1321,22 @@ pub fn guardar_idempotencia_clave(
     )
     .map_err(|_| ApiError::interno())?;
     Ok(())
+}
+
+pub fn obtener_precision_grupo(pool: &DbPool, grupo_id: &str) -> Result<u32, ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let decimales: u32 = conn
+        .query_row(
+            "SELECT decimales FROM grupos WHERE id = ?1",
+            params![grupo_id],
+            |fila| fila.get(0),
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?
+        .ok_or_else(|| ApiError::no_encontrado("Grupo no encontrado"))?;
+
+    if !(2..=8).contains(&decimales) {
+        return Err(ApiError::interno());
+    }
+    Ok(decimales)
 }

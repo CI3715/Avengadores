@@ -23,10 +23,14 @@ use crate::servicios_remotos::{GastoRemoto, GrupoDetalleRemoto, GrupoRemoto, Reg
 
 /// Monto con dos decimales, puntos de miles y coma decimal: 1234.5 → "1.234,50"; negativo con "−".
 pub fn formatear_monto(valor: Decimal) -> String {
-    let mut redondeado = valor.round_dp(2);
-    redondeado.rescale(2);
+    formatear_monto_con_precision(valor, 2)
+}
+
+pub fn formatear_monto_con_precision(valor: Decimal, decimales: u32) -> String {
+    let mut redondeado = valor.round_dp(decimales);
+    redondeado.rescale(decimales);
     let negativo = redondeado.is_sign_negative() && !redondeado.is_zero();
-    let texto = redondeado.abs().to_string();
+    let texto = format!("{:.*}", decimales as usize, redondeado.abs());
     let (entero, fraccion) = texto.split_once('.').unwrap_or((texto.as_str(), "00"));
 
     let mut agrupado = String::new();
@@ -46,10 +50,14 @@ pub fn formatear_monto(valor: Decimal) -> String {
 
 /// Monto con signo delante: "+36,66", "−48,33" o "0,00".
 pub fn formatear_con_signo(valor: Decimal) -> String {
+    formatear_con_signo_con_precision(valor, 2)
+}
+
+pub fn formatear_con_signo_con_precision(valor: Decimal, decimales: u32) -> String {
     if valor > Decimal::ZERO {
-        format!("+{}", formatear_monto(valor))
+        format!("+{}", formatear_monto_con_precision(valor, decimales))
     } else {
-        formatear_monto(valor)
+        formatear_monto_con_precision(valor, decimales)
     }
 }
 
@@ -125,6 +133,7 @@ pub struct GrupoDetalleDto {
 
 impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
     fn from(detalle: GrupoDetalleRemoto) -> Self {
+        let decimales = detalle.grupo.decimales;
         let miembros: Vec<MiembroDto> = detalle
             .miembros
             .iter()
@@ -149,7 +158,7 @@ impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
         let gastos = detalle
             .gastos
             .iter()
-            .map(|g| gasto_para_pantalla(g, &nombre_de))
+            .map(|g| gasto_para_pantalla(g, &nombre_de, decimales))
             .collect();
 
         let mayor_balance = detalle
@@ -176,9 +185,12 @@ impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
                     usuario_id: b.usuario_id.clone(),
                     username: b.username.clone(),
                     nombre_visible: b.nombre_visible.clone(),
-                    pagado_formateado: formatear_monto(b.pagado),
-                    le_corresponde_formateado: formatear_monto(b.le_corresponde),
-                    balance_formateado: formatear_con_signo(b.balance),
+                    pagado_formateado: formatear_monto_con_precision(b.pagado, decimales),
+                    le_corresponde_formateado: formatear_monto_con_precision(
+                        b.le_corresponde,
+                        decimales,
+                    ),
+                    balance_formateado: formatear_con_signo_con_precision(b.balance, decimales),
                     signo: if b.balance > Decimal::ZERO {
                         "positivo"
                     } else if b.balance < Decimal::ZERO {
@@ -196,15 +208,19 @@ impl From<GrupoDetalleRemoto> for GrupoDetalleDto {
             miembros,
             gastos,
             balances,
-            total_gastado_formateado: formatear_monto(total_gastado),
-            suma_balances_formateada: formatear_monto(suma_balances),
+            total_gastado_formateado: formatear_monto_con_precision(total_gastado, decimales),
+            suma_balances_formateada: formatear_monto_con_precision(suma_balances, decimales),
             es_copia_local: false,
             actualizado_en: None,
         }
     }
 }
 
-fn gasto_para_pantalla(gasto: &GastoRemoto, nombre_de: &dyn Fn(&str, &str) -> String) -> GastoDto {
+fn gasto_para_pantalla(
+    gasto: &GastoRemoto,
+    nombre_de: &dyn Fn(&str, &str) -> String,
+    decimales: u32,
+) -> GastoDto {
     // Las partes se muestran en orden alfabético de usuario, el mismo orden en que se reparte el residuo
     let mut divisiones: Vec<DivisionDto> = gasto
         .divisiones
@@ -213,7 +229,7 @@ fn gasto_para_pantalla(gasto: &GastoRemoto, nombre_de: &dyn Fn(&str, &str) -> St
             usuario_id: d.usuario_id.clone(),
             username: d.username.clone(),
             nombre_visible: nombre_de(&d.usuario_id, &d.username),
-            monto_formateado: formatear_monto(d.monto),
+            monto_formateado: formatear_monto_con_precision(d.monto, decimales),
             porcentaje_formateado: d.porcentaje.map(formatear_porcentaje),
             incluye_redondeo: d.incluye_redondeo,
         })
@@ -223,7 +239,7 @@ fn gasto_para_pantalla(gasto: &GastoRemoto, nombre_de: &dyn Fn(&str, &str) -> St
     GastoDto {
         id: gasto.id.clone(),
         concepto: gasto.concepto.clone(),
-        monto_formateado: formatear_monto(gasto.monto),
+        monto_formateado: formatear_monto_con_precision(gasto.monto, decimales),
         fecha: gasto.fecha.clone(),
         pagado_por_id: gasto.pagado_por.clone(),
         pagado_por_nombre: nombre_de(&gasto.pagado_por, &gasto.pagado_por),
@@ -290,6 +306,26 @@ fn leer_decimal(texto: &str) -> Option<Decimal> {
 
 /// Calcula la vista previa de la división de un gasto.
 pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivisionDto {
+    previsualizar_division_con_precision(datos, 2)
+}
+
+pub fn previsualizar_division_con_precision(
+    datos: &VistaPreviaPayload,
+    decimales: u32,
+) -> VistaPreviaDivisionDto {
+    if !(2..=8).contains(&decimales) {
+        return invalida("La precisión debe estar entre 2 y 8 decimales.");
+    }
+
+    let mut ids = std::collections::HashSet::new();
+    for participante in &datos.participantes {
+        if participante.usuario_id.trim().is_empty() {
+            return invalida("El identificador del participante es obligatorio.");
+        }
+        if !ids.insert(participante.usuario_id.as_str()) {
+            return invalida("Hay participantes duplicados en la división.");
+        }
+    }
     let monto = match leer_decimal(&datos.monto) {
         Some(m) => m,
         None => return invalida("Escribe el monto del gasto para ver cómo se divide."),
@@ -297,8 +333,8 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
     if monto <= Decimal::ZERO {
         return invalida("El monto debe ser mayor que cero.");
     }
-    if monto.scale() > 2 {
-        return invalida("El monto admite hasta dos decimales.");
+    if monto.normalize().scale() > decimales {
+        return invalida(format!("El monto admite hasta {decimales} decimales."));
     }
     if datos.participantes.is_empty() {
         return invalida("Elige al menos un participante.");
@@ -312,7 +348,7 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
     let partes_truncadas: Vec<(ParticipanteVistaPrevia, Decimal)> = match datos.regla {
         ReglaDivision::PartesIguales => {
             let cantidad = Decimal::from(participantes.len());
-            let base = (monto / cantidad).trunc_with_scale(2);
+            let base = (monto / cantidad).trunc_with_scale(decimales);
             participantes.into_iter().map(|p| (p, base)).collect()
         }
         ReglaDivision::Porcentajes => {
@@ -326,10 +362,13 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 if porcentaje <= Decimal::ZERO {
                     return invalida("Cada porcentaje debe ser mayor que cero.");
                 }
-                if porcentaje.scale() > 2 {
+                if porcentaje.normalize().scale() > 2 {
                     return invalida("Los porcentajes admiten hasta dos decimales.");
                 }
-                suma += porcentaje;
+                suma = match suma.checked_add(porcentaje) {
+                    Some(valor) => valor,
+                    None => return invalida("La suma de porcentajes excede el rango permitido."),
+                };
                 lista.push((p, porcentaje));
             }
             if suma != cien {
@@ -344,10 +383,20 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                     diferencia
                 ));
             }
-            lista
-                .into_iter()
-                .map(|(p, porcentaje)| (p, (monto * porcentaje / cien).trunc_with_scale(2)))
-                .collect()
+            let mut partes = Vec::with_capacity(lista.len());
+            for (participante, porcentaje) in lista {
+                let parte = match monto
+                    .checked_mul(porcentaje)
+                    .and_then(|valor| valor.checked_div(cien))
+                {
+                    Some(valor) => valor.trunc_with_scale(decimales),
+                    None => {
+                        return invalida("El cálculo del porcentaje excede el rango permitido.")
+                    }
+                };
+                partes.push((participante, parte));
+            }
+            partes
         }
         ReglaDivision::MontosFijos => {
             let mut suma = Decimal::ZERO;
@@ -360,21 +409,30 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 if fijo <= Decimal::ZERO {
                     return invalida("Cada monto debe ser mayor que cero.");
                 }
-                if fijo.scale() > 2 {
-                    return invalida("Los montos admiten hasta dos decimales.");
+                if fijo.normalize().scale() > decimales {
+                    return invalida(format!("Los montos admiten hasta {decimales} decimales."));
                 }
-                suma += fijo;
+                suma = match suma.checked_add(fijo) {
+                    Some(valor) => valor,
+                    None => return invalida("La suma de montos excede el rango permitido."),
+                };
                 lista.push((p, fijo));
             }
             if suma != monto {
                 let diferencia = if suma < monto {
-                    format!("faltan {}", formatear_monto(monto - suma))
+                    format!(
+                        "faltan {}",
+                        formatear_monto_con_precision(monto - suma, decimales)
+                    )
                 } else {
-                    format!("sobran {}", formatear_monto(suma - monto))
+                    format!(
+                        "sobran {}",
+                        formatear_monto_con_precision(suma - monto, decimales)
+                    )
                 };
                 return invalida(format!(
                     "Los montos suman {}; {}",
-                    formatear_monto(suma),
+                    formatear_monto_con_precision(suma, decimales),
                     diferencia
                 ));
             }
@@ -385,7 +443,7 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
     // Residuo: lo que falta para llegar al total; se reparte de a un céntimo en orden alfabético
     let suma_truncada: Decimal = partes_truncadas.iter().map(|(_, parte)| *parte).sum();
     let mut residuo = monto - suma_truncada;
-    let un_centimo = Decimal::new(1, 2);
+    let un_centimo = Decimal::new(1, decimales);
 
     let mut total = Decimal::ZERO;
     let partes = partes_truncadas
@@ -401,7 +459,7 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
             ParteVistaPrevia {
                 usuario_id: p.usuario_id,
                 username: p.username,
-                monto_formateado: formatear_monto(parte),
+                monto_formateado: formatear_monto_con_precision(parte, decimales),
                 incluye_redondeo: con_redondeo,
             }
         })
@@ -411,7 +469,7 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
         valida: true,
         mensaje: None,
         partes,
-        total_formateado: Some(formatear_monto(total)),
+        total_formateado: Some(formatear_monto_con_precision(total, decimales)),
     }
 }
 
@@ -558,5 +616,87 @@ mod tests {
             participantes: vec![participante("ana", None)],
         });
         assert_eq!(montos(&vista), vec![("ana", "99,99", false)]);
+    }
+}
+
+#[cfg(test)]
+mod precision_tests {
+    use super::*;
+
+    fn participante(id: &str, valor: Option<&str>) -> ParticipanteVistaPrevia {
+        ParticipanteVistaPrevia {
+            usuario_id: id.into(),
+            username: id.into(),
+            valor: valor.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn vista_previa_conserva_ocho_decimales() {
+        let datos = VistaPreviaPayload {
+            monto: "0.00000003".into(),
+            regla: ReglaDivision::PartesIguales,
+            participantes: vec![participante("ana", None), participante("beto", None)],
+        };
+
+        let vista = previsualizar_division_con_precision(&datos, 8);
+        assert!(vista.valida, "{:?}", vista.mensaje);
+        assert_eq!(vista.partes[0].monto_formateado, "0,00000002");
+        assert_eq!(vista.partes[1].monto_formateado, "0,00000001");
+        assert_eq!(vista.total_formateado.as_deref(), Some("0,00000003"));
+        assert!(!previsualizar_division_con_precision(&datos, 2).valida);
+    }
+
+    #[test]
+    fn rechaza_participantes_duplicados_en_todas_las_reglas() {
+        for regla in [
+            ReglaDivision::PartesIguales,
+            ReglaDivision::Porcentajes,
+            ReglaDivision::MontosFijos,
+        ] {
+            let datos = VistaPreviaPayload {
+                monto: "100".into(),
+                regla,
+                participantes: vec![
+                    participante("ana", Some("50")),
+                    participante("ana", Some("50")),
+                ],
+            };
+            let vista = previsualizar_division(&datos);
+            assert!(!vista.valida);
+            assert!(vista.mensaje.unwrap().contains("duplicados"));
+        }
+    }
+
+    #[test]
+    fn ceros_sobrantes_no_invalidan_la_vista() {
+        let datos = VistaPreviaPayload {
+            monto: "10.0000".into(),
+            regla: ReglaDivision::Porcentajes,
+            participantes: vec![participante("ana", Some("100.0000"))],
+        };
+        let vista = previsualizar_division(&datos);
+        assert!(vista.valida, "{:?}", vista.mensaje);
+        assert_eq!(vista.total_formateado.as_deref(), Some("10,00"));
+    }
+
+    #[test]
+    fn desbordamiento_de_porcentaje_devuelve_vista_invalida() {
+        let datos = VistaPreviaPayload {
+            monto: Decimal::MAX.to_string(),
+            regla: ReglaDivision::Porcentajes,
+            participantes: vec![participante("ana", Some("100"))],
+        };
+        let vista = previsualizar_division(&datos);
+        assert!(!vista.valida);
+        assert!(vista.mensaje.unwrap().contains("rango"));
+    }
+
+    #[test]
+    fn formato_con_precision_conserva_montos_pequenos_y_signo() {
+        let monto = Decimal::new(1, 8);
+        assert_eq!(formatear_monto_con_precision(monto, 8), "0,00000001");
+        assert_eq!(formatear_con_signo_con_precision(-monto, 8), "−0,00000001");
+        assert_eq!(formatear_con_signo_con_precision(monto, 8), "+0,00000001");
     }
 }

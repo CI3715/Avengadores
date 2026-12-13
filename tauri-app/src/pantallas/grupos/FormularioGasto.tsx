@@ -78,15 +78,15 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
     }));
   const montoParaRust = paraRust(monto) ?? "";
   // Clave que cambia cuando cambia algo de la división: dispara una nueva vista previa
-  const claveDivision = JSON.stringify([montoParaRust, regla, participantes]);
+  const claveDivision = JSON.stringify([montoParaRust, regla, participantes, grupo.grupo.decimales]);
 
   // Vista previa en vivo: se pide a Rust cada vez que cambia el monto, la regla, los participantes o sus valores.
   // Si llegan respuestas fuera de orden, solo se usa la última pedida.
   const ultimaPeticion = useRef(0);
   useEffect(() => {
     const numero = ++ultimaPeticion.current;
-    const [montoTexto, reglaElegida, lista] = JSON.parse(claveDivision);
-    previsualizarDivision({ monto: montoTexto, regla: reglaElegida, participantes: lista })
+    const [montoTexto, reglaElegida, lista, decimales] = JSON.parse(claveDivision);
+    previsualizarDivision({ monto: montoTexto, regla: reglaElegida, participantes: lista }, decimales)
       .then((resultado) => {
         if (numero === ultimaPeticion.current) setVistaPrevia(resultado);
       })
