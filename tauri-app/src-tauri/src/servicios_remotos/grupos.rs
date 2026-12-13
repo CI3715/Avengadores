@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use aplicacion::dtos::ErrorValidacionDto;
 
-use super::cliente::ClienteServidor;
+use super::cliente::{ClienteServidor, ErrorClienteHttp};
 
 /// Reglas de división de un gasto (RF-COM-05). Se escriben igual que en el servidor: "PARTES_IGUALES", etc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,7 +140,7 @@ impl ClienteServidor {
         &self,
         token: &str,
     ) -> Result<ListadoGruposRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos", self.url_base);
+        let url = format!("{}/grupos", self.url_base());
         let resp = self.enviar_protegido(self.http.get(&url), token).await?;
         Self::leer_json(resp).await
     }
@@ -151,7 +151,7 @@ impl ClienteServidor {
         token: &str,
         datos: &CrearGrupoRemoto,
     ) -> Result<GrupoRemoto, ErrorValidacionDto> {
-        let url = format!("{}/grupos", self.url_base);
+        let url = format!("{}/grupos", self.url_base());
         let resp = self
             .enviar_protegido(self.http.post(&url).json(datos), token)
             .await?;
@@ -167,7 +167,7 @@ impl ClienteServidor {
     ) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
         let url = format!(
             "{}/grupos/{}/miembros",
-            self.url_base,
+            self.url_base(),
             Self::segmento_seguro(grupo_id)?
         );
         let cuerpo = serde_json::json!({ "usuario_id": usuario_id });
@@ -186,7 +186,7 @@ impl ClienteServidor {
     ) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
         let url = format!(
             "{}/grupos/{}/miembros/yo/respuesta",
-            self.url_base,
+            self.url_base(),
             Self::segmento_seguro(grupo_id)?
         );
         let cuerpo = serde_json::json!({ "aceptar": aceptar });
@@ -196,19 +196,57 @@ impl ClienteServidor {
         Self::leer_json(resp).await
     }
 
+    /// GET /grupos/{id} detallado: conserva el estado HTTP para limpiar caché ante 404 y detectar red caída.
+    pub async fn obtener_grupo_detallado(
+        &self,
+        token: &str,
+        grupo_id: &str,
+    ) -> Result<GrupoDetalleRemoto, ErrorClienteHttp> {
+        let seg = Self::segmento_seguro(grupo_id).map_err(|dto| ErrorClienteHttp {
+            status: None,
+            es_error_red: false,
+            es_deserializacion: false,
+            dto,
+        })?;
+        let url = format!("{}/grupos/{}", self.url_base(), seg);
+        let resp = self
+            .enviar_protegido_detallado(self.http.get(&url), token)
+            .await?;
+        Self::leer_json_detallado(resp).await
+    }
+
     /// GET /grupos/{id}: miembros, gastos y balances. Un no miembro recibe lo mismo que si el grupo no existiera (ESC-08).
     pub async fn obtener_grupo(
         &self,
         token: &str,
         grupo_id: &str,
     ) -> Result<GrupoDetalleRemoto, ErrorValidacionDto> {
-        let url = format!(
-            "{}/grupos/{}",
-            self.url_base,
-            Self::segmento_seguro(grupo_id)?
-        );
-        let resp = self.enviar_protegido(self.http.get(&url), token).await?;
-        Self::leer_json(resp).await
+        self.obtener_grupo_detallado(token, grupo_id)
+            .await
+            .map_err(Into::into)
+    }
+
+    /// POST /grupos/{id}/gastos detallado: separa red vs HTTP 4xx/5xx vs JSON para la cola offline.
+    pub async fn registrar_gasto_con_idempotencia_detallado(
+        &self,
+        token: &str,
+        grupo_id: &str,
+        gasto: &RegistrarGastoRemoto,
+        idempotency_key: Option<&str>,
+    ) -> Result<GastoRemoto, ErrorClienteHttp> {
+        let seg = Self::segmento_seguro(grupo_id).map_err(|dto| ErrorClienteHttp {
+            status: None,
+            es_error_red: false,
+            es_deserializacion: false,
+            dto,
+        })?;
+        let url = format!("{}/grupos/{}/gastos", self.url_base(), seg);
+        let mut peticion = self.http.post(&url).json(gasto);
+        if let Some(key) = idempotency_key {
+            peticion = peticion.header("Idempotency-Key", key);
+        }
+        let resp = self.enviar_protegido_detallado(peticion, token).await?;
+        Self::leer_json_detallado(resp).await
     }
 
     /// POST /grupos/{id}/gastos: registra un gasto con soporte opcional de clave de idempotencia (RNF-17, ESC-09).
@@ -219,17 +257,9 @@ impl ClienteServidor {
         gasto: &RegistrarGastoRemoto,
         idempotency_key: Option<&str>,
     ) -> Result<GastoRemoto, ErrorValidacionDto> {
-        let url = format!(
-            "{}/grupos/{}/gastos",
-            self.url_base,
-            Self::segmento_seguro(grupo_id)?
-        );
-        let mut peticion = self.http.post(&url).json(gasto);
-        if let Some(key) = idempotency_key {
-            peticion = peticion.header("Idempotency-Key", key);
-        }
-        let resp = self.enviar_protegido(peticion, token).await?;
-        Self::leer_json(resp).await
+        self.registrar_gasto_con_idempotencia_detallado(token, grupo_id, gasto, idempotency_key)
+            .await
+            .map_err(Into::into)
     }
 
     /// POST /grupos/{id}/gastos: registra un gasto; el servidor valida y calcula la división que se guarda (RF-COM-04, RF-COM-05).
