@@ -32,39 +32,6 @@ pub fn extraer_idempotency_key(headers: &HeaderMap) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// Formatea el concepto descriptivo del cambio para un gasto grupal.
-///
-/// # Arguments
-/// * `grupo` - Nombre del grupo
-/// * `gasto` - Concepto/descripción del gasto
-///
-/// # Returns
-/// * `String` - Concepto formateado con el esquema: "Gasto en {grupo}: {gasto}"
-pub fn formatear_concepto_cambio(grupo: &str, gasto: &str) -> String {
-    format!("Gasto en {}: {}", grupo.trim(), gasto.trim())
-}
-
-/// Evalúa el próximo cursor secuencial y determina si existen más elementos disponibles.
-///
-/// # Arguments
-/// * `total_obtenidos` - Cantidad de registros obtenidos en la consulta actual
-/// * `limite` - Límite de registros solicitados por página
-/// * `ultimo_pos` - Posición del último registro retornado (si la lista no estuvo vacía)
-/// * `cursor_previo` - Cursor enviado en la petición previa
-///
-/// # Returns
-/// * `(i64, bool)` - Tupla con (proximo_cursor, hay_mas)
-pub fn evaluar_limite_cursor(
-    total_obtenidos: usize,
-    limite: usize,
-    ultimo_pos: Option<i64>,
-    cursor_previo: i64,
-) -> (i64, bool) {
-    let proximo_cursor = ultimo_pos.unwrap_or(cursor_previo);
-    let hay_mas = total_obtenidos == limite;
-    (proximo_cursor, hay_mas)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,37 +111,5 @@ mod tests {
         headers.insert("Idempotency-Key", header_value);
 
         assert_eq!(extraer_idempotency_key(&headers), None);
-    }
-
-    #[test]
-    fn test_formatear_concepto_cambio() {
-        assert_eq!(
-            formatear_concepto_cambio("  alimentación  ", "compra de pan"),
-            "Gasto en alimentación: compra de pan"
-        );
-
-        assert_eq!(
-            formatear_concepto_cambio("transporte", "  taxi  "),
-            "Gasto en transporte: taxi"
-        );
-
-        assert_eq!(
-            formatear_concepto_cambio("  salud  ", "  medicina  "),
-            "Gasto en salud: medicina"
-        );
-
-        assert_eq!(
-            formatear_concepto_cambio("ocio", "juego"),
-            "Gasto en ocio: juego"
-        );
-    }
-
-    #[test]
-    fn test_evaluar_limite_cursor() {
-        assert_eq!(evaluar_limite_cursor(0, 10, None, 5), (5, false));
-
-        assert_eq!(evaluar_limite_cursor(3, 10, Some(8), 5), (8, false));
-
-        assert_eq!(evaluar_limite_cursor(10, 10, Some(15), 5), (15, true));
     }
 }

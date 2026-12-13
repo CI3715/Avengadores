@@ -1,14 +1,13 @@
 openapi: 3.0.3
 info:
   title: Cuentas Claras - Servidor
-  version: 0.3.0
-  description: >
-    API REST de Cuentas Claras.
-    Gestiona identidad social, directorio seguro, ciclo de amistades,
+  version: 0.1.0
+  description: 'API REST de Cuentas Claras. Gestiona identidad social, directorio seguro, ciclo de amistades,
     grupos colaborativos, división exacta de gastos compartidos y balances de grupo.
-servers:
-  - url: http://127.0.0.1:3000
 
+    '
+servers:
+- url: http://127.0.0.1:3000
 paths:
   /ping:
     get:
@@ -21,7 +20,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [estado, mensaje, version, timestamp]
+                required:
+                - estado
+                - mensaje
+                - version
+                - timestamp
                 properties:
                   estado:
                     type: string
@@ -32,16 +35,12 @@ paths:
                   timestamp:
                     type: string
                     format: date-time
-
   /usuarios:
     post:
       summary: Registrar un usuario
       operationId: registrarUsuario
-      description: >
-        El correo se compara sin distinguir mayúsculas y se recortan sus
-        espacios exteriores. El nombre de usuario distingue mayúsculas,
-        pero solo admite letras minúsculas, dígitos, punto y guion bajo.
-        La contraseña se almacena como hash Argon2id.
+      description: El registro exige username en minúsculas. La búsqueda exacta compara sin distinguir mayúsculas.
+        El correo se normaliza y la contraseña se almacena con Argon2id.
       requestBody:
         required: true
         content:
@@ -72,19 +71,20 @@ paths:
     get:
       summary: Buscar usuario por nombre exacto (Directorio Seguro)
       operationId: buscarUsuarioPorUsername
-      description: >
-        Permite buscar usuarios por coincidencia exacta de su nombre de usuario.
-        No ofrece sugerencias parciales ni autocompletado para mitigar recolección
-        masiva de perfiles (RF-SOC-04). Solo expone perfil público sin correos.
+      description: "Permite buscar usuarios por coincidencia exacta de su nombre de usuario. No ofrece sugerencias\
+        \ parciales ni autocompletado para mitigar recolección masiva de perfiles (RF-SOC-04). Solo expone\
+        \ perfil público sin correos.\n La coincidencia exacta es insensible a mayúsculas."
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: usuario
-          in: query
-          required: true
-          description: Nombre de usuario exacto a buscar
-          schema:
-            type: string
+      - name: usuario
+        in: query
+        required: true
+        description: Nombre de usuario exacto a buscar
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 30
       responses:
         '200':
           description: Perfil público del usuario encontrado
@@ -100,15 +100,14 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /sesiones:
     post:
       summary: Iniciar sesión
       operationId: iniciarSesion
-      description: >
-        Normaliza el correo. Devuelve el mismo error para un correo inexistente
-        y una contraseña incorrecta. El token dura 60 minutos por defecto,
-        configurable mediante JWT_EXPIRACION_MINUTOS.
+      description: 'Normaliza el correo. Devuelve el mismo error para un correo inexistente y una contraseña
+        incorrecta. El token dura 60 minutos por defecto, configurable mediante JWT_EXPIRACION_MINUTOS.
+
+        '
       requestBody:
         required: true
         content:
@@ -136,13 +135,12 @@ paths:
                 campo: null
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /usuarios/yo:
     get:
       summary: Consultar el perfil propio
       operationId: obtenerPerfil
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: Perfil del usuario autenticado
@@ -154,16 +152,16 @@ paths:
           $ref: '#/components/responses/NoAutorizado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /amistades:
     post:
       summary: Enviar solicitud de amistad
       operationId: enviarSolicitudAmistad
-      description: >
-        Crea una solicitud de amistad en estado PENDIENTE. Solo el destinatario
-        puede aceptarla (INV-10). No se permite auto-invitación ni solicitudes duplicadas.
+      description: 'Crea una solicitud de amistad en estado PENDIENTE. Solo el destinatario puede aceptarla
+        (INV-10). No se permite auto-invitación ni solicitudes duplicadas.
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -178,7 +176,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/AmistadResponse'
         '400':
-          $ref: '#/components/responses/EntradaInvalida'
+          description: Solicitud inválida. Errores de negocio usan ApiError; JSON mal formado puede devolver
+            texto plano de Axum.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/NoAutorizado'
         '404':
@@ -187,14 +193,28 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
+        '422':
+          description: Rechazo JSON del extractor Axum por estructura o tipos inválidos; no utiliza el DTO
+            uniforme de ApiError.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '415':
+          description: El extractor JSON de Axum requiere Content-Type application/json.
+          content:
+            text/plain:
+              schema:
+                type: string
     get:
       summary: Listar amistades e invitaciones del usuario autenticado
       operationId: listarAmistades
-      description: >
-        Devuelve amigos confirmados, invitaciones recibidas pendientes
-        e invitaciones enviadas pendientes (RF-SOC-05).
+      description: 'Devuelve amigos confirmados, invitaciones recibidas pendientes e invitaciones enviadas
+        pendientes (RF-SOC-05).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: Listado estructurado de amistades e invitaciones
@@ -206,23 +226,23 @@ paths:
           $ref: '#/components/responses/NoAutorizado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /amistades/{id}/respuesta:
     post:
       summary: Responder a una solicitud de amistad
       operationId: responderSolicitudAmistad
-      description: >
-        Permite al destinatario aceptar o rechazar una solicitud de amistad pendiente (RF-SOC-05).
+      description: 'Permite al destinatario aceptar o rechazar una solicitud de amistad pendiente (RF-SOC-05).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID de la amistad
-          schema:
-            type: string
-            format: uuid
+      - name: id
+        in: path
+        required: true
+        description: ID de la amistad
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -237,7 +257,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/AmistadResponse'
         '400':
-          $ref: '#/components/responses/EntradaInvalida'
+          description: Solicitud inválida. Errores de negocio usan ApiError; JSON mal formado puede devolver
+            texto plano de Axum.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/NoAutorizado'
         '404':
@@ -246,24 +274,39 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          description: Rechazo JSON del extractor Axum por estructura o tipos inválidos; no utiliza el DTO
+            uniforme de ApiError.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '415':
+          description: El extractor JSON de Axum requiere Content-Type application/json.
+          content:
+            text/plain:
+              schema:
+                type: string
   /amistades/{id}:
     delete:
       summary: Eliminar una amistad existente
       operationId: eliminarAmistad
-      description: >
-        Disuelve la relación de amistad (RF-SOC-06). No altera membresías en grupos
-        preexistentes ni gastos o saldos históricos registrados.
+      description: 'Disuelve la relación de amistad (RF-SOC-06). No altera membresías en grupos preexistentes
+        ni gastos o saldos históricos registrados.
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID de la amistad
-          schema:
-            type: string
-            format: uuid
+      - name: id
+        in: path
+        required: true
+        description: ID de la amistad
+        schema:
+          type: string
+          format: uuid
       responses:
         '204':
           description: Amistad eliminada correctamente
@@ -273,17 +316,18 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
+        '403':
+          $ref: '#/components/responses/Prohibido'
   /grupos:
     post:
       summary: Crear un grupo de gastos compartidos
       operationId: crearGrupo
-      description: >
-        Crea un grupo definiendo nombre, moneda ISO de 3 letras obligatoria,
-        descripción y actividad opcionales. El creador se registra atómicamente
-        como miembro ADMIN aceptado (RF-COM-01).
+      description: 'Crea un grupo definiendo nombre, moneda ISO de 3 letras obligatoria, descripción y actividad
+        opcionales. El creador se registra atómicamente como miembro ADMIN aceptado (RF-COM-01).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -306,11 +350,12 @@ paths:
     get:
       summary: Listar grupos del usuario autenticado
       operationId: listarGrupos
-      description: >
-        Lista los grupos activos donde el usuario es miembro aceptado
-        y las invitaciones pendientes recibidas (RF-COM-03).
+      description: 'Lista los grupos activos donde el usuario es miembro aceptado y las invitaciones pendientes
+        recibidas (RF-COM-03).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: Grupos del usuario clasificados por estado
@@ -322,26 +367,25 @@ paths:
           $ref: '#/components/responses/NoAutorizado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /grupos/{id}:
     get:
       summary: Consultar detalle del grupo, miembros, gastos y balances
       operationId: obtenerDetalleGrupo
-      description: >
-        Devuelve información detallada del grupo: miembros, historial cronológico
-        de gastos con sus cuotas desglosadas, y matriz de balances consolidados (RF-COM-08).
-        Aplica ofuscación uniforme 404 si el grupo no existe o el usuario no es
-        miembro activo (ESC-08, RNF-07).
+      description: 'Devuelve información detallada del grupo: miembros, historial cronológico de gastos con
+        sus cuotas desglosadas, y matriz de balances consolidados (RF-COM-08). Aplica ofuscación uniforme 404
+        si el grupo no existe o el usuario no es miembro activo (ESC-08, RNF-07).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID del grupo
-          schema:
-            type: string
-            format: uuid
+      - name: id
+        in: path
+        required: true
+        description: ID del grupo
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Detalle consolidado del grupo
@@ -355,25 +399,24 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /grupos/{id}/miembros:
     post:
       summary: Invitar a un amigo al grupo
       operationId: invitarMiembroGrupo
-      description: >
-        Solo el administrador del grupo puede invitar nuevos miembros.
-        El invitado debe ser un amigo aceptado previamente (RF-COM-02).
-        La membresía queda en estado PENDIENTE hasta su aceptación.
+      description: 'Solo el administrador del grupo puede invitar nuevos miembros. El invitado debe ser un
+        amigo aceptado previamente (RF-COM-02). La membresía queda en estado PENDIENTE hasta su aceptación.
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID del grupo
-          schema:
-            type: string
-            format: uuid
+      - name: id
+        in: path
+        required: true
+        description: ID del grupo
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -399,23 +442,23 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /grupos/{id}/miembros/yo/respuesta:
     post:
       summary: Responder a una invitación a grupo
       operationId: responderInvitacionGrupo
-      description: >
-        Permite al usuario autenticado aceptar o rechazar su invitación pendiente a un grupo.
+      description: 'Permite al usuario autenticado aceptar o rechazar su invitación pendiente a un grupo.
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID del grupo
-          schema:
-            type: string
-            format: uuid
+      - name: id
+        in: path
+        required: true
+        description: ID del grupo
+        schema:
+          type: string
+          format: uuid
       requestBody:
         required: true
         content:
@@ -439,32 +482,32 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /grupos/{id}/gastos:
     post:
       summary: Registrar un gasto compartido
       operationId: registrarGastoGrupo
-      description: >
-        Registra un gasto compartido dentro de un grupo con cálculo aritmético
-        exacto según la regla elegida: PARTES_IGUALES, PORCENTAJES o MONTOS_FIJOS (RF-COM-05).
-        El residuo generado por divisiones inexactas se reparte de a 1 céntimo
-        en orden alfabético estricto de username (INV-07, ESC-10).
+      description: Calcula el reparto con la precisión guardada en el grupo (2 a 8). El residuo se distribuye
+        en unidades mínimas por username. La consulta de clave y el guardado del gasto, cuotas, cambios y respuesta
+        comparten una transacción BEGIN IMMEDIATE. La clave está aislada por usuario y ruta y no caduca automáticamente.
+        Un reintento válido devuelve 200 con el mismo gasto; contenido distinto en la misma ruta devuelve 409.
+        Sin clave se crea una operación nueva en cada envío.
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          description: ID del grupo
-          schema:
-            type: string
-            format: uuid
-        - name: Idempotency-Key
-          in: header
-          required: false
-          description: Clave de idempotencia única generada por el cliente para prevenir duplicados (ADR-16, RNF-17)
-          schema:
-            type: string
+      - name: id
+        in: path
+        required: true
+        description: ID del grupo
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: 'Opcional. Se recortan espacios externos; una clave vacía o no válida se trata como ausente.
+          Alcance: usuario y ruta; conservación sin caducidad automática.'
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -498,32 +541,35 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
   /cambios:
     get:
       summary: Obtener cambios y eventos del usuario para sincronización
       operationId: obtenerCambiosUsuario
-      description: >
-        Retorna el flujo ordenado de cambios y eventos de gastos compartidos correspondientes
-        al usuario autenticado mediante un cursor secuencial numérico (ADR-15, RF-COM-10).
+      description: 'Retorna el flujo ordenado de cambios y eventos de gastos compartidos correspondientes al
+        usuario autenticado mediante un cursor secuencial numérico (ADR-15, RF-COM-10).
+
+        '
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: desde
-          in: query
-          required: false
-          description: Posición previa del cursor (retorna eventos con posicion > desde). Por defecto 0.
-          schema:
-            type: integer
-            format: int64
-            default: 0
-        - name: limite
-          in: query
-          required: false
-          description: Cantidad máxima de eventos por página (entre 1 y 100). Por defecto 100.
-          schema:
-            type: integer
-            default: 100
+      - name: desde
+        in: query
+        required: false
+        description: Posición previa del cursor (retorna eventos con posicion > desde). Por defecto 0.
+        schema:
+          type: integer
+          format: int64
+          default: 0
+          minimum: 0
+      - name: limite
+        in: query
+        required: false
+        description: Entero no negativo; se ajusta al rango 1..100 (incluido 0, que se ajusta a 1). Por defecto
+          100.
+        schema:
+          type: integer
+          default: 100
+          minimum: 0
       responses:
         '200':
           description: Lote de cambios obtenido exitosamente
@@ -535,14 +581,22 @@ paths:
           $ref: '#/components/responses/NoAutorizado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
-
+        '400':
+          description: Cursor negativo o parámetros de consulta inválidos. La validación explícita usa ApiError;
+            el extractor Query puede devolver texto plano.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/plain:
+              schema:
+                type: string
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
   responses:
     EntradaInvalida:
       description: JSON inválido, campos ausentes o validación fallida
@@ -596,20 +650,24 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-
   schemas:
     RegistroRequest:
       type: object
-      required: [nombre_de_usuario, nombre_visible, correo, contrasena]
+      required:
+      - nombre_de_usuario
+      - nombre_visible
+      - correo
+      - contrasena
       properties:
         nombre_de_usuario:
           type: string
           minLength: 3
           maxLength: 30
-          pattern: '^[a-z0-9._]{3,30}$'
+          pattern: ^[a-z0-9._]{3,30}$
         nombre_visible:
           type: string
           description: Debe contener algún carácter distinto de espacios.
+          maxLength: 100
         correo:
           type: string
           description: Correo ASCII válido; se recortan espacios exteriores.
@@ -617,21 +675,31 @@ components:
           type: string
           minLength: 10
           writeOnly: true
-
+          description: Mínimo 10 caracteres y máximo 1024 bytes UTF-8; no se recorta ni modifica.
+          x-maxUtf8Bytes: 1024
     LoginRequest:
       type: object
-      required: [correo, contrasena]
+      required:
+      - correo
+      - contrasena
       properties:
         correo:
           type: string
+          maxLength: 254
         contrasena:
           type: string
           writeOnly: true
-
+          description: Máximo 1024 bytes UTF-8. El exceso devuelve el mismo error de credenciales.
+          x-maxUtf8Bytes: 1024
     Usuario:
       type: object
       additionalProperties: false
-      required: [id, nombre_de_usuario, nombre_visible, correo, creado_en]
+      required:
+      - id
+      - nombre_de_usuario
+      - nombre_visible
+      - correo
+      - creado_en
       properties:
         id:
           type: string
@@ -645,23 +713,27 @@ components:
         creado_en:
           type: string
           format: date-time
-
     UsuarioPerfilPublico:
       type: object
       additionalProperties: false
-      required: [id, nombre_de_usuario, nombre_visible]
+      required:
+      - id
+      - nombre_visible
+      - username
       properties:
         id:
           type: string
           format: uuid
-        nombre_de_usuario:
-          type: string
         nombre_visible:
           type: string
-
+        username:
+          type: string
     Sesion:
       type: object
-      required: [token, expira_en, usuario]
+      required:
+      - token
+      - expira_en
+      - usuario
       properties:
         token:
           type: string
@@ -670,26 +742,30 @@ components:
           format: date-time
         usuario:
           $ref: '#/components/schemas/Usuario'
-
     CrearAmistadRequest:
       type: object
-      required: [destinatario_id]
+      required:
+      - usuario_id
       properties:
-        destinatario_id:
+        usuario_id:
           type: string
           format: uuid
-
     RespuestaSolicitudRequest:
       type: object
-      required: [decision]
+      required:
+      - aceptar
       properties:
-        decision:
-          type: string
-          enum: [ACEPTAR, RECHAZAR]
-
+        aceptar:
+          type: boolean
     AmistadResponse:
       type: object
-      required: [id, usuario_emisor_id, usuario_receptor_id, estado, creado_en]
+      required:
+      - id
+      - usuario_emisor_id
+      - usuario_receptor_id
+      - estado
+      - creado_en
+      - respondido_en
       properties:
         id:
           type: string
@@ -702,7 +778,10 @@ components:
           format: uuid
         estado:
           type: string
-          enum: [PENDIENTE, ACEPTADA, RECHAZADA]
+          enum:
+          - PENDIENTE
+          - ACEPTADA
+          - RECHAZADA
         creado_en:
           type: string
           format: date-time
@@ -710,10 +789,14 @@ components:
           type: string
           format: date-time
           nullable: true
-
     AmigoItem:
       type: object
-      required: [amistad_id, usuario_id, username, nombre_visible, desde]
+      required:
+      - amistad_id
+      - usuario_id
+      - username
+      - nombre_visible
+      - desde
       properties:
         amistad_id:
           type: string
@@ -727,10 +810,14 @@ components:
           type: string
         desde:
           type: string
-
     InvitacionAmistadItem:
       type: object
-      required: [amistad_id, usuario_id, username, nombre_visible, fecha]
+      required:
+      - amistad_id
+      - usuario_id
+      - username
+      - nombre_visible
+      - fecha
       properties:
         amistad_id:
           type: string
@@ -745,10 +832,12 @@ components:
         fecha:
           type: string
           format: date-time
-
     ListadoAmistadesResponse:
       type: object
-      required: [amigos, invitaciones_recibidas, invitaciones_enviadas]
+      required:
+      - amigos
+      - invitaciones_recibidas
+      - invitaciones_enviadas
       properties:
         amigos:
           type: array
@@ -762,10 +851,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InvitacionAmistadItem'
-
     CrearGrupoRequest:
       type: object
-      required: [nombre, moneda]
+      required:
+      - nombre
+      - moneda
       properties:
         nombre:
           type: string
@@ -778,16 +868,32 @@ components:
         moneda:
           type: string
           minLength: 3
-          maxLength: 3
-          description: Código ISO de 3 letras alfabéticas (ej. USD, VES, EUR)
+          maxLength: 5
+          description: Código de 3 a 5 letras ASCII; se recorta y normaliza a mayúsculas. Incluye USDT.
         actividad:
           type: string
           nullable: true
           maxLength: 50
-
+        decimales:
+          type: integer
+          minimum: 2
+          maximum: 8
+          default: 2
+          nullable: true
+          description: Opcional. El cliente envía la precisión de su catálogo; si falta o es null se usa 2.
     GrupoResponse:
       type: object
-      required: [id, nombre, moneda, creado_por, creado_en]
+      required:
+      - id
+      - nombre
+      - descripcion
+      - moneda
+      - actividad
+      - creado_por
+      - creado_en
+      - decimales
+      - cantidad_miembros
+      - cantidad_gastos
       properties:
         id:
           type: string
@@ -808,10 +914,26 @@ components:
         creado_en:
           type: string
           format: date-time
-
+        decimales:
+          type: integer
+          minimum: 2
+          maximum: 8
+        cantidad_miembros:
+          type: integer
+          minimum: 0
+        cantidad_gastos:
+          type: integer
+          minimum: 0
     MiembroGrupoResponse:
       type: object
-      required: [id, grupo_id, usuario_id, username, nombre_visible, rol, estado]
+      required:
+      - id
+      - grupo_id
+      - usuario_id
+      - username
+      - nombre_visible
+      - rol
+      - estado
       properties:
         id:
           type: string
@@ -828,68 +950,76 @@ components:
           type: string
         rol:
           type: string
-          enum: [ADMIN, MIEMBRO]
+          enum:
+          - ADMIN
+          - MIEMBRO
         estado:
           type: string
-          enum: [PENDIENTE, ACEPTADO, RECHAZADO]
-
-    GrupoResumenItem:
-      type: object
-      required: [grupo, mi_rol, mi_estado]
-      properties:
-        grupo:
-          $ref: '#/components/schemas/GrupoResponse'
-        mi_rol:
-          type: string
-          enum: [ADMIN, MIEMBRO]
-        mi_estado:
-          type: string
-          enum: [PENDIENTE, ACEPTADO, RECHAZADO]
-
+          enum:
+          - PENDIENTE
+          - ACEPTADO
+          - RECHAZADO
     ListadoMisGruposResponse:
       type: object
-      required: [grupos_activos, invitaciones_pendientes]
+      required:
+      - grupos
+      - invitaciones_pendientes
       properties:
-        grupos_activos:
+        grupos:
           type: array
           items:
-            $ref: '#/components/schemas/GrupoResumenItem'
+            $ref: '#/components/schemas/GrupoResponse'
         invitaciones_pendientes:
           type: array
           items:
-            $ref: '#/components/schemas/GrupoResumenItem'
-
+            $ref: '#/components/schemas/InvitacionGrupoItem'
     InvitarMiembroRequest:
       type: object
-      required: [usuario_id]
+      required:
+      - usuario_id
       properties:
         usuario_id:
           type: string
           format: uuid
-
     ParticipanteInput:
       type: object
-      required: [usuario_id]
+      required:
+      - usuario_id
       properties:
         usuario_id:
           type: string
           format: uuid
         valor:
+          oneOf:
+          - type: string
+            nullable: true
+          - type: number
+          description: Porcentaje positivo de hasta 2 decimales significativos o monto fijo con la precisión
+            del grupo. No se usa en partes iguales.
+        username:
           type: string
-          nullable: true
-          description: Porcentaje o monto fijo según la regla elegida
-
+          default: ''
+          description: Opcional. El servidor obtiene el username real de la base de datos antes de repartir.
     RegistrarGastoRequest:
       type: object
-      required: [concepto, monto, fecha, pagado_por, regla, participantes]
+      required:
+      - concepto
+      - monto
+      - fecha
+      - pagado_por
+      - regla
+      - participantes
       properties:
         concepto:
           type: string
           minLength: 1
           maxLength: 255
         monto:
-          type: string
-          description: Monto numérico con hasta 2 decimales
+          oneOf:
+          - type: string
+          - type: number
+          description: Decimal positivo. Se recomienda texto para conservar precisión; hasta los decimales
+            del grupo (2 a 8), después de normalizar ceros sobrantes.
         fecha:
           type: string
           format: date
@@ -899,16 +1029,23 @@ components:
           format: uuid
         regla:
           type: string
-          enum: [PARTES_IGUALES, PORCENTAJES, MONTOS_FIJOS]
+          enum:
+          - PARTES_IGUALES
+          - PORCENTAJES
+          - MONTOS_FIJOS
         participantes:
           type: array
           minItems: 1
           items:
             $ref: '#/components/schemas/ParticipanteInput'
-
     GastoDivisionItem:
       type: object
-      required: [usuario_id, username, monto, incluye_redondeo]
+      required:
+      - usuario_id
+      - username
+      - monto
+      - porcentaje
+      - incluye_redondeo
       properties:
         usuario_id:
           type: string
@@ -922,10 +1059,18 @@ components:
           nullable: true
         incluye_redondeo:
           type: boolean
-
     GastoResponse:
       type: object
-      required: [id, grupo_id, concepto, monto, fecha, pagado_por, regla, divisiones, creado_en]
+      required:
+      - id
+      - grupo_id
+      - concepto
+      - monto
+      - fecha
+      - pagado_por
+      - regla
+      - divisiones
+      - creado_en
       properties:
         id:
           type: string
@@ -944,7 +1089,10 @@ components:
           format: uuid
         regla:
           type: string
-          enum: [PARTES_IGUALES, PORCENTAJES, MONTOS_FIJOS]
+          enum:
+          - PARTES_IGUALES
+          - PORCENTAJES
+          - MONTOS_FIJOS
         divisiones:
           type: array
           items:
@@ -952,10 +1100,15 @@ components:
         creado_en:
           type: string
           format: date-time
-
     BalanceMiembro:
       type: object
-      required: [usuario_id, username, pagado, le_corresponde, balance]
+      required:
+      - usuario_id
+      - username
+      - pagado
+      - le_corresponde
+      - balance
+      - nombre_visible
       properties:
         usuario_id:
           type: string
@@ -968,10 +1121,16 @@ components:
           type: string
         balance:
           type: string
-
+        nombre_visible:
+          type: string
     GrupoDetalleResponse:
       type: object
-      required: [grupo, miembros, gastos, balances]
+      required:
+      - grupo
+      - miembros
+      - gastos
+      - balances
+      - invitaciones_pendientes
       properties:
         grupo:
           $ref: '#/components/schemas/GrupoResponse'
@@ -987,32 +1146,50 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BalanceMiembro'
-
+        invitaciones_pendientes:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvitacionGrupoItem'
     Error:
       type: object
-      required: [codigo, mensaje, campo]
+      required:
+      - codigo
+      - mensaje
+      - campo
       properties:
         codigo:
           type: string
           enum:
-            - VALIDACION
-            - DUPLICADO
-            - JSON_INVALIDO
-            - CREDENCIALES_INVALIDAS
-            - NO_AUTORIZADO
-            - NO_ENCONTRADO
-            - PROHIBIDO
-            - CONFLICTO
-            - ERROR_INTERNO
+          - VALIDACION
+          - DUPLICADO
+          - JSON_INVALIDO
+          - CREDENCIALES_INVALIDAS
+          - NO_AUTORIZADO
+          - NO_ENCONTRADO
+          - PROHIBIDO
+          - CONFLICTO
+          - ERROR_INTERNO
+          - SOLICITUD_INVALIDA
+          - ERROR_CALCULO
         mensaje:
           type: string
         campo:
           type: string
           nullable: true
-
     CambioEvento:
       type: object
-      required: [id, posicion, grupo_id, gasto_id, concepto, monto, moneda, fecha, incluye_redondeo, creado_en]
+      required:
+      - id
+      - posicion
+      - grupo_id
+      - gasto_id
+      - concepto
+      - monto
+      - moneda
+      - fecha
+      - incluye_redondeo
+      - creado_en
+      - nombre_grupo
       properties:
         id:
           type: string
@@ -1039,10 +1216,14 @@ components:
         creado_en:
           type: string
           format: date-time
-
+        nombre_grupo:
+          type: string
     CambiosResponse:
       type: object
-      required: [eventos, nuevo_cursor, quedan_mas]
+      required:
+      - eventos
+      - nuevo_cursor
+      - quedan_mas
       properties:
         eventos:
           type: array
@@ -1053,3 +1234,31 @@ components:
           format: int64
         quedan_mas:
           type: boolean
+    InvitacionGrupoItem:
+      type: object
+      properties:
+        grupo_id:
+          type: string
+          format: uuid
+        nombre_grupo:
+          type: string
+        moneda:
+          type: string
+        actividad:
+          type: string
+          nullable: true
+        invitado_en:
+          type: string
+          format: date-time
+        invitado_por_username:
+          type: string
+        invitado_por_nombre:
+          type: string
+      required:
+      - grupo_id
+      - nombre_grupo
+      - moneda
+      - actividad
+      - invitado_en
+      - invitado_por_username
+      - invitado_por_nombre

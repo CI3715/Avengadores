@@ -44,6 +44,16 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Preparar Python para validar OpenAPI
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validar OpenAPI y contrato contra el servidor
+        run: |
+          python -m pip install -r scripts/requirements-openapi.txt
+          python scripts/validar_openapi.py
+
       - name: Verificar formato (cargo fmt --check)
         run: cargo fmt --all -- --check
 

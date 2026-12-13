@@ -1,108 +1,116 @@
-# Diagramas de Arquitectura C4 y Secuencia — Cuentas Claras
+# Arquitectura y flujos de Cuentas Claras
 
-Documentación visual conforme a la Sección 2.7 de la Guía Técnica del Proyecto.
+## Contexto
 
----
-
-## Nivel 1: Diagrama de Contexto del Sistema
-
-```mermaid
-flowchart LR
-    U["Usuario (Desktop / Móvil)"] --> APP["Aplicación Cuentas Claras\n(Tauri 2 + Rust + React)"]
-    APP -->|"HTTPS / JSON (JWT)\nSolo identidad, grupos y cuotas"| SRV["Servidor Colaborativo\n(server_cc - Axum)"]
-    APP -->|"Archivos cifrados .ccbk\n(Sin servidor central)"| SYNC["Carpeta Compartida / Git\n(Sincronización Personal)"]
-```
-
----
-
-## Nivel 2: Diagrama de Contenedores
+La aplicación Tauri mantiene el libro personal en SQLite local. El servidor
+Axum administra identidad, amistades, grupos, gastos compartidos y cuotas.
+El servidor colaborativo no recibe el saldo ni el libro personal por estos
+endpoints. La sincronización personal usa un destino de carpeta o Git
+configurado por el usuario y debe distinguirse del servidor colaborativo.
 
 ```mermaid
 flowchart TB
-    subgraph Dispositivo["Dispositivo del Usuario (Local-First)"]
-        UI["Interfaz React + TypeScript\n(Solo presentación, llama a invoke())"]
-        TAURI["Shell Tauri (src-tauri)\nComandos IPC, Keyring, Cola Offline"]
-        CORE["Núcleo Rust\n(dominio + aplicacion + infraestructura)"]
-        DB_LOCAL[("SQLite Local\ncuentas_claras.db")]
-        UI -->|"IPC invoke()"| TAURI
-        TAURI --> CORE
-        CORE --> DB_LOCAL
-    end
-
-    subgraph Servidor["Servidor Central (Desacoplado - INV-16)"]
-        API["API REST Axum (server_cc)"]
-        DB_SRV[("SQLite Servidor\nserver_cc.db")]
-        API --> DB_SRV
-    end
-
-    TAURI -->|"reqwest + JWT + Idempotency-Key"| API
+    U["Usuario"] --> APP["Aplicación Tauri"]
+    APP --> LOCAL["Libro personal en SQLite"]
+    APP --> API["API colaborativa Axum"]
+    APP --> DEST["Destino personal: carpeta o Git"]
+    API --> DB["SQLite del servidor"]
 ```
 
----
+## Componentes y ubicación
 
-## Nivel 3: Diagrama de Componentes (Núcleo Hexagonal)
+| Componente | Ubicación | Responsabilidad |
+| --- | --- | --- |
+| Pantallas React | `tauri-app/src` | Presentación y llamadas IPC |
+| Comandos Tauri | `tauri-app/src-tauri/src/lib.rs` | Coordinar casos de uso, sesión y cliente remoto |
+| Dominio | `crates/dominio/src` | Tipos, invariantes y eventos del libro |
+| Aplicación y puertos | `crates/aplicacion/src` | Casos de uso y contratos de adaptadores |
+| Adaptadores de persistencia y cifrado | `crates/infraestructura/src` | SQLite local y respaldo cifrado |
+| TransporteCarpetaCompartida y TransporteGit | `tauri-app/src-tauri/src/adaptadores` | Implementar `TransporteSincronizacion` |
+| Orquestador y persistencia de sincronización | `tauri-app/src-tauri/src/sincronizacion` | Cursores, cuotas, copias locales y cola |
+| API colaborativa | `server_cc/src/handlers` | Validar y responder solicitudes HTTP |
+| Base del servidor | `server_cc/src/db.rs` y `db/migraciones.rs` | Transacciones, consultas y migraciones versionadas |
+
+Las operaciones SQLite de los handlers se ejecutan en `spawn_blocking`.
+La conexión compartida sigue protegida por un mutex; esto no equivale a un
+pool de conexiones ni elimina la serialización de las escrituras.
 
 ```mermaid
 flowchart TB
-    LIB["tauri-app/src-tauri/lib.rs\n(Adaptador Conductor IPC)"] --> UC["crates/aplicacion\n(Casos de Uso + DTOs)"]
+    LIB["tauri-app/src-tauri/src/lib.rs\n(Adaptador Conductor IPC)"] --> UC["crates/aplicacion\n(Casos de Uso + DTOs)"]
     UC --> DOM["crates/dominio\n(Entidades, Invariantes, EventoLibro, CRDT)"]
     UC --> PORTS["crates/aplicacion/puertos\n(Traits: RepositorioLibro, Reloj, GeneradorId,\nCifradorRespaldo, TransporteSincronizacion)"]
     INFRA["crates/infraestructura\n(RepositorioSqlite, CifradorXChaCha20)"] -.->|"implementa"| PORTS
-    ADAPT["tauri-app/src-tauri/adaptadores\n(TransporteCarpeta, TransporteGit)"] -.->|"implementa"| PORTS
+    ADAPT["tauri-app/src-tauri/src/adaptadores\n(TransporteCarpeta, TransporteGit)"] -.->|"implementa"| PORTS
 ```
 
----
-
-## Diagrama de Secuencia 1: Solicitud / Amistad / Grupo Aceptada -> Libros
+## Amistades e invitación a grupo
 
 ```mermaid
 sequenceDiagram
-    actor U1 as Usuario A
-    actor U2 as Usuario B
+    actor A as Usuario A
+    actor B as Usuario B
     participant S as server_cc (Axum)
-    U1->>S: POST /amistades (usuario_id B)
-    S-->>U1: 201 Solicitud Pendiente
-    U2->>S: POST /amistades/{id}/responder (aceptar: true)
-    S-->>U2: 200 Amistad Activa
-    U1->>S: POST /grupos (crea grupo) & POST /grupos/{id}/miembros
-    S-->>U2: 200 Miembro Activo (puede recibir cuotas en su libro)
+    A->>S: GET /usuarios?usuario=nombre_exacto
+    S-->>A: Perfil público sin correo
+    A->>S: POST /amistades con usuario_id de B
+    S-->>A: 201 solicitud pendiente
+    B->>S: POST /amistades/{id}/respuesta con aceptar=true
+    S-->>B: 200 amistad aceptada
+    A->>S: POST /grupos
+    S-->>A: 201 grupo y precisión decimal
+    A->>S: POST /grupos/{id}/miembros con usuario_id de B
+    B->>S: POST /grupos/{id}/miembros/yo/respuesta con aceptar=true
+    S-->>B: 200 miembro aceptado (puede recibir cuotas en su libro)
 ```
 
----
+Las invitaciones de amistad se comprueban y escriben en una transacción.
+Un índice único impide más de un vínculo pendiente o aceptado por pareja.
+La respuesta valida destinatario y estado pendiente en la misma transacción.
 
-## Diagrama de Secuencia 2: Gasto de Grupo -> Balances -> Libro Personal
+## Gasto compartido y libro personal
 
 ```mermaid
 sequenceDiagram
-    actor U as Usuario
-    participant T as Tauri (orquestador.rs)
-    participant S as server_cc
-    participant L as Libro Local (SQLite)
-
-    U->>T: Registrar gasto compartido (con Idempotency-Key)
-    T->>S: POST /grupos/{id}/gastos
-    S->>S: Calcula division exacta + residuo determinista (INV-07)
-    S->>S: Inserta cuotas en usuario_cambios (append-only)
-    S-->>T: 201 Gasto + Balances actualizados
+    participant T as Aplicación Tauri
+    participant S as Servidor
+    participant D as SQLite servidor
+    participant L as SQLite local
+    T->>S: POST /grupos/{id}/gastos con Idempotency-Key
+    S->>S: Validar miembros y calcular reparto
+    S->>D: BEGIN IMMEDIATE
+    S->>D: Consultar clave por usuario y ruta
+    S->>D: Guardar gasto, cuotas, cambios y respuesta si es nuevo
+    S->>D: COMMIT
+    S-->>T: 201 nuevo o 200 con el mismo gasto
     T->>S: GET /cambios?desde=cursor
-    S-->>T: Lote de cuotas + nuevo_cursor
-    T->>L: Transacción SQLite: GastoDeGrupoAplicado (UUID v5) + cursor
+    S-->>T: Cuotas, nuevo_cursor y quedan_mas
+    T->>L: Aplicar cuota una vez y avanzar cursor en transacción
 ```
 
----
+La respuesta del registro contiene el gasto y sus divisiones. Los balances
+se consultan mediante `GET /grupos/{id}`; no se devuelven dentro del gasto.
+El reparto usa la precisión almacenada en el grupo, entre 2 y 8 decimales.
+Un contenido diferente con la misma clave y ruta devuelve 409. Las claves
+no caducan automáticamente mientras no exista un plazo de reintentos offline.
+La protección requiere conservar la base del servidor.
 
-## Diagrama de Secuencia 3: Sincronización Descentralizada del Libro Personal
+Sin conexión, Tauri conserva el gasto y su clave en la cola local. El reenvío
+reutiliza esa clave. Las cuotas recibidas que no tienen cuenta compatible
+se mantienen pendientes de aplicar; es un estado distinto de pendiente de envío.
 
-```mermaid
-sequenceDiagram
-    participant D1 as Dispositivo 1
-    participant TR as TransporteSincronizacion (Carpeta / Git)
-    participant D2 as Dispositivo 2
+## Sincronización personal descentralizada
 
-    D1->>D1: ExportarLibro -> NDJSON -> Cifrar XChaCha20-Poly1305 (.ccbk)
-    D1->>TR: Enviar lote cifrado
-    D2->>TR: Traer lotes remotos
-    D2->>D2: Descifrar con Argon2id + XChaCha20-Poly1305
-    D2->>D2: Fusionar CRDT Set-Union + Orden Canónico (timestamp -> disp -> id)
-    D2->>D2: Guardar eventos nuevos en SQLite (ON CONFLICT DO NOTHING)
-```
+El orquestador exporta eventos, prepara lotes cifrados y los intercambia
+mediante el puerto `TransporteSincronizacion`. Los adaptadores de carpeta y
+Git viven en Tauri, no en `crates/infraestructura`. Al recibir lotes se verifica
+su contenido y se incorporan eventos nuevos sin duplicar los existentes.
+La copia de seguridad manual y el intercambio de lotes son flujos distintos.
+
+## Contrato y despliegue
+
+El contrato HTTP está en `docs/openapi.yaml`. `/ping.version` y `info.version`
+coinciden con `server_cc/Cargo.toml`; la versión del instalador Tauri puede ser distinta.
+CI valida OpenAPI y comprueba nombres de campos, rutas y códigos de error.
+Los ADR describen decisiones de despliegue; su existencia no demuestra que
+un volumen persistente o una publicación concreta estén activos en el proveedor.

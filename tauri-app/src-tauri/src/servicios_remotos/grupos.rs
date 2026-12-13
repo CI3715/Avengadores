@@ -25,6 +25,8 @@ pub struct GrupoRemoto {
     pub nombre: String,
     pub descripcion: Option<String>,
     pub moneda: String,
+    #[serde(default = "precision_grupo_por_defecto")]
+    pub decimales: u32,
     pub actividad: Option<String>,
     pub creado_por: String,
     pub creado_en: String,
@@ -153,7 +155,18 @@ impl ClienteServidor {
     ) -> Result<GrupoRemoto, ErrorValidacionDto> {
         let url = format!("{}/grupos", self.url_base());
         let resp = self
-            .enviar_protegido(self.http.post(&url).json(datos), token)
+            .enviar_protegido(
+                self.http.post(&url).json(&serde_json::json!({
+                    "nombre": datos.nombre,
+                    "descripcion": datos.descripcion,
+                    "moneda": datos.moneda.trim().to_ascii_uppercase(),
+                    "actividad": datos.actividad,
+                    "decimales": dominio::CodigoMoneda::de_str(
+                        &datos.moneda.trim().to_ascii_uppercase(),
+                    ).map(|moneda| u32::from(moneda.decimales()))
+                })),
+                token,
+            )
             .await?;
         Self::leer_json(resp).await
     }
@@ -272,6 +285,10 @@ impl ClienteServidor {
         self.registrar_gasto_con_idempotencia(token, grupo_id, gasto, None)
             .await
     }
+}
+
+fn precision_grupo_por_defecto() -> u32 {
+    2
 }
 
 #[cfg(test)]

@@ -232,3 +232,302 @@ fn test_amistades_ciclo_completo_y_busqueda() {
     db::eliminar_amistad_fisica(&pool, &invitacion.id).unwrap();
     assert!(!db::son_amigos_confirmados(&pool, &ana.id, &beto.id).unwrap());
 }
+
+fn preparar_prueba_idempotencia() -> (db::DbPool, String, Vec<CuotaParticipante>) {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    let ana = crear_usuario("u_ana", "ana", "ana@usb.ve");
+    db::insertar_usuario(&pool, &ana).unwrap();
+
+    let grupo = db::crear_grupo_con_admin(&pool, "Prueba", None, "USD", None, &ana.id).unwrap();
+
+    let cuotas = vec![CuotaParticipante {
+        usuario_id: ana.id,
+        username: ana.username,
+        monto: dec!(10),
+        porcentaje: None,
+        incluye_redondeo: false,
+    }];
+
+    (pool, grupo.id, cuotas)
+}
+
+#[test]
+fn idempotencia_concurrente_crea_un_solo_gasto() {
+    use std::sync::{Arc, Barrier};
+
+    let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+    let barrera = Arc::new(Barrier::new(2));
+    let mut hilos = Vec::new();
+
+    for _ in 0..2 {
+        let pool = pool.clone();
+        let grupo_id = grupo_id.clone();
+        let cuotas = cuotas.clone();
+        let barrera = barrera.clone();
+
+        hilos.push(std::thread::spawn(move || {
+            let ruta = format!("/grupos/{grupo_id}/gastos");
+            barrera.wait();
+
+            db::insertar_gasto_idempotente(
+                &pool,
+                GuardarGastoParams {
+                    grupo_id: &grupo_id,
+                    concepto: "Compra",
+                    monto: dec!(10),
+                    fecha: "2026-12-13",
+                    pagado_por: "u_ana",
+                    regla: ReglaDivision::PartesIguales,
+                    cuotas: &cuotas,
+                },
+                Some(("clave-prueba", "u_ana", &ruta, "hash-prueba")),
+            )
+            .unwrap()
+        }));
+    }
+
+    let respuestas: Vec<_> = hilos.into_iter().map(|h| h.join().unwrap()).collect();
+
+    assert_eq!(respuestas.iter().filter(|r| r.0).count(), 1);
+    assert_eq!(
+        serde_json::to_value(&respuestas[0].1).unwrap(),
+        serde_json::to_value(&respuestas[1].1).unwrap()
+    );
+
+    let detalle = db::obtener_detalle_grupo_con_balances(&pool, &grupo_id).unwrap();
+    assert_eq!(detalle.gastos.len(), 1);
+    assert_eq!(detalle.balances[0].pagado, dec!(10));
+    assert_eq!(detalle.balances[0].le_corresponde, dec!(10));
+
+    let conn = pool.lock().unwrap();
+    for tabla in [
+        "grupo_gastos",
+        "grupo_gasto_divisiones",
+        "usuario_cambios",
+        "idempotencia_claves",
+    ] {
+        let cantidad: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |fila| {
+                fila.get(0)
+            })
+            .unwrap();
+        assert_eq!(cantidad, 1, "Cantidad incorrecta en {tabla}");
+    }
+}
+
+#[test]
+fn idempotencia_fallida_revierte_gasto_cuotas_y_cambios() {
+    let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+
+    pool.lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fallar_clave
+             BEFORE INSERT ON idempotencia_claves
+             BEGIN
+                 SELECT RAISE(ABORT, 'fallo de prueba');
+             END;",
+        )
+        .unwrap();
+
+    let ruta = format!("/grupos/{grupo_id}/gastos");
+    let resultado = db::insertar_gasto_idempotente(
+        &pool,
+        GuardarGastoParams {
+            grupo_id: &grupo_id,
+            concepto: "Compra",
+            monto: dec!(10),
+            fecha: "2026-12-13",
+            pagado_por: "u_ana",
+            regla: ReglaDivision::PartesIguales,
+            cuotas: &cuotas,
+        },
+        Some(("clave-prueba", "u_ana", &ruta, "hash-prueba")),
+    );
+    assert!(resultado.is_err());
+
+    let conn = pool.lock().unwrap();
+    for tabla in [
+        "grupo_gastos",
+        "grupo_gasto_divisiones",
+        "usuario_cambios",
+        "idempotencia_claves",
+    ] {
+        let cantidad: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |fila| {
+                fila.get(0)
+            })
+            .unwrap();
+        assert_eq!(cantidad, 0, "Quedaron datos parciales en {tabla}");
+    }
+}
+
+#[test]
+fn invitaciones_cruzadas_concurrentes_crean_una_sola_solicitud() {
+    use std::sync::Barrier;
+
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let barrera = Barrier::new(2);
+    let resultados = std::thread::scope(|alcance| {
+        let mut hilos = Vec::new();
+        for (emisor, receptor) in [("ana", "beto"), ("beto", "ana")] {
+            let pool = &pool;
+            let barrera = &barrera;
+            hilos.push(alcance.spawn(move || {
+                barrera.wait();
+                db::crear_invitacion_amistad(pool, emisor, receptor)
+            }));
+        }
+        hilos
+            .into_iter()
+            .map(|hilo| hilo.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(resultados.iter().filter(|r| r.is_ok()).count(), 1);
+    let error = resultados.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert_eq!(error.estado, axum::http::StatusCode::CONFLICT);
+
+    let cantidad: i64 = pool
+        .lock()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM amistades", [], |fila| fila.get(0))
+        .unwrap();
+    assert_eq!(cantidad, 1);
+}
+
+#[test]
+fn respuestas_concurrentes_no_sobrescriben_la_decision() {
+    use std::sync::Barrier;
+
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let invitacion = db::crear_invitacion_amistad(&pool, "ana", "beto").unwrap();
+    let barrera = Barrier::new(2);
+
+    let resultados = std::thread::scope(|alcance| {
+        let mut hilos = Vec::new();
+        for aceptar in [true, false] {
+            let pool = &pool;
+            let barrera = &barrera;
+            let id = invitacion.id.as_str();
+            hilos.push(alcance.spawn(move || {
+                barrera.wait();
+                db::responder_amistad_autorizada(pool, id, aceptar, "beto")
+            }));
+        }
+        hilos
+            .into_iter()
+            .map(|hilo| hilo.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(resultados.iter().filter(|r| r.is_ok()).count(), 1);
+    let respuesta = resultados.iter().find_map(|r| r.as_ref().ok()).unwrap();
+    let error = resultados.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert_eq!(error.estado, axum::http::StatusCode::CONFLICT);
+
+    let guardada = db::obtener_amistad_por_id(&pool, &invitacion.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(guardada.estado, respuesta.estado);
+    assert_eq!(guardada.respondido_en, respuesta.respondido_en);
+}
+
+#[test]
+fn indice_bloquea_amistades_activas_duplicadas_y_conserva_rechazadas() {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let invitacion = db::crear_invitacion_amistad(&pool, "ana", "beto").unwrap();
+
+    {
+        let conn = pool.lock().unwrap();
+        let duplicado = conn.execute(
+            "INSERT INTO amistades
+             (id, usuario_emisor_id, usuario_receptor_id,
+              estado, creado_en)
+             VALUES ('duplicada', 'beto', 'ana',
+                     'PENDIENTE', '2026-12-13T00:00:00Z')",
+            [],
+        );
+        assert!(duplicado.is_err());
+    }
+
+    db::responder_amistad_autorizada(&pool, &invitacion.id, false, "beto").unwrap();
+
+    let nueva = db::crear_invitacion_amistad(&pool, "beto", "ana").unwrap();
+    assert_ne!(nueva.id, invitacion.id);
+
+    let conn = pool.lock().unwrap();
+    let cantidades: (i64, i64) = conn
+        .query_row(
+            "SELECT
+            SUM(CASE WHEN estado = 'RECHAZADA' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN estado = 'PENDIENTE' THEN 1 ELSE 0 END)
+         FROM amistades",
+            [],
+            |fila| Ok((fila.get(0)?, fila.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(cantidades, (1, 1));
+}
+
+#[test]
+fn bloqueo_envenenado_devuelve_error_sin_otro_panic() {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    let copia = pool.clone();
+
+    let resultado = std::thread::spawn(move || {
+        let _guardia = copia.lock().unwrap();
+        panic!("Fallo deliberado para probar el bloqueo");
+    })
+    .join();
+    assert!(resultado.is_err());
+
+    let usuario = crear_usuario("ana", "ana", "ana@example.com");
+    assert!(db::insertar_usuario(&pool, &usuario).is_err());
+    assert!(db::buscar_por_username(&pool, "ana").is_err());
+    assert!(db::buscar_por_correo(&pool, "ana@example.com").is_err());
+    assert!(db::buscar_por_id(&pool, "ana").is_err());
+}
+
+#[test]
+fn detalle_rechaza_montos_porcentajes_y_reglas_corruptos() {
+    for cambio in [
+        "UPDATE grupo_gastos SET monto = 'incorrecto'",
+        "UPDATE grupo_gasto_divisiones SET monto_cuota = 'incorrecto'",
+        "UPDATE grupo_gasto_divisiones SET porcentaje = 'incorrecto'",
+        "UPDATE grupo_gastos SET regla = 'REGLA_DESCONOCIDA'",
+    ] {
+        let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+        db::insertar_gasto_con_divisiones(
+            &pool,
+            GuardarGastoParams {
+                grupo_id: &grupo_id,
+                concepto: "Compra",
+                monto: dec!(10),
+                fecha: "2026-12-13",
+                pagado_por: "u_ana",
+                regla: ReglaDivision::PartesIguales,
+                cuotas: &cuotas,
+            },
+        )
+        .unwrap();
+
+        pool.lock().unwrap().execute(cambio, []).unwrap();
+
+        let error = db::obtener_detalle_grupo_con_balances(&pool, &grupo_id).unwrap_err();
+        assert_eq!(
+            error.estado,
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "No se rechazó el cambio: {cambio}"
+        );
+    }
+}

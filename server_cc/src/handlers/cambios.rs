@@ -23,15 +23,25 @@ pub async fn obtener_cambios(
     State(state): State<AppState>,
     Query(params): Query<CursorParamsDto>,
 ) -> Result<Json<CambiosResponseDto>, ApiError> {
-    let desde = params.desde.unwrap_or(0);
-    let limite = params.limite.unwrap_or(100).clamp(1, 100);
+    tokio::task::spawn_blocking(move || {
+        let desde = params.desde.unwrap_or(0);
+        if desde < 0 {
+            return Err(ApiError::validacion(
+                "El cursor no puede ser negativo",
+                "desde",
+            ));
+        }
+        let limite = params.limite.unwrap_or(100).clamp(1, 100);
 
-    let (eventos, nuevo_cursor, quedan_mas) =
-        db::consultar_cambios_usuario(&state.pool, &claims.sub, desde, limite)?;
+        let (eventos, nuevo_cursor, quedan_mas) =
+            db::consultar_cambios_usuario(&state.pool, &claims.sub, desde, limite)?;
 
-    Ok(Json(CambiosResponseDto {
-        eventos,
-        nuevo_cursor,
-        quedan_mas,
-    }))
+        Ok(Json(CambiosResponseDto {
+            eventos,
+            nuevo_cursor,
+            quedan_mas,
+        }))
+    })
+    .await
+    .map_err(|_| ApiError::interno())?
 }

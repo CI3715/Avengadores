@@ -27,6 +27,29 @@ pub struct Config {
     pub jwt_expiracion_minutos: i64,
 }
 
+pub fn validar_secreto_jwt(secreto: &str) -> Result<(), String> {
+    if secreto.trim().len() < 32 {
+        return Err(
+            "JWT_SECRET debe contener al menos 32 bytes sin contar espacios externos.".to_string(),
+        );
+    }
+    Ok(())
+}
+
+pub fn parsear_vigencia_jwt(valor: Option<&str>) -> Result<i64, String> {
+    let Some(texto) = valor else {
+        return Ok(60);
+    };
+    let minutos = texto
+        .trim()
+        .parse::<i64>()
+        .map_err(|_| "JWT_EXPIRACION_MINUTOS debe ser un entero positivo.".to_string())?;
+    if minutos <= 0 {
+        return Err("JWT_EXPIRACION_MINUTOS debe ser mayor que cero.".to_string());
+    }
+    Ok(minutos)
+}
+
 impl Config {
     /// Carga la configuración del servidor leyendo variables de entorno.
     /// Si existe un archivo `.env`, se carga automáticamente.
@@ -51,10 +74,12 @@ impl Config {
              Configure JWT_SECRET con una clave segura de al menos 32 caracteres.",
         );
 
-        let jwt_expiracion_minutos = env::var("JWT_EXPIRACION_MINUTOS")
-            .ok()
-            .and_then(|v| v.parse::<i64>().ok())
-            .unwrap_or(60);
+        validar_secreto_jwt(&jwt_secret)
+            .unwrap_or_else(|error| panic!("Configuración JWT inválida: {error}"));
+
+        let vigencia = env::var("JWT_EXPIRACION_MINUTOS").ok();
+        let jwt_expiracion_minutos = parsear_vigencia_jwt(vigencia.as_deref())
+            .unwrap_or_else(|error| panic!("Configuración JWT inválida: {error}"));
 
         Self {
             server_host,
@@ -92,5 +117,32 @@ mod tests {
         assert!(parsear_puerto_servidor(Some("0"), 3000).is_err());
         assert!(parsear_puerto_servidor(Some("abc"), 3000).is_err());
         assert!(parsear_puerto_servidor(Some("70000"), 3000).is_err());
+    }
+}
+
+#[cfg(test)]
+mod jwt_config_tests {
+    use super::{parsear_vigencia_jwt, validar_secreto_jwt};
+
+    #[test]
+    fn secreto_rechaza_vacios_y_cortos() {
+        for secreto in ["", "   ", "clave-inventada-corta"] {
+            assert!(validar_secreto_jwt(secreto).is_err());
+        }
+        assert!(validar_secreto_jwt(&"x".repeat(31)).is_err());
+        assert!(validar_secreto_jwt(&"x".repeat(32)).is_ok());
+    }
+
+    #[test]
+    fn vigencia_ausente_usa_sesenta_y_acepta_positivos() {
+        assert_eq!(parsear_vigencia_jwt(None), Ok(60));
+        assert_eq!(parsear_vigencia_jwt(Some(" 30 ")), Ok(30));
+    }
+
+    #[test]
+    fn vigencia_invalida_no_se_sustituye_silenciosamente() {
+        for valor in ["", " ", "texto", "0", "-1", "1.5"] {
+            assert!(parsear_vigencia_jwt(Some(valor)).is_err());
+        }
     }
 }

@@ -1,5 +1,7 @@
 use crate::{dtos::RegistroRequestDto, errores::ApiError};
 
+pub const MAX_CONTRASENA_BYTES: usize = 1024;
+
 pub fn validar_registro(dto: &RegistroRequestDto) -> Result<(), ApiError> {
     let nombre = &dto.nombre_de_usuario;
 
@@ -14,6 +16,18 @@ pub fn validar_registro(dto: &RegistroRequestDto) -> Result<(), ApiError> {
         ));
     }
 
+    if dto.nombre_visible.trim().chars().count() > 100 {
+        return Err(ApiError::validacion(
+            "El nombre visible admite hasta 100 caracteres.",
+            "nombre_visible",
+        ));
+    }
+    if dto.contrasena.len() > MAX_CONTRASENA_BYTES {
+        return Err(ApiError::validacion(
+            "La contraseña admite hasta 1024 bytes UTF-8.",
+            "contrasena",
+        ));
+    }
     if dto.nombre_visible.trim().is_empty() {
         return Err(ApiError::validacion(
             "El nombre visible es obligatorio.",
@@ -76,22 +90,14 @@ pub fn validar_correo(correo: &str) -> bool {
         })
 }
 
-/// Valida y normaliza el código de moneda de un grupo (código ISO de 3 letras).
+/// Valida y normaliza el código de moneda de un grupo (de 3 a 5 letras, normalizado a mayúsculas).
 /// Generada mediante IA pi del laboratorio para Entrega 6 (RF-COM-01).
 pub fn validar_moneda_grupo(moneda: &str) -> Result<String, String> {
-    if moneda.trim().is_empty() {
-        return Err("La moneda no puede estar vacía".to_string());
+    let codigo = moneda.trim();
+    if !(3..=5).contains(&codigo.len()) || !codigo.bytes().all(|c| c.is_ascii_alphabetic()) {
+        return Err("La moneda debe contener entre 3 y 5 letras (A-Z)".to_string());
     }
-
-    if moneda.trim().len() != 3 {
-        return Err("La moneda debe ser código ISO de 3 letras".to_string());
-    }
-
-    if !moneda.trim().chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err("Solo letras alfabéticas".to_string());
-    }
-
-    Ok(moneda.trim().to_ascii_uppercase())
+    Ok(codigo.to_ascii_uppercase())
 }
 
 #[cfg(test)]
@@ -104,7 +110,10 @@ mod tests {
         assert_eq!(validar_moneda_grupo("ves").unwrap(), "VES");
         assert_eq!(validar_moneda_grupo(" EUR ").unwrap(), "EUR");
         assert!(validar_moneda_grupo("").is_err());
-        assert!(validar_moneda_grupo("USDT").is_err());
+        assert_eq!(validar_moneda_grupo(" usdt ").unwrap(), "USDT");
+        assert_eq!(validar_moneda_grupo("ABCDE").unwrap(), "ABCDE");
+        assert!(validar_moneda_grupo("US").is_err());
+        assert!(validar_moneda_grupo("ABCDEF").is_err());
         assert!(validar_moneda_grupo("U1D").is_err());
         assert!(validar_moneda_grupo("U$D").is_err());
     }

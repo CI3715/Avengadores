@@ -1,3 +1,5 @@
+mod migraciones;
+
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Result};
 use rust_decimal::Decimal;
@@ -116,102 +118,13 @@ pub struct IdempotenciaClaveDb {
 
 /// Inicializa la base de datos de SQLite para el servidor central y aplica el DDL completo.
 pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
-    let conn = Connection::open(ruta)?;
-
+    let mut conn = Connection::open(ruta)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
-         PRAGMA journal_mode = WAL;
-
-         CREATE TABLE IF NOT EXISTS usuarios (
-             id TEXT PRIMARY KEY,
-             username TEXT NOT NULL UNIQUE,
-             nombre_visible TEXT NOT NULL,
-             correo_normalizado TEXT NOT NULL UNIQUE,
-             correo_original TEXT NOT NULL,
-             password_hash TEXT NOT NULL,
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS amistades (
-             id TEXT PRIMARY KEY,
-             usuario_emisor_id TEXT NOT NULL REFERENCES usuarios(id),
-             usuario_receptor_id TEXT NOT NULL REFERENCES usuarios(id),
-             estado TEXT NOT NULL CHECK(estado IN ('PENDIENTE', 'ACEPTADA', 'RECHAZADA')),
-             creado_en TEXT NOT NULL,
-             respondido_en TEXT
-         );
-
-         CREATE TABLE IF NOT EXISTS grupos (
-             id TEXT PRIMARY KEY,
-             nombre TEXT NOT NULL,
-             descripcion TEXT,
-             moneda TEXT NOT NULL,
-             actividad TEXT,
-             creado_por TEXT NOT NULL REFERENCES usuarios(id),
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_miembros (
-             id TEXT PRIMARY KEY,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             rol TEXT NOT NULL CHECK(rol IN ('ADMIN', 'MIEMBRO')),
-             estado TEXT NOT NULL CHECK(estado IN ('PENDIENTE', 'ACEPTADO', 'RECHAZADO')),
-             creado_en TEXT NOT NULL,
-             respondido_en TEXT,
-             UNIQUE(grupo_id, usuario_id)
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_gastos (
-             id TEXT PRIMARY KEY,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             concepto TEXT NOT NULL,
-             monto TEXT NOT NULL,
-             fecha TEXT NOT NULL,
-             pagado_por TEXT NOT NULL REFERENCES usuarios(id),
-             regla TEXT NOT NULL,
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_gasto_divisiones (
-             id TEXT PRIMARY KEY,
-             gasto_id TEXT NOT NULL REFERENCES grupo_gastos(id),
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             monto_cuota TEXT NOT NULL,
-             porcentaje TEXT,
-             incluye_redondeo INTEGER NOT NULL DEFAULT 0,
-             UNIQUE(gasto_id, usuario_id)
-         );
-
-         CREATE TABLE IF NOT EXISTS usuario_cambios (
-             id TEXT PRIMARY KEY,
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             posicion INTEGER NOT NULL,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             gasto_id TEXT NOT NULL REFERENCES grupo_gastos(id),
-             concepto TEXT NOT NULL,
-             monto_cuota TEXT NOT NULL,
-             moneda TEXT NOT NULL,
-             fecha TEXT NOT NULL,
-             incluye_redondeo INTEGER NOT NULL DEFAULT 0,
-             creado_en TEXT NOT NULL,
-             UNIQUE(usuario_id, posicion)
-         );
-
-         CREATE INDEX IF NOT EXISTS idx_usuario_cambios_cursor
-         ON usuario_cambios(usuario_id, posicion);
-
-         CREATE TABLE IF NOT EXISTS idempotencia_claves (
-             clave TEXT NOT NULL,
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             ruta TEXT NOT NULL,
-             request_hash TEXT NOT NULL,
-             response_status INTEGER NOT NULL,
-             response_body TEXT NOT NULL,
-             creado_en TEXT NOT NULL,
-             PRIMARY KEY(clave, usuario_id)
-         );",
+         PRAGMA journal_mode = WAL;",
     )?;
+    migraciones::aplicar(&mut conn)?;
 
     Ok(Arc::new(Mutex::new(conn)))
 }
@@ -221,7 +134,12 @@ pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
 // =========================================================================
 
 pub fn insertar_usuario(pool: &DbPool, usuario: &UsuarioDb) -> Result<()> {
-    let conn = pool.lock().expect("Error al adquirir bloqueo de BD");
+    let conn = pool.lock().map_err(|_| {
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("No se pudo adquirir el bloqueo de BD".to_string()),
+        )
+    })?;
     conn.execute(
         "INSERT INTO usuarios (id, username, nombre_visible, correo_normalizado, correo_original, password_hash, creado_en)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -239,10 +157,15 @@ pub fn insertar_usuario(pool: &DbPool, usuario: &UsuarioDb) -> Result<()> {
 }
 
 pub fn buscar_por_username(pool: &DbPool, username: &str) -> Result<Option<UsuarioDb>> {
-    let conn = pool.lock().expect("Error al adquirir bloqueo de BD");
+    let conn = pool.lock().map_err(|_| {
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("No se pudo adquirir el bloqueo de BD".to_string()),
+        )
+    })?;
     let mut stmt = conn.prepare(
         "SELECT id, username, nombre_visible, correo_normalizado, correo_original, password_hash, creado_en
-         FROM usuarios WHERE username = ?1",
+         FROM usuarios WHERE username = ?1 COLLATE NOCASE",
     )?;
 
     stmt.query_row(params![username], mapear_fila_usuario)
@@ -250,7 +173,12 @@ pub fn buscar_por_username(pool: &DbPool, username: &str) -> Result<Option<Usuar
 }
 
 pub fn buscar_por_correo(pool: &DbPool, correo_normalizado: &str) -> Result<Option<UsuarioDb>> {
-    let conn = pool.lock().expect("Error al adquirir bloqueo de BD");
+    let conn = pool.lock().map_err(|_| {
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("No se pudo adquirir el bloqueo de BD".to_string()),
+        )
+    })?;
     let mut stmt = conn.prepare(
         "SELECT id, username, nombre_visible, correo_normalizado, correo_original, password_hash, creado_en
          FROM usuarios WHERE correo_normalizado = ?1",
@@ -261,7 +189,12 @@ pub fn buscar_por_correo(pool: &DbPool, correo_normalizado: &str) -> Result<Opti
 }
 
 pub fn buscar_por_id(pool: &DbPool, id: &str) -> Result<Option<UsuarioDb>> {
-    let conn = pool.lock().expect("Error al adquirir bloqueo de BD");
+    let conn = pool.lock().map_err(|_| {
+        rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("No se pudo adquirir el bloqueo de BD".to_string()),
+        )
+    })?;
     let mut stmt = conn.prepare(
         "SELECT id, username, nombre_visible, correo_normalizado, correo_original, password_hash, creado_en
          FROM usuarios WHERE id = ?1",
@@ -277,7 +210,9 @@ pub fn buscar_perfil_publico_por_username(
 ) -> Result<Option<UsuarioPerfilPublicoDto>, ApiError> {
     let conn = pool.lock().map_err(|_| ApiError::interno())?;
     let mut stmt = conn
-        .prepare("SELECT id, username, nombre_visible FROM usuarios WHERE username = ?1")
+        .prepare(
+            "SELECT id, username, nombre_visible FROM usuarios WHERE username = ?1 COLLATE NOCASE",
+        )
         .map_err(|_| ApiError::interno())?;
 
     let resultado = stmt
@@ -359,16 +294,70 @@ pub fn crear_invitacion_amistad(
     emisor_id: &str,
     receptor_id: &str,
 ) -> Result<AmistadResponseDto, ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    if emisor_id == receptor_id {
+        return Err(ApiError::bad_request(
+            "No puedes enviarte una invitación a ti mismo",
+        ));
+    }
+
+    let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    for (usuario_id, es_emisor) in [(emisor_id, true), (receptor_id, false)] {
+        let existe: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM usuarios WHERE id = ?1)",
+                params![usuario_id],
+                |fila| fila.get(0),
+            )
+            .map_err(|_| ApiError::interno())?;
+
+        if !existe {
+            return Err(if es_emisor {
+                ApiError::no_autorizado()
+            } else {
+                ApiError::no_encontrado("Usuario no encontrado")
+            });
+        }
+    }
+
+    let estado: Option<String> = tx
+        .query_row(
+            "SELECT estado FROM amistades
+         WHERE ((usuario_emisor_id = ?1 AND usuario_receptor_id = ?2)
+             OR (usuario_emisor_id = ?2 AND usuario_receptor_id = ?1))
+           AND estado IN ('PENDIENTE', 'ACEPTADA')
+         ORDER BY CASE estado WHEN 'ACEPTADA' THEN 0 ELSE 1 END
+         LIMIT 1",
+            params![emisor_id, receptor_id],
+            |fila| fila.get(0),
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?;
+
+    if let Some(estado) = estado {
+        return Err(ApiError::conflicto(if estado == "ACEPTADA" {
+            "Ya son amigos"
+        } else {
+            "Ya existe una invitación pendiente"
+        }));
+    }
+
     let amistad_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
 
-    conn.execute(
-        "INSERT INTO amistades (id, usuario_emisor_id, usuario_receptor_id, estado, creado_en, respondido_en)
+    tx.execute(
+        "INSERT INTO amistades
+         (id, usuario_emisor_id, usuario_receptor_id,
+          estado, creado_en, respondido_en)
          VALUES (?1, ?2, ?3, 'PENDIENTE', ?4, NULL)",
         params![amistad_id, emisor_id, receptor_id, ahora],
     )
     .map_err(|_| ApiError::interno())?;
+
+    tx.commit().map_err(|_| ApiError::interno())?;
 
     Ok(AmistadResponseDto {
         id: amistad_id,
@@ -411,37 +400,90 @@ pub fn responder_invitacion_amistad(
     id: &str,
     aceptar: bool,
 ) -> Result<AmistadResponseDto, ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
-    let nuevo_estado = if aceptar { "ACEPTADA" } else { "RECHAZADA" };
+    responder_amistad_en_transaccion(pool, id, aceptar, None)
+}
+
+pub fn responder_amistad_autorizada(
+    pool: &DbPool,
+    id: &str,
+    aceptar: bool,
+    receptor_id: &str,
+) -> Result<AmistadResponseDto, ApiError> {
+    responder_amistad_en_transaccion(pool, id, aceptar, Some(receptor_id))
+}
+
+fn responder_amistad_en_transaccion(
+    pool: &DbPool,
+    id: &str,
+    aceptar: bool,
+    receptor_id: Option<&str>,
+) -> Result<AmistadResponseDto, ApiError> {
+    let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    let invitacion = tx
+        .query_row(
+            "SELECT id, usuario_emisor_id, usuario_receptor_id,
+                estado, creado_en, respondido_en
+         FROM amistades WHERE id = ?1",
+            params![id],
+            |fila| {
+                Ok(AmistadDb {
+                    id: fila.get(0)?,
+                    usuario_emisor_id: fila.get(1)?,
+                    usuario_receptor_id: fila.get(2)?,
+                    estado: fila.get(3)?,
+                    creado_en: fila.get(4)?,
+                    respondido_en: fila.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?
+        .ok_or_else(|| ApiError::no_encontrado("Invitación no encontrada"))?;
+
+    if let Some(receptor_id) = receptor_id {
+        if invitacion.usuario_receptor_id != receptor_id {
+            return Err(ApiError::prohibido(
+                "Solo el destinatario puede responder esta invitación",
+            ));
+        }
+    }
+
+    if invitacion.estado != "PENDIENTE" {
+        return Err(ApiError::conflicto(
+            "La invitación ya fue respondida anteriormente",
+        ));
+    }
+
+    let estado = if aceptar { "ACEPTADA" } else { "RECHAZADA" };
     let ahora = Utc::now().to_rfc3339();
-
-    conn.execute(
-        "UPDATE amistades SET estado = ?1, respondido_en = ?2 WHERE id = ?3",
-        params![nuevo_estado, ahora, id],
-    )
-    .map_err(|_| ApiError::interno())?;
-
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, usuario_emisor_id, usuario_receptor_id, estado, creado_en, respondido_en
-             FROM amistades WHERE id = ?1",
+    let modificadas = tx
+        .execute(
+            "UPDATE amistades SET estado = ?1, respondido_en = ?2
+         WHERE id = ?3 AND estado = 'PENDIENTE'",
+            params![estado, ahora, id],
         )
         .map_err(|_| ApiError::interno())?;
 
-    let respuesta = stmt
-        .query_row(params![id], |r| {
-            Ok(AmistadResponseDto {
-                id: r.get(0)?,
-                usuario_emisor_id: r.get(1)?,
-                usuario_receptor_id: r.get(2)?,
-                estado: r.get(3)?,
-                creado_en: r.get(4)?,
-                respondido_en: r.get(5)?,
-            })
-        })
-        .map_err(|_| ApiError::interno())?;
+    if modificadas != 1 {
+        return Err(ApiError::conflicto(
+            "La invitación ya fue respondida anteriormente",
+        ));
+    }
 
-    Ok(respuesta)
+    tx.commit().map_err(|_| ApiError::interno())?;
+
+    Ok(AmistadResponseDto {
+        id: invitacion.id,
+        usuario_emisor_id: invitacion.usuario_emisor_id,
+        usuario_receptor_id: invitacion.usuario_receptor_id,
+        estado: estado.to_string(),
+        creado_en: invitacion.creado_en,
+        respondido_en: Some(ahora),
+    })
 }
 
 pub fn eliminar_amistad_fisica(pool: &DbPool, id: &str) -> Result<(), ApiError> {
@@ -564,7 +606,7 @@ pub fn verificar_miembro_activo(
             |r| r.get::<_, i64>(0),
         )
         .map(|c| c > 0)
-        .unwrap_or(false);
+        .map_err(|_| ApiError::interno())?;
 
     if !grupo_existe {
         return Err(ApiError::no_encontrado("Grupo no encontrado"));
@@ -583,7 +625,11 @@ pub fn verificar_miembro_activo(
         .map_err(|_| ApiError::interno())?;
 
     match rol_str {
-        Some(rol) => Ok(RolMiembro::from_str(&rol)),
+        Some(rol) => match rol.as_str() {
+            "ADMIN" => Ok(RolMiembro::Admin),
+            "MIEMBRO" => Ok(RolMiembro::Miembro),
+            _ => Err(ApiError::interno()),
+        },
         // Si no es miembro o su invitación está pendiente, devuelve el MISMO 404 uniforme (ESC-08)
         None => Err(ApiError::no_encontrado("Grupo no encontrado")),
     }
@@ -598,6 +644,24 @@ pub fn crear_grupo_con_admin(
     actividad: Option<&str>,
     admin_id: &str,
 ) -> Result<GrupoResponseDto, ApiError> {
+    crear_grupo_con_precision(pool, nombre, descripcion, moneda, actividad, admin_id, 2)
+}
+
+pub fn crear_grupo_con_precision(
+    pool: &DbPool,
+    nombre: &str,
+    descripcion: Option<&str>,
+    moneda: &str,
+    actividad: Option<&str>,
+    admin_id: &str,
+    decimales: u32,
+) -> Result<GrupoResponseDto, ApiError> {
+    if !(2..=8).contains(&decimales) {
+        return Err(ApiError::validacion(
+            "La precisión debe estar entre 2 y 8 decimales",
+            "decimales",
+        ));
+    }
     let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
     let grupo_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
@@ -606,8 +670,8 @@ pub fn crear_grupo_con_admin(
     let tx = conn.transaction().map_err(|_| ApiError::interno())?;
 
     tx.execute(
-        "INSERT INTO grupos (id, nombre, descripcion, moneda, actividad, creado_por, creado_en)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO grupos (id, nombre, descripcion, moneda, actividad, creado_por, creado_en, decimales)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             grupo_id,
             nombre,
@@ -615,7 +679,8 @@ pub fn crear_grupo_con_admin(
             moneda,
             actividad,
             admin_id,
-            ahora
+            ahora,
+            decimales
         ],
     )
     .map_err(|_| ApiError::interno())?;
@@ -634,6 +699,7 @@ pub fn crear_grupo_con_admin(
         nombre: nombre.to_string(),
         descripcion: descripcion.map(str::to_string),
         moneda: moneda.to_string(),
+        decimales,
         actividad: actividad.map(str::to_string),
         creado_por: admin_id.to_string(),
         creado_en: ahora,
@@ -653,7 +719,7 @@ pub fn listar_grupos_usuario(
         .prepare(
             "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
                     (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
-                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos, g.decimales
              FROM grupos g
              JOIN grupo_miembros gm ON g.id = gm.grupo_id
              WHERE gm.usuario_id = ?1 AND gm.estado = 'ACEPTADO'
@@ -668,6 +734,7 @@ pub fn listar_grupos_usuario(
                 nombre: r.get(1)?,
                 descripcion: r.get(2)?,
                 moneda: r.get(3)?,
+                decimales: r.get(9)?,
                 actividad: r.get(4)?,
                 creado_por: r.get(5)?,
                 creado_en: r.get(6)?,
@@ -864,6 +931,16 @@ pub fn insertar_gasto_con_divisiones(
     pool: &DbPool,
     params: GuardarGastoParams<'_>,
 ) -> Result<GastoResponseDto, ApiError> {
+    insertar_gasto_idempotente(pool, params, None).map(|(_, gasto)| gasto)
+}
+
+/// Comprueba la clave y guarda gasto, cuotas, cambios y respuesta
+/// dentro de una misma transacción. El booleano indica si es nuevo.
+pub fn insertar_gasto_idempotente(
+    pool: &DbPool,
+    params: GuardarGastoParams<'_>,
+    idempotencia: Option<(&str, &str, &str, &str)>,
+) -> Result<(bool, GastoResponseDto), ApiError> {
     let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
     let gasto_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
@@ -873,7 +950,32 @@ pub fn insertar_gasto_con_divisiones(
         ReglaDivision::MontosFijos => "MONTOS_FIJOS",
     };
 
-    let tx = conn.transaction().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    if let Some((clave, usuario_id, ruta, request_hash)) = idempotencia {
+        let previo: Option<(String, String, String)> = tx
+            .query_row(
+                "SELECT ruta, request_hash, response_body
+                 FROM idempotencia_claves
+                 WHERE clave = ?1 AND usuario_id = ?2 AND ruta = ?3",
+                params![clave, usuario_id, ruta],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|_| ApiError::interno())?;
+
+        if let Some((ruta_previa, hash_previo, cuerpo)) = previo {
+            if ruta_previa != ruta || hash_previo != request_hash {
+                return Err(ApiError::conflicto(
+                    "Idempotency-Key ya fue utilizada para otra solicitud",
+                ));
+            }
+            let gasto = serde_json::from_str(&cuerpo).map_err(|_| ApiError::interno())?;
+            return Ok((false, gasto));
+        }
+    }
 
     tx.execute(
         "INSERT INTO grupo_gastos (id, grupo_id, concepto, monto, fecha, pagado_por, regla, creado_en)
@@ -957,9 +1059,7 @@ pub fn insertar_gasto_con_divisiones(
         });
     }
 
-    tx.commit().map_err(|_| ApiError::interno())?;
-
-    Ok(GastoResponseDto {
+    let gasto = GastoResponseDto {
         id: gasto_id,
         grupo_id: params.grupo_id.to_string(),
         concepto: params.concepto.to_string(),
@@ -969,9 +1069,31 @@ pub fn insertar_gasto_con_divisiones(
         regla: params.regla,
         divisiones: divisiones_dto,
         creado_en: ahora,
-    })
-}
+    };
 
+    if let Some((clave, usuario_id, ruta, request_hash)) = idempotencia {
+        let cuerpo = serde_json::to_string(&gasto).map_err(|_| ApiError::interno())?;
+        tx.execute(
+            "INSERT INTO idempotencia_claves
+             (clave, usuario_id, ruta, request_hash,
+              response_status, response_body, creado_en)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                clave,
+                usuario_id,
+                ruta,
+                request_hash,
+                201,
+                cuerpo,
+                gasto.creado_en
+            ],
+        )
+        .map_err(|_| ApiError::interno())?;
+    }
+
+    tx.commit().map_err(|_| ApiError::interno())?;
+    Ok((true, gasto))
+}
 /// Consulta el detalle completo de un grupo con sus miembros, historial de gastos y balances.
 pub fn obtener_detalle_grupo_con_balances(
     pool: &DbPool,
@@ -984,7 +1106,7 @@ pub fn obtener_detalle_grupo_con_balances(
         .query_row(
             "SELECT g.id, g.nombre, g.descripcion, g.moneda, g.actividad, g.creado_por, g.creado_en,
                     (SELECT COUNT(*) FROM grupo_miembros gm2 WHERE gm2.grupo_id = g.id AND gm2.estado = 'ACEPTADO') AS cantidad_miembros,
-                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos
+                    (SELECT COUNT(*) FROM grupo_gastos gg WHERE gg.grupo_id = g.id) AS cantidad_gastos, g.decimales
              FROM grupos g WHERE g.id = ?1",
             params![grupo_id],
             |r| {
@@ -993,6 +1115,7 @@ pub fn obtener_detalle_grupo_con_balances(
                     nombre: r.get(1)?,
                     descripcion: r.get(2)?,
                     moneda: r.get(3)?,
+                decimales: r.get(9)?,
                     actividad: r.get(4)?,
                     creado_por: r.get(5)?,
                     creado_en: r.get(6)?,
@@ -1048,14 +1171,30 @@ pub fn obtener_detalle_grupo_con_balances(
             let regla = match regla_str.as_str() {
                 "PORCENTAJES" => ReglaDivision::Porcentajes,
                 "MONTOS_FIJOS" => ReglaDivision::MontosFijos,
-                _ => ReglaDivision::PartesIguales,
+                "PARTES_IGUALES" => ReglaDivision::PartesIguales,
+                _ => {
+                    return Err(rusqlite::Error::FromSqlConversionFailure(
+                        6,
+                        rusqlite::types::Type::Text,
+                        Box::new(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "Regla de división desconocida",
+                        )),
+                    ))
+                }
             };
 
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
-                monto_str.parse::<Decimal>().unwrap_or(Decimal::ZERO),
+                monto_str.parse::<Decimal>().map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        3,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?,
                 r.get::<_, String>(4)?,
                 r.get::<_, String>(5)?,
                 regla,
@@ -1071,31 +1210,59 @@ pub fn obtener_detalle_grupo_con_balances(
 
     let mut stmt_divs = conn
         .prepare(
-            "SELECT d.usuario_id, u.username, d.monto_cuota, d.porcentaje, d.incluye_redondeo
-             FROM grupo_gasto_divisiones d
-             JOIN usuarios u ON d.usuario_id = u.id
-             WHERE d.gasto_id = ?1",
+            "SELECT d.usuario_id, u.username, d.monto_cuota, d.porcentaje,
+                d.incluye_redondeo, d.gasto_id
+         FROM grupo_gasto_divisiones d
+         JOIN usuarios u ON d.usuario_id = u.id
+         JOIN grupo_gastos g ON d.gasto_id = g.id
+         WHERE g.grupo_id = ?1
+         ORDER BY d.gasto_id, LOWER(u.username), d.usuario_id",
         )
         .map_err(|_| ApiError::interno())?;
+    let filas_divisiones = stmt_divs
+        .query_map(params![grupo_id], |r| {
+            let m_str: String = r.get(2)?;
+            let pct_str: Option<String> = r.get(3)?;
+            let redondeo_int: i64 = r.get(4)?;
+
+            let division = GastoDivisionItemDto {
+                usuario_id: r.get(0)?,
+                username: r.get(1)?,
+                monto: m_str.parse::<Decimal>().map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        2,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?,
+                porcentaje: pct_str
+                    .map(|porcentaje| {
+                        porcentaje.parse::<Decimal>().map_err(|error| {
+                            rusqlite::Error::FromSqlConversionFailure(
+                                3,
+                                rusqlite::types::Type::Text,
+                                Box::new(error),
+                            )
+                        })
+                    })
+                    .transpose()?,
+                incluye_redondeo: redondeo_int == 1,
+            };
+            Ok((r.get::<_, String>(5)?, division))
+        })
+        .map_err(|_| ApiError::interno())?;
+    let mut divisiones_por_gasto: std::collections::HashMap<String, Vec<GastoDivisionItemDto>> =
+        std::collections::HashMap::new();
+    for fila in filas_divisiones {
+        let (gasto_id, division) = fila.map_err(|_| ApiError::interno())?;
+        divisiones_por_gasto
+            .entry(gasto_id)
+            .or_default()
+            .push(division);
+    }
 
     for (g_id, g_grupo, concepto, monto, fecha, pagado_por, regla, creado_en) in gastos_raw {
-        let divisiones = stmt_divs
-            .query_map(params![g_id], |r| {
-                let m_str: String = r.get(2)?;
-                let pct_str: Option<String> = r.get(3)?;
-                let redondeo_int: i64 = r.get(4)?;
-
-                Ok(GastoDivisionItemDto {
-                    usuario_id: r.get(0)?,
-                    username: r.get(1)?,
-                    monto: m_str.parse::<Decimal>().unwrap_or(Decimal::ZERO),
-                    porcentaje: pct_str.and_then(|p| p.parse::<Decimal>().ok()),
-                    incluye_redondeo: redondeo_int == 1,
-                })
-            })
-            .map_err(|_| ApiError::interno())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| ApiError::interno())?;
+        let divisiones = divisiones_por_gasto.remove(&g_id).unwrap_or_default();
 
         let cuotas_tuplas: Vec<(String, Decimal)> = divisiones
             .iter()
@@ -1137,13 +1304,16 @@ pub fn obtener_detalle_grupo_con_balances(
             )
         })?;
 
+    let nombres: std::collections::HashMap<&str, &str> = miembros
+        .iter()
+        .map(|miembro| (miembro.usuario_id.as_str(), miembro.nombre_visible.as_str()))
+        .collect();
     let balances: Vec<BalanceMiembroDto> = balances_calc
         .into_iter()
         .map(|b| {
-            let nombre_visible = miembros
-                .iter()
-                .find(|m| m.usuario_id == b.usuario_id)
-                .map(|m| m.nombre_visible.clone())
+            let nombre_visible = nombres
+                .get(b.usuario_id.as_str())
+                .map(|nombre| (*nombre).to_string())
                 .unwrap_or_else(|| b.username.clone());
 
             BalanceMiembroDto {
@@ -1208,7 +1378,14 @@ pub fn consultar_cambios_usuario(
     let conn = pool.lock().map_err(|_| ApiError::interno())?;
 
     // Solicitamos limite + 1 para comprobar si quedan_mas sin consultas adicionales
-    let query_limit = (limite + 1) as i64;
+    if desde < 0 {
+        return Err(ApiError::validacion(
+            "El cursor no puede ser negativo",
+            "desde",
+        ));
+    }
+    let limite = limite.clamp(1, 100);
+    let query_limit = i64::try_from(limite + 1).map_err(|_| ApiError::interno())?;
     let mut stmt = conn
         .prepare(
             "SELECT c.id, c.posicion, c.grupo_id, c.gasto_id,
@@ -1260,8 +1437,11 @@ pub fn consultar_cambios_usuario(
     let eventos = cambios_db
         .into_iter()
         .map(|c| {
-            let monto = c.monto_cuota.parse::<Decimal>().unwrap_or(Decimal::ZERO);
-            CambioEventoDto {
+            let monto = c
+                .monto_cuota
+                .parse::<Decimal>()
+                .map_err(|_| ApiError::interno())?;
+            Ok(CambioEventoDto {
                 id: c.id,
                 posicion: c.posicion,
                 grupo_id: c.grupo_id,
@@ -1273,9 +1453,9 @@ pub fn consultar_cambios_usuario(
                 fecha: c.fecha,
                 incluye_redondeo: c.incluye_redondeo,
                 creado_en: c.creado_en,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok((eventos, nuevo_cursor, quedan_mas))
 }
@@ -1284,17 +1464,18 @@ pub fn buscar_idempotencia_clave(
     pool: &DbPool,
     clave: &str,
     usuario_id: &str,
+    ruta: &str,
 ) -> std::result::Result<Option<IdempotenciaClaveDb>, ApiError> {
     let conn = pool.lock().map_err(|_| ApiError::interno())?;
     let mut stmt = conn
         .prepare(
             "SELECT clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en
              FROM idempotencia_claves
-             WHERE clave = ?1 AND usuario_id = ?2",
+             WHERE clave = ?1 AND usuario_id = ?2 AND ruta = ?3",
         )
         .map_err(|_| ApiError::interno())?;
 
-    stmt.query_row(params![clave, usuario_id], |row| {
+    stmt.query_row(params![clave, usuario_id, ruta], |row| {
         let status_int: i32 = row.get(4)?;
         Ok(IdempotenciaClaveDb {
             clave: row.get(0)?,
@@ -1330,4 +1511,22 @@ pub fn guardar_idempotencia_clave(
     )
     .map_err(|_| ApiError::interno())?;
     Ok(())
+}
+
+pub fn obtener_precision_grupo(pool: &DbPool, grupo_id: &str) -> Result<u32, ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let decimales: u32 = conn
+        .query_row(
+            "SELECT decimales FROM grupos WHERE id = ?1",
+            params![grupo_id],
+            |fila| fila.get(0),
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?
+        .ok_or_else(|| ApiError::no_encontrado("Grupo no encontrado"))?;
+
+    if !(2..=8).contains(&decimales) {
+        return Err(ApiError::interno());
+    }
+    Ok(decimales)
 }

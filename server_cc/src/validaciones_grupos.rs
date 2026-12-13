@@ -7,21 +7,14 @@ pub fn validar_nombre_grupo(nombre: &str) -> Result<String, String> {
         return Err("El nombre del grupo es obligatorio".to_string());
     }
 
+    if nombre_trim.chars().count() > 100 {
+        return Err("El nombre del grupo admite hasta 100 caracteres".to_string());
+    }
     Ok(nombre_trim.to_string())
 }
 
 pub fn validar_moneda_grupo(moneda: &str) -> Result<String, String> {
-    let moneda_trim = moneda.trim();
-
-    if moneda_trim.len() != 3 {
-        return Err("La moneda debe tener exactamente tres letras".to_string());
-    }
-
-    if !moneda_trim.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err("La moneda debe tener exactamente tres letras".to_string());
-    }
-
-    Ok(moneda_trim.to_ascii_uppercase())
+    crate::validaciones::validar_moneda_grupo(moneda)
 }
 
 pub fn validar_actividad_grupo(actividad: Option<&str>) -> Result<Option<String>, String> {
@@ -30,6 +23,8 @@ pub fn validar_actividad_grupo(actividad: Option<&str>) -> Result<Option<String>
             let trim = a.trim();
             if trim.is_empty() {
                 Err("La actividad del grupo no puede estar vacía".to_string())
+            } else if trim.chars().count() > 50 {
+                Err("La actividad admite hasta 50 caracteres".to_string())
             } else {
                 Ok(Some(trim.to_string()))
             }
