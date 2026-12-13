@@ -47,7 +47,8 @@ flowchart TB
     LIB["tauri-app/src-tauri/lib.rs\n(Adaptador Conductor IPC)"] --> UC["crates/aplicacion\n(Casos de Uso + DTOs)"]
     UC --> DOM["crates/dominio\n(Entidades, Invariantes, EventoLibro, CRDT)"]
     UC --> PORTS["crates/aplicacion/puertos\n(Traits: RepositorioLibro, Reloj, GeneradorId,\nCifradorRespaldo, TransporteSincronizacion)"]
-    INFRA["crates/infraestructura\n(RepositorioSqlite, CifradorXChaCha20,\nTransporteCarpeta, TransporteGit)"] -.->|"implementa"| PORTS
+    INFRA["crates/infraestructura\n(RepositorioSqlite, CifradorXChaCha20)"] -.->|"implementa"| PORTS
+    ADAPT["tauri-app/src-tauri/adaptadores\n(TransporteCarpeta, TransporteGit)"] -.->|"implementa"| PORTS
 ```
 
 ---
@@ -59,12 +60,11 @@ sequenceDiagram
     actor U1 as Usuario A
     actor U2 as Usuario B
     participant S as server_cc (Axum)
-    U1->>S: POST /amistades/solicitudes (username B)
+    U1->>S: POST /amistades (usuario_id B)
     S-->>U1: 201 Solicitud Pendiente
-    U2->>S: POST /amistades/solicitudes/{id}/aceptar
+    U2->>S: POST /amistades/{id}/responder (aceptar: true)
     S-->>U2: 200 Amistad Activa
-    U1->>S: POST /grupos (crea grupo) & invita a B
-    U2->>S: POST /grupos/{id}/aceptar
+    U1->>S: POST /grupos (crea grupo) & POST /grupos/{id}/miembros
     S-->>U2: 200 Miembro Activo (puede recibir cuotas en su libro)
 ```
 
