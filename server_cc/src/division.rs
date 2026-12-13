@@ -68,7 +68,7 @@ pub fn validar_porcentajes_division(porcentajes: &[Decimal]) -> Result<(), Strin
             return Err("Los porcentajes deben ser mayores a cero".to_string());
         }
 
-        if porcentaje.scale() > 2 {
+        if porcentaje.normalize().scale() > 2 {
             return Err("Los porcentajes no pueden tener más de dos decimales".to_string());
         }
 
@@ -108,7 +108,7 @@ pub fn calcular_partes_iguales(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
+    if monto_total.normalize().scale() > 2 {
         return Err("El monto total no puede tener más de dos decimales".to_string());
     }
 
@@ -164,7 +164,7 @@ pub fn dividir_porcentajes(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
+    if monto_total.normalize().scale() > 2 {
         return Err("El monto total no puede tener más de dos decimales".to_string());
     }
 
@@ -198,7 +198,10 @@ pub fn dividir_porcentajes(
 
     for p in &participantes {
         let pct = p.valor.expect("validado");
-        let parte = (monto_total * pct / Decimal::from(100)).trunc_with_scale(2);
+        let producto = monto_total
+        .checked_mul(pct)
+        .ok_or_else(|| "Desbordamiento al calcular porcentaje".to_string())?;
+        let parte = (producto / Decimal::from(100)).trunc_with_scale(2);
         cuotas_truncadas.push((p.clone(), parte));
         suma_truncada += parte;
     }
@@ -242,7 +245,7 @@ pub fn dividir_montos_fijos(
         return Err("El monto total debe ser mayor a cero".to_string());
     }
 
-    if monto_total.scale() > 2 {
+    if monto_total.normalize().scale() > 2 {
         return Err("El monto total no puede tener más de dos decimales".to_string());
     }
 
