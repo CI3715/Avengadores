@@ -478,3 +478,56 @@ fn indice_bloquea_amistades_activas_duplicadas_y_conserva_rechazadas() {
         .unwrap();
     assert_eq!(cantidades, (1, 1));
 }
+
+#[test]
+fn bloqueo_envenenado_devuelve_error_sin_otro_panic() {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    let copia = pool.clone();
+
+    let resultado = std::thread::spawn(move || {
+        let _guardia = copia.lock().unwrap();
+        panic!("Fallo deliberado para probar el bloqueo");
+    })
+    .join();
+    assert!(resultado.is_err());
+
+    let usuario = crear_usuario("ana", "ana", "ana@example.com");
+    assert!(db::insertar_usuario(&pool, &usuario).is_err());
+    assert!(db::buscar_por_username(&pool, "ana").is_err());
+    assert!(db::buscar_por_correo(&pool, "ana@example.com").is_err());
+    assert!(db::buscar_por_id(&pool, "ana").is_err());
+}
+
+#[test]
+fn detalle_rechaza_montos_porcentajes_y_reglas_corruptos() {
+    for cambio in [
+        "UPDATE grupo_gastos SET monto = 'incorrecto'",
+        "UPDATE grupo_gasto_divisiones SET monto_cuota = 'incorrecto'",
+        "UPDATE grupo_gasto_divisiones SET porcentaje = 'incorrecto'",
+        "UPDATE grupo_gastos SET regla = 'REGLA_DESCONOCIDA'",
+    ] {
+        let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+        db::insertar_gasto_con_divisiones(
+            &pool,
+            GuardarGastoParams {
+                grupo_id: &grupo_id,
+                concepto: "Compra",
+                monto: dec!(10),
+                fecha: "2026-12-13",
+                pagado_por: "u_ana",
+                regla: ReglaDivision::PartesIguales,
+                cuotas: &cuotas,
+            },
+        )
+        .unwrap();
+
+        pool.lock().unwrap().execute(cambio, []).unwrap();
+
+        let error = db::obtener_detalle_grupo_con_balances(&pool, &grupo_id).unwrap_err();
+        assert_eq!(
+            error.estado,
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            "No se rechazó el cambio: {cambio}"
+        );
+    }
+}

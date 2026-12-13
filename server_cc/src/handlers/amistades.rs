@@ -79,9 +79,13 @@ pub async fn listar_amistades(
     auth: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<ListadoAmistadesResponseDto>, ApiError> {
-    // Consultar el grafo de amistades del usuario autenticado
-    let listado = db::listar_amistades_usuario(&state.pool, &auth.0.sub)?;
-    Ok(Json(listado))
+    tokio::task::spawn_blocking(move || {
+        // Consultar el grafo de amistades del usuario autenticado
+        let listado = db::listar_amistades_usuario(&state.pool, &auth.0.sub)?;
+        Ok(Json(listado))
+    })
+    .await
+    .map_err(|_| ApiError::interno())?
 }
 
 /// Eliminar bilateralmente una relación de amistad existente (RF-SOC-06).
@@ -92,19 +96,25 @@ pub async fn eliminar_amistad(
     Path(id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    // 1. Buscar la invitación/amistad en la base de datos
-    let invitation = db::obtener_amistad_por_id(&state.pool, &id)?
-        .ok_or(ApiError::no_encontrado("Amistad no encontrada"))?;
+    tokio::task::spawn_blocking(move || {
+        // 1. Buscar la invitación/amistad en la base de datos
+        let invitation = db::obtener_amistad_por_id(&state.pool, &id)?
+            .ok_or(ApiError::no_encontrado("Amistad no encontrada"))?;
 
-    // 2. Verificar que el usuario autenticado sea el emisor o receptor
-    if auth.0.sub != invitation.usuario_emisor_id && auth.0.sub != invitation.usuario_receptor_id {
-        return Err(ApiError::prohibido(
-            "No perteneces a esta relación de amistad",
-        ));
-    }
+        // 2. Verificar que el usuario autenticado sea el emisor o receptor
+        if auth.0.sub != invitation.usuario_emisor_id
+            && auth.0.sub != invitation.usuario_receptor_id
+        {
+            return Err(ApiError::prohibido(
+                "No perteneces a esta relación de amistad",
+            ));
+        }
 
-    // 3. Eliminar la amistad física si pertenece
-    db::eliminar_amistad_fisica(&state.pool, &id)?;
+        // 3. Eliminar la amistad física si pertenece
+        db::eliminar_amistad_fisica(&state.pool, &id)?;
 
-    Ok(StatusCode::NO_CONTENT)
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+    .map_err(|_| ApiError::interno())?
 }

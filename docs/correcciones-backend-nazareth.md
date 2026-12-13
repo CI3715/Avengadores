@@ -155,3 +155,33 @@ Es necesario revisar y resolver esos datos antes de volver a migrar.
 - Conservación del rechazo y creación posterior de otra invitación.
 - Pruebas existentes del servidor aprobadas.
 - Clippy del servidor aprobado sin advertencias.
+
+
+## MI-33: consultas, errores y limites de entrada
+
+Los handlers ejecutan sus operaciones SQLite y el trabajo Argon2 en
+spawn_blocking. La conexion compartida sigue serializando el acceso: este
+cambio evita bloquear los trabajadores asincronos, no crea un pool paralelo.
+
+El detalle carga todas las divisiones de un grupo en una sola consulta,
+en lugar de ejecutar una consulta por gasto. La migracion 5 incorpora
+indices de consultas y unicidad de username sin distinguir mayusculas.
+Si hay usuarios heredados que solo difieren en mayusculas, la migracion
+falla sin borrar datos y exige revisar esa inconsistencia.
+
+Los errores de consulta no se transforman en ausencia de grupo. Un monto
+corrupto en el stream de cambios devuelve error sin entregar un cursor
+nuevo. La consulta de cambios limita su pagina tambien en la capa de BD.
+Los roles desconocidos producen error en la comprobacion de membresia.
+
+Limites de entrada: nombre visible y nombre de grupo de hasta 100 caracteres,
+descripcion de hasta 500 y actividad de hasta 50. La contrasena conserva su
+minimo de 10 caracteres y tiene un maximo de 1024 bytes UTF-8, comprobado
+antes de Argon2 tanto en registro como en login. Un login fuera de esos
+limites devuelve el mismo error de credenciales.
+
+La invitacion a grupo verifica existencia del invitado antes de consultar
+amistad: un identificador inexistente devuelve 404 al administrador.
+
+Este paquete incluye pruebas de limites, orden 404/403, lectura estricta,
+paginacion y busqueda exacta insensible a mayusculas. Validacion en Windows aprobada: cargo fmt --all, Clippy del servidor sin advertencias y 85 pruebas del servidor sin fallos.

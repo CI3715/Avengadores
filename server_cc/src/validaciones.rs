@@ -1,5 +1,7 @@
 use crate::{dtos::RegistroRequestDto, errores::ApiError};
 
+pub const MAX_CONTRASENA_BYTES: usize = 1024;
+
 pub fn validar_registro(dto: &RegistroRequestDto) -> Result<(), ApiError> {
     let nombre = &dto.nombre_de_usuario;
 
@@ -14,6 +16,18 @@ pub fn validar_registro(dto: &RegistroRequestDto) -> Result<(), ApiError> {
         ));
     }
 
+    if dto.nombre_visible.trim().chars().count() > 100 {
+        return Err(ApiError::validacion(
+            "El nombre visible admite hasta 100 caracteres.",
+            "nombre_visible",
+        ));
+    }
+    if dto.contrasena.len() > MAX_CONTRASENA_BYTES {
+        return Err(ApiError::validacion(
+            "La contraseña admite hasta 1024 bytes UTF-8.",
+            "contrasena",
+        ));
+    }
     if dto.nombre_visible.trim().is_empty() {
         return Err(ApiError::validacion(
             "El nombre visible es obligatorio.",

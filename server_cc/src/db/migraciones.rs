@@ -130,6 +130,14 @@ ON amistades (
 WHERE estado IN ('PENDIENTE', 'ACEPTADA');
 ";
 
+const INDICES_CONSULTAS: &str = "
+CREATE UNIQUE INDEX idx_usuarios_username_nocase ON usuarios(username COLLATE NOCASE);
+CREATE INDEX idx_grupo_gastos_grupo_fecha ON grupo_gastos(grupo_id, fecha DESC, creado_en DESC);
+CREATE INDEX idx_grupo_miembros_usuario_estado ON grupo_miembros(usuario_id, estado, grupo_id);
+CREATE INDEX idx_amistades_receptor_estado ON amistades(usuario_receptor_id, estado);
+CREATE INDEX idx_amistades_emisor_estado ON amistades(usuario_emisor_id, estado);
+";
+
 pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
@@ -147,6 +155,7 @@ pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
         (2_i64, "idempotencia_por_ruta", IDEMPOTENCIA_POR_RUTA),
         (3_i64, "precision_grupos", PRECISION_GRUPOS),
         (4_i64, "amistades_unicas", AMISTADES_UNICAS),
+        (5_i64, "indices_consultas", INDICES_CONSULTAS),
     ] {
         let aplicada = tx
             .query_row(
@@ -220,7 +229,7 @@ mod tests {
                 fila.get(0)
             })
             .unwrap();
-        assert_eq!(versiones, 4);
+        assert_eq!(versiones, 5);
 
         // La misma clave y usuario pueden existir en otra ruta.
         conn.execute(

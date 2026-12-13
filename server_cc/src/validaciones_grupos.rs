@@ -7,6 +7,9 @@ pub fn validar_nombre_grupo(nombre: &str) -> Result<String, String> {
         return Err("El nombre del grupo es obligatorio".to_string());
     }
 
+    if nombre_trim.chars().count() > 100 {
+        return Err("El nombre del grupo admite hasta 100 caracteres".to_string());
+    }
     Ok(nombre_trim.to_string())
 }
 
@@ -20,6 +23,8 @@ pub fn validar_actividad_grupo(actividad: Option<&str>) -> Result<Option<String>
             let trim = a.trim();
             if trim.is_empty() {
                 Err("La actividad del grupo no puede estar vacía".to_string())
+            } else if trim.chars().count() > 50 {
+                Err("La actividad admite hasta 50 caracteres".to_string())
             } else {
                 Ok(Some(trim.to_string()))
             }
