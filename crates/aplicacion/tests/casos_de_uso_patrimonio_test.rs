@@ -448,6 +448,16 @@ fn correccion_de_fecha_reubica_importe_sin_duplicar_delta() {
     let ids = Ids::default();
     let c = cuenta(&mut repo, &ids, "USD", "1000");
 
+    struct HoraManana;
+    impl Reloj for HoraManana {
+        fn ahora(&self) -> chrono::DateTime<chrono::Utc> {
+            Hora.ahora() + chrono::Duration::days(1)
+        }
+        fn fecha_contable(&self) -> chrono::NaiveDate {
+            fecha().succ_opt().unwrap()
+        }
+    }
+
     let m = RegistrarMovimientoUseCase::nuevo(&mut repo, &Hora, &ids, "test")
         .ejecutar(RegistrarMovimientoCmd {
             cuenta_id: c.id.clone(),
@@ -460,7 +470,7 @@ fn correccion_de_fecha_reubica_importe_sin_duplicar_delta() {
         })
         .unwrap();
 
-    CorregirMovimientoUseCase::nuevo(&mut repo, &Hora, &ids, "test")
+    CorregirMovimientoUseCase::nuevo(&mut repo, &HoraManana, &ids, "test")
         .ejecutar(CorregirMovimientoCmd {
             cuenta_id: c.id,
             movimiento_original_id: m.id,

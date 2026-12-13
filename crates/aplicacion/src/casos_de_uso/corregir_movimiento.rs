@@ -85,7 +85,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
         }
 
         // 2. Obtener eventos y encontrar la cuenta y el movimiento original
-        let eventos = self.repo.listar_eventos()?;
+        let mut eventos = self.repo.listar_eventos()?;
+        dominio::ordenar_eventos_canonicamente(&mut eventos);
 
         let mut cuenta_creada = None;
         for evento in &eventos {
@@ -140,36 +141,72 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
             }
         }
 
-        // 4. Validar nueva categoría si se proveyó
+        // 4. Validar nueva categoría si se proveyó usando la proyección vigente (MI-04)
+        let mut nueva_categoria_id_canonica: Option<String> = None;
         if let Some(nueva_cat) = &cmd.nueva_categoria_id {
             let cat_trim = nueva_cat.trim();
-            let mut existe = catalogo_categorias_base().iter().any(|c| c.id == cat_trim);
-            if !existe {
-                for evento in &eventos {
-                    if let EventoLibro::CategoriaCreada(cat) = evento {
-                        if cat.id.to_string() == cat_trim
-                            || cat.nombre.trim().eq_ignore_ascii_case(cat_trim)
-                        {
-                            existe = true;
-                            break;
-                        }
+            let categorias = crate::proyeccion_e9::proyectar_categorias(&eventos);
+            let tipo_esperado = match original.tipo {
+                TipoMovimiento::Ingreso => dominio::TipoCategoria::Ingreso,
+                TipoMovimiento::Gasto => dominio::TipoCategoria::Gasto,
+            };
+            let cat_encontrada = categorias
+                .iter()
+                .find(|c| c.id == cat_trim)
+                .or_else(|| {
+                    let mut por_nombre = categorias
+                        .iter()
+                        .filter(|c| !c.archivada && c.nombre.trim().eq_ignore_ascii_case(cat_trim));
+                    let primera = por_nombre.next()?;
+                    if por_nombre.next().is_some() {
+                        None
+                    } else {
+                        Some(primera)
                     }
-                }
-            }
-            if !existe {
+                })
+                .ok_or_else(|| ErrorAplicacion::Validacion {
+                    campo: "nueva_categoria_id",
+                    mensaje: format!("La nueva categoría '{}' no existe o es ambigua", nueva_cat),
+                })?;
+
+            if cat_encontrada.archivada {
                 return Err(ErrorAplicacion::Validacion {
                     campo: "nueva_categoria_id",
-                    mensaje: format!("La nueva categoría '{}' no existe", nueva_cat),
+                    mensaje: "No se puede asignar una categoría archivada".into(),
                 });
             }
-            categoria_id_vigente = cat_trim.to_string();
+            if cat_encontrada.tipo != tipo_esperado {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "nueva_categoria_id",
+                    mensaje: "El tipo de la categoría no coincide con el tipo del movimiento".into(),
+                });
+            }
+
+            categoria_id_vigente = cat_encontrada.id.clone();
+            nueva_categoria_id_canonica = Some(cat_encontrada.id.clone());
         }
 
         // Actualizar descripción y fecha si vienen presentes
-        if let Some(nueva_desc) = &cmd.nueva_descripcion {
-            descripcion_vigente = nueva_desc.trim().to_string();
+        let nueva_descripcion_limpia = cmd
+            .nueva_descripcion
+            .as_ref()
+            .map(|d| d.trim().to_string());
+        if let Some(ref nueva_desc) = nueva_descripcion_limpia {
+            if nueva_desc.is_empty() {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "nueva_descripcion",
+                    mensaje: "La descripción no puede estar vacía".into(),
+                });
+            }
+            descripcion_vigente = nueva_desc.clone();
         }
         if let Some(nueva_fec) = cmd.nueva_fecha {
+            if nueva_fec > self.reloj.fecha_contable() {
+                return Err(ErrorAplicacion::Validacion {
+                    campo: "nueva_fecha",
+                    mensaje: "La fecha del movimiento no puede ser futura".into(),
+                });
+            }
             fecha_vigente = nueva_fec;
         }
 
@@ -199,8 +236,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
             movimiento_original_id: mov_orig_id,
             monto_ajuste,
             nuevo_monto_vigente,
-            nueva_categoria_id: cmd.nueva_categoria_id.clone(),
-            nueva_descripcion: cmd.nueva_descripcion.clone(),
+            nueva_categoria_id: nueva_categoria_id_canonica,
+            nueva_descripcion: nueva_descripcion_limpia,
             nueva_fecha: cmd.nueva_fecha,
             timestamp,
             dispositivo_origen: self.dispositivo.clone(),
