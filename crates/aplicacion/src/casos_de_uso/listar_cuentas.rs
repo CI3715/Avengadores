@@ -139,7 +139,7 @@ impl<'a, R: RepositorioLibro> ListarCuentasUseCase<'a, R> {
                 .into_iter()
                 .map(|(moneda, monto)| SubtotalMonedaDto {
                     moneda,
-                    simbolo: monto.moneda.simbolo().into(),
+                    simbolo: monto.moneda.simbolo(),
                     total: monto.cantidad,
                     total_formateado: formatear_monto(monto.cantidad, monto.moneda),
                 })

@@ -30,7 +30,10 @@ fn validar_segmento_seguro(valor: &str, etiqueta: &str) -> Result<(), String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
-        return Err(format!("Identificador inválido para {}: '{}'", etiqueta, valor));
+        return Err(format!(
+            "Identificador inválido para {}: '{}'",
+            etiqueta, valor
+        ));
     }
     Ok(())
 }
@@ -73,8 +76,7 @@ impl TransporteGit {
             .map_err(|e| format!("Error al crear directorio para repositorio Git: {}", e))?;
 
         let repo = if ruta.join(".git").exists() {
-            Repository::open(&ruta)
-                .map_err(|e| format!("Error al abrir repositorio Git: {}", e))?
+            Repository::open(&ruta).map_err(|e| format!("Error al abrir repositorio Git: {}", e))?
         } else {
             let repo = Repository::init(&ruta)
                 .map_err(|e| format!("Fallo al inicializar repo Git: {}", e))?;
@@ -494,7 +496,9 @@ mod tests {
     fn test_git_transporte_rechaza_traversal_y_flags() {
         let temp_dir = std::env::temp_dir().join(format!("cc_test_git_{}", uuid::Uuid::new_v4()));
         assert!(TransporteGit::nuevo(&temp_dir, "../escape", None, None).is_err());
-        assert!(TransporteGit::nuevo(&temp_dir, "disp_ok", None, Some("-u origin".into())).is_err());
+        assert!(
+            TransporteGit::nuevo(&temp_dir, "disp_ok", None, Some("-u origin".into())).is_err()
+        );
         let transporte = TransporteGit::nuevo(&temp_dir, "disp_ok", None, None).unwrap();
         assert!(transporte.escribir_lote("../mal", b"x").is_err());
         let _ = fs::remove_dir_all(&temp_dir);

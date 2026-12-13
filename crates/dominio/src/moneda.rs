@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::errores::ErrorDominio;
 
-static REGISTRO_PERSONALIZADAS: RwLock<Option<HashMap<String, (String, u8)>>> =
-    RwLock::new(None);
+static REGISTRO_PERSONALIZADAS: RwLock<Option<HashMap<String, (String, u8)>>> = RwLock::new(None);
 
 /// Registra o actualiza el símbolo y decimales de una moneda personalizada en el catálogo de memoria (RF-CAM-01).
 pub fn registrar_moneda_personalizada(codigo: &str, simbolo: &str, decimales: u8) {

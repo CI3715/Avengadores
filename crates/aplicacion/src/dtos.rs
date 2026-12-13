@@ -178,7 +178,7 @@ pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {
         nombre: cuenta.nombre.clone(),
         tipo: cuenta.tipo.as_str().into(),
         moneda: cuenta.moneda.as_str().into(),
-        simbolo_moneda: cuenta.moneda.simbolo().into(),
+        simbolo_moneda: cuenta.moneda.simbolo(),
         saldo_inicial: cuenta.saldo_inicial,
         saldo_actual: cuenta.saldo_actual,
         saldo_formateado: formatear_monto(cuenta.saldo_actual, cuenta.moneda),

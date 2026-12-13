@@ -178,7 +178,8 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
             if cat_encontrada.tipo != tipo_esperado {
                 return Err(ErrorAplicacion::Validacion {
                     campo: "nueva_categoria_id",
-                    mensaje: "El tipo de la categoría no coincide con el tipo del movimiento".into(),
+                    mensaje: "El tipo de la categoría no coincide con el tipo del movimiento"
+                        .into(),
                 });
             }
 
@@ -187,10 +188,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
         }
 
         // Actualizar descripción y fecha si vienen presentes
-        let nueva_descripcion_limpia = cmd
-            .nueva_descripcion
-            .as_ref()
-            .map(|d| d.trim().to_string());
+        let nueva_descripcion_limpia = cmd.nueva_descripcion.as_ref().map(|d| d.trim().to_string());
         if let Some(ref nueva_desc) = nueva_descripcion_limpia {
             if nueva_desc.is_empty() {
                 return Err(ErrorAplicacion::Validacion {

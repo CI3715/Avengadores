@@ -216,7 +216,7 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             nombre: cuenta.nombre,
             tipo: cuenta.tipo.as_str().into(),
             moneda: cuenta.moneda.as_str().into(),
-            simbolo_moneda: cuenta.moneda.simbolo().into(),
+            simbolo_moneda: cuenta.moneda.simbolo(),
             saldo_inicial: composicion.saldo_inicial,
             saldo_inicial_formateado: formatear_monto(composicion.saldo_inicial, cuenta.moneda),
             fecha_creacion,
