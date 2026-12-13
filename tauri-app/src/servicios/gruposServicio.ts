@@ -46,7 +46,7 @@ export function registrarGasto(payload: RegistrarGastoPayload): Promise<unknown>
 }
 
 // Vista previa en vivo de cuánto le toca a cada participante (no guarda nada)
-export function previsualizarDivision(payload: VistaPreviaPayload, decimales = 2): Promise<VistaPreviaDivisionDto> {
+export function previsualizarDivision(payload: VistaPreviaPayload, decimales: number): Promise<VistaPreviaDivisionDto> {
   return invocar<VistaPreviaDivisionDto>("previsualizar_division", { payload, decimales });
 }
 

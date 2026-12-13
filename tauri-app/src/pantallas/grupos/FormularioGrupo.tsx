@@ -1,6 +1,6 @@
 // FormularioGrupo.tsx — Ventana "Crear un grupo" (RF-COM-01): nombre, actividad o fecha asociada, moneda del grupo,
 // descripción opcional y, opcionalmente, los amigos a invitar (solo amigos confirmados, RF-COM-02).
-// Las reglas (nombre obligatorio, moneda de 3 letras, invitar solo a amigos) las valida el servidor; aquí se muestra su error.
+// El servidor valida los datos del grupo y las invitaciones.
 import { useState, type FormEvent } from "react";
 import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
@@ -24,9 +24,7 @@ interface FormularioGrupoProps {
 
 function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
   const { monedas, cargando: cargandoMonedas, error: errorMonedas, recargar: recargarMonedas } = useMonedas();
-  // El grupo usa un código ISO de 3 letras (ej. USD); las monedas del catálogo con otro largo no se ofrecen.
-  // El servidor vuelve a revisarlo.
-  const monedasGrupo = monedas.filter((m) => m.codigo.length === 3);
+  const monedasGrupo = monedas.filter((m) => m.decimales >= 2 && m.decimales <= 8);
 
   const [nombre, setNombre] = useState("");
   const [actividad, setActividad] = useState("");
@@ -38,11 +36,10 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
   const [guardando, setGuardando] = useState(false);
 
   // Mientras no se elija, se propone USD si está en el catálogo
-  const monedaElegida = monedasGrupo.find((m) => m.codigo === moneda)?.codigo
-    ?? monedasGrupo.find((m) => m.codigo === "USD")?.codigo
-    ?? monedasGrupo[0]?.codigo
-    ?? "";
-  const monedaDisponible = !cargandoMonedas && !errorMonedas && monedaElegida !== "";
+  const monedaElegida = monedasGrupo.find((m) => m.codigo === moneda)
+    ?? monedasGrupo.find((m) => m.codigo === "USD")
+    ?? monedasGrupo[0];
+  const monedaDisponible = !cargandoMonedas && !errorMonedas && monedaElegida !== undefined;
 
   function alternarInvitado(usuarioId: string) {
     setInvitados((actuales) =>
@@ -61,7 +58,7 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
         {
           nombre: nombre.trim(),
           actividad: actividad.trim() || null,
-          moneda: monedaElegida,
+          moneda: monedaElegida.codigo,
           descripcion: descripcion.trim() || null,
         },
         invitados,
@@ -128,10 +125,15 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
         </CampoFormulario>
 
         <div className="formulario-dos-columnas">
-          <CampoFormulario etiqueta="Moneda del grupo" htmlFor="grupo-moneda" error={errores.moneda}>
+          <CampoFormulario
+            etiqueta="Moneda del grupo"
+            htmlFor="grupo-moneda"
+            error={errores.moneda}
+            ayuda={monedaElegida ? `Precisión del grupo: ${monedaElegida.decimales} decimales` : undefined}
+          >
             <select
               id="grupo-moneda"
-              value={monedaElegida}
+              value={monedaElegida?.codigo ?? ""}
               onChange={(e) => setMoneda(e.target.value)}
               disabled={guardando || !monedaDisponible}
               aria-busy={cargandoMonedas}

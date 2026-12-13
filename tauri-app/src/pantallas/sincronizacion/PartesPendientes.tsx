@@ -53,7 +53,7 @@ function PartesPendientes({ partes, vinculos, onAbrirGrupo, onIrAMisCuentas }: P
                   </strong>
                   <small>
                     {formatearFecha(parte.fecha)} · {parte.moneda}
-                    {parte.incluye_redondeo ? " · Incluye 0,01 de redondeo" : ""}
+                    {parte.incluye_redondeo ? " · Incluye ajuste de redondeo" : ""}
                   </small>
                 </span>
                 <strong className="fila-bandeja-monto monto">

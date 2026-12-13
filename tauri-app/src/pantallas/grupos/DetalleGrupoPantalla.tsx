@@ -314,7 +314,7 @@ function DetalleGrupoPantalla({ grupoId, onVolver, onIrAMisCuentas, onIrASincron
                               <strong className="monto">
                                 {parte.monto_formateado} {detalle.grupo.moneda}
                               </strong>
-                              {parte.incluye_redondeo && <em>Incluye 0,01 de redondeo</em>}
+                              {parte.incluye_redondeo && <em>Incluye ajuste de redondeo</em>}
                             </span>
                           </div>
                         ))}
