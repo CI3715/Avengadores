@@ -43,6 +43,8 @@ impl<'a, R: RepositorioLibro> ExportarLibroUseCase<'a, R> {
 
         let mut eventos = self.repo.listar_eventos()?;
         dominio::ordenar_eventos_canonicamente(&mut eventos);
+        let mut vistos = std::collections::HashSet::new();
+        eventos.retain(|e| vistos.insert(e.id()));
 
         let cantidad_eventos = eventos.len();
         let fecha_exportacion = self

@@ -109,7 +109,7 @@ fn aplicar_repetir_y_reiniciar_cursor_conserva_saldo() {
     assert_eq!(detalle.saldo_actual, decimal("166.67"));
     assert_eq!(detalle.total_gastos, decimal("33.33"));
     assert_eq!(detalle.movimientos.len(), 1);
-    assert_eq!(detalle.movimientos[0].categoria_id, "gasto_de_grupo");
+    assert_eq!(detalle.movimientos[0].categoria_id, "cat-otros");
     assert_eq!(detalle.movimientos[0].descripcion, "Viaje a Mérida · Hotel");
 
     let saldos = repo.obtener_saldos_cuentas_a_fecha(fecha()).unwrap();

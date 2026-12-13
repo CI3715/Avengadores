@@ -14,7 +14,10 @@ pub fn generar_nombre_lote(dispositivo_id: &str, secuencia: u64) -> String {
 /// Traduce códigos de error técnicos de transporte a mensajes amigables para el usuario (RNF-18).
 pub fn formatear_error_transporte(error_tipo: &str) -> String {
     match error_tipo {
-        "AuthFailed" => "Las credenciales fueron rechazadas; cómo actualizarlas".to_string(),
+        "AuthFailed" => {
+            "Las credenciales fueron rechazadas. Actualízalas en la configuración de sincronización."
+                .to_string()
+        }
         "Unreachable" => {
             "No se pudo llegar al repositorio o a la carpeta; se reintentará".to_string()
         }
@@ -62,7 +65,7 @@ mod tests {
     fn test_formatear_error_transporte() {
         assert_eq!(
             formatear_error_transporte("AuthFailed"),
-            "Las credenciales fueron rechazadas; cómo actualizarlas"
+            "Las credenciales fueron rechazadas. Actualízalas en la configuración de sincronización."
         );
         assert_eq!(
             formatear_error_transporte("Unreachable"),

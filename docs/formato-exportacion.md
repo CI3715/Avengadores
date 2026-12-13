@@ -33,7 +33,7 @@ A partir de la Entrega 9, el formato `CC_EXPORT_V1` incorpora campos opcionales 
 #### Campos Opcionales Retrocompatibles en Eventos Existentes
 - **`CategoriaCreada.padre_id`** (`Option<String>`, opcional): Identificador de la categoría padre cuando se trata de una subcategoría (jerarquía máxima de 2 niveles: categoría → subcategoría). Si se omite o es `null`, se interpreta como categoría de primer nivel.
   ```json
-  {"tipo_evento":"CategoriaCreada","datos":{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","nombre":"Mercado","tipo":"Gasto","padre_id":"cat-alim","timestamp":"2026-11-01T09:00:00Z","dispositivo_origen":"laptop-stefano"}}
+  {"tipo_evento":"CategoriaCreada","datos":{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","nombre":"Mercado","tipo":"gasto","padre_id":"cat-alim","timestamp":"2026-11-01T09:00:00Z","dispositivo_origen":"laptop-stefano"}}
   ```
 - **`GastoDeGrupoAplicado.categoria_id`** (`Option<String>`, opcional): Identificador de categoría asignado en el grupo para las cuotas entrantes. Si se omite o es `null` (por ejemplo, en respaldos previos o grupos sin categoría configurada), se interpreta por defecto como `"cat-otros"` (*Otros gastos*).
 
@@ -71,7 +71,7 @@ El archivo resultante (`.ccbk`) es un binario que consta de un encabezado fijo d
 
 | Offset (Bytes) | Campo | Tamaño | Tipo | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
-| `0..4` | **Magic Bytes** | 4 bytes | `[u8; 4]` | Cadena ASCII canónica `b"CCBK"` (`0x43, 0x42, 0x4B, 0x4B`). |
+| `0..4` | **Magic Bytes** | 4 bytes | `[u8; 4]` | Cadena ASCII canónica `b"CCBK"` (`0x43, 0x43, 0x42, 0x4B`). |
 | `4..5` | **Versión Formato** | 1 byte | `u8` | `0x01` para la versión 1. |
 | `5..9` | **Memoria KiB** | 4 bytes | `u32` (LE) | Costo de memoria Argon2id (Default: 65,536 KiB = 64 MiB). |
 | `9..13` | **Iteraciones** | 4 bytes | `u32` (LE) | Costo de tiempo Argon2id (Default: 3 iteraciones). |

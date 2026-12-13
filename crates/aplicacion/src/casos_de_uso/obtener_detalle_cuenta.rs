@@ -1,5 +1,5 @@
 use dominio::cuenta::calcular_composicion_cuenta;
-use dominio::{catalogo_categorias_base, EventoLibro};
+use dominio::EventoLibro;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -44,16 +44,13 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
             mensaje: "La cuenta especificada no existe".into(),
         })?;
 
-        // 2. Mapear catálogo de nombres de categorías (base + creadas)
+        // 2. Ordenar eventos canónicamente y mapear catálogo vigente (incluye renombres)
+        let mut eventos = eventos;
+        dominio::ordenar_eventos_canonicamente(&mut eventos);
         let mut nombres_categorias: HashMap<String, String> = HashMap::new();
-        for cat in catalogo_categorias_base() {
-            nombres_categorias.insert(cat.id, cat.nombre);
-        }
-        for evento in &eventos {
-            if let EventoLibro::CategoriaCreada(cat) = evento {
-                nombres_categorias.insert(cat.id.to_string(), cat.nombre.clone());
-                nombres_categorias.insert(cat.nombre.to_lowercase(), cat.nombre.clone());
-            }
+        for cat in crate::proyeccion_e9::proyectar_categorias(&eventos) {
+            nombres_categorias.insert(cat.id.clone(), cat.nombre.clone());
+            nombres_categorias.insert(cat.nombre.to_lowercase(), cat.nombre);
         }
 
         // 3. Proyectar composición matemática oficial del saldo (INV-05, INV-18, INV-13)
@@ -104,6 +101,11 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                     movimientos_map.insert(m.id, dto);
                 }
                 EventoLibro::GastoDeGrupoAplicado(gasto) if gasto.cuenta_id == cuenta_id => {
+                    let cat_id = gasto.categoria_efectiva().to_string();
+                    let cat_nombre = nombres_categorias
+                        .get(&cat_id)
+                        .cloned()
+                        .unwrap_or_else(|| "Otros gastos".to_string());
                     let dto = MovimientoDetalleDto {
                         id: gasto.id.to_string(),
                         cuenta_id: gasto.cuenta_id.to_string(),
@@ -111,8 +113,8 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
                         monto_vigente: gasto.monto.cantidad,
                         monto_formateado: formatear_monto(gasto.monto.cantidad, gasto.monto.moneda),
                         monto_vigente_formateado: None,
-                        categoria_id: "gasto_de_grupo".to_string(),
-                        categoria_nombre: "Gasto de grupo".to_string(),
+                        categoria_id: cat_id,
+                        categoria_nombre: cat_nombre,
                         descripcion: gasto.descripcion.clone(),
                         fecha: gasto.fecha,
                         corregido: false,
@@ -198,22 +200,26 @@ impl<'a, R: RepositorioLibro> ObtenerDetalleCuentaUseCase<'a, R> {
         let mut movimientos: Vec<MovimientoDetalleDto> = movimientos_map.into_values().collect();
         movimientos.extend(ajustes_vec);
 
-        // 5. Ordenar movimientos por fecha contable descendente (y orden de registro como desempate)
+        // 5. Ordenar movimientos por fecha contable descendente y timestamp UTC descendente
         movimientos.sort_by(|a, b| {
+            let ts_a = chrono::DateTime::parse_from_rfc3339(&a.fecha_registro).ok();
+            let ts_b = chrono::DateTime::parse_from_rfc3339(&b.fecha_registro).ok();
             b.fecha
                 .cmp(&a.fecha)
-                .then(b.fecha_registro.cmp(&a.fecha_registro))
+                .then_with(|| ts_b.cmp(&ts_a))
+                .then_with(|| b.id.cmp(&a.id))
         });
 
+        let fecha_creacion = cuenta.fecha_alta_contable();
         Ok(DetalleCuentaDto {
             cuenta_id: cuenta.cuenta_id.to_string(),
             nombre: cuenta.nombre,
             tipo: cuenta.tipo.as_str().into(),
             moneda: cuenta.moneda.as_str().into(),
-            simbolo_moneda: cuenta.moneda.simbolo().into(),
+            simbolo_moneda: cuenta.moneda.simbolo(),
             saldo_inicial: composicion.saldo_inicial,
             saldo_inicial_formateado: formatear_monto(composicion.saldo_inicial, cuenta.moneda),
-            fecha_creacion: cuenta.timestamp.date_naive(),
+            fecha_creacion,
             total_ingresos: composicion.total_ingresos,
             total_ingresos_formateado: formatear_monto(composicion.total_ingresos, cuenta.moneda),
             total_gastos: composicion.total_gastos,

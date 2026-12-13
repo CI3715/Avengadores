@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use aplicacion::casos_de_uso::{ExportarLibroUseCase, ImportarLibroUseCase};
 use aplicacion::dtos::{ConfigurarExportacionDto, ImportarLibroDto};
-use aplicacion::puertos::RepositorioLibro;
+use aplicacion::puertos::{RepositorioImportacion, RepositorioLibro};
 use aplicacion::{proyectar_categorias, proyectar_presupuesto_vigente, OrigenSugerencia};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use dominio::{
@@ -33,12 +33,11 @@ fn ts(seg: i64) -> DateTime<Utc> {
 
 fn crear_app_state_memoria() -> AppState {
     let repo = RepositorioSqlite::abrir_en_memoria().unwrap();
-    {
-        let conn = repo.conexion_mutex().lock().unwrap();
-        inicializar_tablas_locales(&conn).unwrap();
-    }
+    let local_conn = rusqlite::Connection::open_in_memory().unwrap();
+    inicializar_tablas_locales(&local_conn).unwrap();
     AppState {
         repo: Mutex::new(repo),
+        local_db: Mutex::new(local_conn),
         reloj: RelojSistema,
         generador_id: GeneradorIdUuid,
         dispositivo: "nodo-test-e9".to_string(),
@@ -53,68 +52,43 @@ fn app_state_sugerencia_50k_menor_a_200ms_e_invalidacion_reactiva() {
     let cuenta_id = Uuid::from_u128(1);
     let sub_mercado = Uuid::from_u128(10);
 
-    // Insertar 50.000 movimientos directamente en una sola transacción SQLite para preparar el escenario rápido
+    // Insertar 50.000 movimientos en una sola transacción SQLite vía RepositorioImportacion
     {
-        let repo = state.repo.lock().unwrap();
-        let mut conn = repo.conexion_mutex().lock().unwrap();
-        let tx = conn.transaction().unwrap();
-
-        let cat_ev = EventoLibro::CategoriaCreada(CategoriaCreada {
+        let mut eventos_lote = Vec::with_capacity(50_001);
+        eventos_lote.push(EventoLibro::CategoriaCreada(CategoriaCreada {
             id: sub_mercado,
             nombre: "Mercado".to_string(),
             tipo: TipoCategoria::Gasto,
             padre_id: Some("cat-alim".to_string()),
             timestamp: ts(1),
             dispositivo_origen: "nodo-test-e9".to_string(),
-        });
-        tx.execute(
-            "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload) VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![
-                cat_ev.id().to_string(),
-                cat_ev.tipo_str(),
-                cat_ev.timestamp().to_rfc3339(),
-                cat_ev.dispositivo_origen(),
-                serde_json::to_string(&cat_ev).unwrap()
-            ],
-        )
-        .unwrap();
+        }));
 
-        {
-            let mut stmt = tx
-                .prepare("INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload) VALUES (?1, ?2, ?3, ?4, ?5)")
-                .unwrap();
-
-            for i in 0..50_000u32 {
-                let (cat_id, desc) = if i == 49_999 {
-                    (sub_mercado.to_string(), "Mercado del sábado".to_string())
-                } else {
-                    (
-                        "cat-serv".to_string(),
-                        format!("Pago servicio mensual recibo {}", i),
-                    )
-                };
-                let mov = EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
-                    id: Uuid::from_u128(1_000 + i as u128),
-                    cuenta_id,
-                    tipo: TipoMovimiento::Gasto,
-                    monto: Monto::nuevo(Decimal::new(1500, 2), CodigoMoneda::USD).unwrap(),
-                    categoria_id: cat_id,
-                    descripcion: desc,
-                    fecha: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
-                    timestamp: ts(100 + i as i64),
-                    dispositivo_origen: "nodo-test-e9".to_string(),
-                });
-                stmt.execute(rusqlite::params![
-                    mov.id().to_string(),
-                    mov.tipo_str(),
-                    mov.timestamp().to_rfc3339(),
-                    mov.dispositivo_origen(),
-                    serde_json::to_string(&mov).unwrap()
-                ])
-                .unwrap();
-            }
+        for i in 0..50_000u32 {
+            let (cat_id, desc) = if i == 49_999 {
+                (sub_mercado.to_string(), "Mercado del sábado".to_string())
+            } else {
+                (
+                    "cat-serv".to_string(),
+                    format!("Pago servicio mensual recibo {}", i),
+                )
+            };
+            eventos_lote.push(EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
+                id: Uuid::from_u128(1_000 + i as u128),
+                cuenta_id,
+                tipo: TipoMovimiento::Gasto,
+                monto: Monto::nuevo(Decimal::new(1500, 2), CodigoMoneda::USD).unwrap(),
+                categoria_id: cat_id,
+                descripcion: desc,
+                fecha: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+                timestamp: ts(100 + i as i64),
+                dispositivo_origen: "nodo-test-e9".to_string(),
+            }));
         }
-        tx.commit().unwrap();
+
+        let mut repo = state.repo.lock().unwrap();
+        repo.aplicar_importacion_transaccional(&eventos_lote)
+            .unwrap();
     }
 
     // Calentar/construir índice en la primera consulta
@@ -249,19 +223,18 @@ fn categoria_por_defecto_en_grupos_validaciones_y_aplicacion_de_partes() {
             creado_en: "2026-11-10T12:00:00Z".to_string(),
         };
         let mut repo = state.repo.lock().unwrap();
-        {
-            let conn = repo.conexion_mutex().lock().unwrap();
-            asociar_grupo_cuenta(&conn, "grp-amigos", &cuenta_usd.to_string()).unwrap();
-            guardar_parte_pendiente(
-                &conn,
-                &ev_1.id,
-                &ev_1.grupo_id,
-                &serde_json::to_string(&ev_1).unwrap(),
-            )
-            .unwrap();
-        }
+        let conn = state.local_db.lock().unwrap();
+        asociar_grupo_cuenta(&conn, "grp-amigos", &cuenta_usd.to_string()).unwrap();
+        guardar_parte_pendiente(
+            &conn,
+            &ev_1.id,
+            &ev_1.grupo_id,
+            &serde_json::to_string(&ev_1).unwrap(),
+        )
+        .unwrap();
         let aplicadas = despachar_partes_pendientes_grupo(
             &mut repo,
+            &conn,
             &state.reloj,
             &state.generador_id,
             &state.dispositivo,
@@ -298,18 +271,17 @@ fn categoria_por_defecto_en_grupos_validaciones_y_aplicacion_de_partes() {
             creado_en: "2026-11-11T20:00:00Z".to_string(),
         };
         let mut repo = state.repo.lock().unwrap();
-        {
-            let conn = repo.conexion_mutex().lock().unwrap();
-            guardar_parte_pendiente(
-                &conn,
-                &ev_2.id,
-                &ev_2.grupo_id,
-                &serde_json::to_string(&ev_2).unwrap(),
-            )
-            .unwrap();
-        }
+        let conn = state.local_db.lock().unwrap();
+        guardar_parte_pendiente(
+            &conn,
+            &ev_2.id,
+            &ev_2.grupo_id,
+            &serde_json::to_string(&ev_2).unwrap(),
+        )
+        .unwrap();
         let aplicadas = despachar_partes_pendientes_grupo(
             &mut repo,
+            &conn,
             &state.reloj,
             &state.generador_id,
             &state.dispositivo,
@@ -348,7 +320,7 @@ fn exportacion_ccbk_y_sincronizacion_multidispositivo_con_todos_los_eventos_entr
     let frase_paso = "frase-secreta-entrega9-segura";
     let repo_a = RepositorioSqlite::abrir_en_memoria().unwrap();
     let mut repo_b_import = RepositorioSqlite::abrir_en_memoria().unwrap();
-    let repo_c_sync = RepositorioSqlite::abrir_en_memoria().unwrap();
+    let mut repo_c_sync = RepositorioSqlite::abrir_en_memoria().unwrap();
 
     let cuenta_id = Uuid::from_u128(500);
     let sub_mercado = Uuid::from_u128(501);
@@ -491,23 +463,23 @@ fn exportacion_ccbk_y_sincronizacion_multidispositivo_con_todos_los_eventos_entr
 
         // Parte B: Sincronizar entre Dispositivo A y Dispositivo C vía TransporteCarpetaCompartida
         {
-            let conn_a = repo_mut.conexion_mutex().lock().unwrap();
+            let conn_a = rusqlite::Connection::open_in_memory().unwrap();
             inicializar_tablas_locales(&conn_a).unwrap();
             let transporte_a = TransporteCarpetaCompartida::nuevo(&temp_dir, "disp-a");
             let orq_a =
                 OrquestadorSincronizacion::nuevo(transporte_a, "disp-a", Some(frase_paso.into()));
-            let inf_a = orq_a.sincronizar_ahora(&conn_a).unwrap();
+            let inf_a = orq_a.sincronizar_ahora(&mut repo_mut, &conn_a).unwrap();
             assert_eq!(inf_a.enviados, eventos_e9.len());
             assert_eq!(inf_a.rechazados, 0);
         }
 
         {
-            let conn_c = repo_c_sync.conexion_mutex().lock().unwrap();
+            let conn_c = rusqlite::Connection::open_in_memory().unwrap();
             inicializar_tablas_locales(&conn_c).unwrap();
             let transporte_c = TransporteCarpetaCompartida::nuevo(&temp_dir, "disp-c");
             let orq_c =
                 OrquestadorSincronizacion::nuevo(transporte_c, "disp-c", Some(frase_paso.into()));
-            let inf_c = orq_c.sincronizar_ahora(&conn_c).unwrap();
+            let inf_c = orq_c.sincronizar_ahora(&mut repo_c_sync, &conn_c).unwrap();
             assert_eq!(inf_c.recibidos, eventos_e9.len());
             assert_eq!(inf_c.rechazados, 0);
         }

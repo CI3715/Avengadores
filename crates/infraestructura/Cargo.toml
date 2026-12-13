@@ -18,3 +18,4 @@ rand_core = { version = "0.6", features = ["std"] }
 
 [dev-dependencies]
 rust_decimal = "1.36"
+rusqlite = { version = "0.35.0", features = ["bundled"] }

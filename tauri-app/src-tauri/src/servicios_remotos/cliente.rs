@@ -1,6 +1,7 @@
-use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
+use reqwest::{redirect::Policy, Client, RequestBuilder, Response, StatusCode, Url};
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use aplicacion::dtos::ErrorValidacionDto;
@@ -177,13 +178,28 @@ struct ErrorServidorRemoto {
     pub campo: Option<String>,
 }
 
+/// Error HTTP detallado que separa fallos de transporte/red, código HTTP y deserialización (MI-07, MI-35).
+#[derive(Debug, Clone)]
+pub struct ErrorClienteHttp {
+    pub status: Option<u16>,
+    pub es_error_red: bool,
+    pub es_deserializacion: bool,
+    pub dto: ErrorValidacionDto,
+}
+
+impl From<ErrorClienteHttp> for ErrorValidacionDto {
+    fn from(value: ErrorClienteHttp) -> Self {
+        value.dto
+    }
+}
+
 /// Cliente HTTP en Rust dentro de Tauri para comunicarse con el servidor central.
-/// Configura timeout estricto de 5 segundos para fail-fast ante servidor apagado o falla de red (RNF-17).
+/// Configura timeouts estrictos y deshabilita redirecciones automáticas (RNF-17, MI-28).
 #[derive(Debug, Clone)]
 pub struct ClienteServidor {
     // Visibles para los demás archivos de servicios_remotos (ej. grupos.rs), no para el resto de la app
     pub(super) http: Client,
-    pub(super) url_base: String,
+    url_base: Arc<RwLock<String>>,
 }
 
 /// URL de respaldo cuando no hay `SERVER_URL` ni en ejecución ni en compilación.
@@ -203,42 +219,126 @@ pub fn resolver_url_servidor(env_runtime: Option<&str>, env_compilacion: Option<
 
 /// Comprueba que una URL sirva para producción: debe usar HTTPS y no apuntar a la máquina local.
 pub fn validar_url_https_produccion(url: &str) -> Result<(), String> {
-    if !url.starts_with("https://") {
+    let url_limpia = url.trim();
+    let parsed = Url::parse(url_limpia)
+        .map_err(|_| format!("La URL '{url}' no tiene un formato válido."))?;
+    if parsed.scheme() != "https" {
         return Err(format!("La URL '{url}' debe comenzar con https://."));
     }
-    if url.contains("localhost") || url.contains("127.0.0.1") {
+    let host = parsed
+        .host_str()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| format!("La URL '{url}' debe incluir un host válido."))?;
+    let host_lower = host
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_ascii_lowercase();
+
+    if host_lower == "localhost"
+        || host_lower.ends_with(".localhost")
+        || host_lower == "127.0.0.1"
+        || host_lower == "::1"
+        || host_lower == "0.0.0.0"
+    {
         return Err(format!(
             "La URL '{url}' no puede apuntar a la máquina local."
         ));
     }
+
+    if let Ok(ip) = host_lower.parse::<std::net::IpAddr>() {
+        if ip.is_loopback() || ip.is_unspecified() {
+            return Err(format!(
+                "La URL '{url}' no puede apuntar a la máquina local."
+            ));
+        }
+    }
+
     Ok(())
+}
+
+/// Valida una URL de servidor configurada en tiempo de ejecución (aplica HTTPS estricto en release).
+pub fn validar_url_servidor_runtime(url: &str) -> Result<String, ErrorValidacionDto> {
+    let limpia = url.trim().trim_end_matches('/').to_string();
+    let parsed = Url::parse(&limpia).map_err(|_| ErrorValidacionDto {
+        campo: "url_servidor".into(),
+        mensaje: "La dirección del servidor no tiene un formato URL válido.".into(),
+    })?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err(ErrorValidacionDto {
+            campo: "url_servidor".into(),
+            mensaje: "La dirección del servidor debe usar http:// o https://.".into(),
+        });
+    }
+    if parsed.host_str().is_none() {
+        return Err(ErrorValidacionDto {
+            campo: "url_servidor".into(),
+            mensaje: "La dirección del servidor debe especificar un host.".into(),
+        });
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        validar_url_https_produccion(&limpia).map_err(|mensaje| ErrorValidacionDto {
+            campo: "url_servidor".into(),
+            mensaje,
+        })?;
+    }
+
+    Ok(limpia)
 }
 
 impl Default for ClienteServidor {
     fn default() -> Self {
         let env_runtime = std::env::var("SERVER_URL").ok();
         let url_base = resolver_url_servidor(env_runtime.as_deref(), option_env!("SERVER_URL"));
+        #[cfg(all(not(debug_assertions), not(test)))]
+        if env_runtime.as_deref().is_some_and(|v| !v.trim().is_empty())
+            || option_env!("SERVER_URL").is_some_and(|v| !v.trim().is_empty())
+        {
+            if let Err(err) = validar_url_https_produccion(&url_base) {
+                eprintln!(
+                    "[Servidor] Advertencia de configuración SERVER_URL en producción: {err}"
+                );
+            }
+        }
         Self::nuevo(url_base)
     }
 }
 
 impl ClienteServidor {
-    /// Construye una nueva instancia de ClienteServidor con timeout de 5 segundos.
+    /// Construye una nueva instancia de ClienteServidor con timeouts estrictos y sin redirecciones automáticas.
     pub fn nuevo(url_base: String) -> Self {
         let http = Client::builder()
             .timeout(Duration::from_secs(5))
+            .connect_timeout(Duration::from_secs(3))
+            .redirect(Policy::none())
             .build()
             .expect("Error al construir cliente HTTP");
-        Self { http, url_base }
+        let url_limpia = url_base.trim().trim_end_matches('/').to_string();
+        Self {
+            http,
+            url_base: Arc::new(RwLock::new(url_limpia)),
+        }
     }
 
-    pub fn url_base(&self) -> &str {
-        &self.url_base
+    pub fn url_base(&self) -> String {
+        self.url_base
+            .read()
+            .map(|guard| guard.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
+    }
+
+    pub fn establecer_url_base(&self, nueva_url: &str) -> Result<String, ErrorValidacionDto> {
+        let validada = validar_url_servidor_runtime(nueva_url)?;
+        if let Ok(mut guard) = self.url_base.write() {
+            *guard = validada.clone();
+        }
+        Ok(validada)
     }
 
     /// Verifica la conexión con GET /ping sin enviar credenciales.
     pub async fn ping(&self) -> ResultadoPingDto {
-        let url = format!("{}/ping", self.url_base.trim_end_matches('/'));
+        let url = format!("{}/ping", self.url_base().trim_end_matches('/'));
         let inicio = Instant::now();
         let (codigo_http, resultado) = match self.http.get(url).send().await {
             Ok(respuesta) => {
@@ -288,7 +388,7 @@ impl ClienteServidor {
         &self,
         payload: &RegistroPayload,
     ) -> Result<UsuarioRemoto, ErrorValidacionDto> {
-        let url = format!("{}/usuarios", self.url_base);
+        let url = format!("{}/usuarios", self.url_base());
         let resp = self
             .http
             .post(&url)
@@ -303,7 +403,7 @@ impl ClienteServidor {
                 .json::<UsuarioRemoto>()
                 .await
                 .map_err(|e| ErrorValidacionDto {
-                    campo: "servidor".into(),
+                    campo: "respuesta".into(),
                     mensaje: format!("Respuesta inválida del servidor: {}", e),
                 })?;
             Ok(usuario)
@@ -317,7 +417,7 @@ impl ClienteServidor {
         &self,
         payload: &LoginPayload,
     ) -> Result<LoginRespuestaRemota, ErrorValidacionDto> {
-        let url = format!("{}/sesiones", self.url_base);
+        let url = format!("{}/sesiones", self.url_base());
         let resp = self
             .http
             .post(&url)
@@ -332,7 +432,7 @@ impl ClienteServidor {
                 resp.json::<LoginRespuestaRemota>()
                     .await
                     .map_err(|e| ErrorValidacionDto {
-                        campo: "servidor".into(),
+                        campo: "respuesta".into(),
                         mensaje: format!("Respuesta inválida del servidor: {}", e),
                     })?;
             Ok(res)
@@ -343,7 +443,7 @@ impl ClienteServidor {
 
     /// Llama al endpoint GET /usuarios/yo con el token para verificar sesión y obtener perfil.
     pub async fn obtener_perfil(&self, token: &str) -> Result<UsuarioRemoto, ErrorValidacionDto> {
-        let url = format!("{}/usuarios/yo", self.url_base);
+        let url = format!("{}/usuarios/yo", self.url_base());
         let resp = self
             .http
             .get(&url)
@@ -358,7 +458,7 @@ impl ClienteServidor {
                 .json::<UsuarioRemoto>()
                 .await
                 .map_err(|e| ErrorValidacionDto {
-                    campo: "servidor".into(),
+                    campo: "respuesta".into(),
                     mensaje: format!("Respuesta inválida del servidor: {}", e),
                 })?;
             Ok(usuario)
@@ -383,9 +483,16 @@ impl ClienteServidor {
         token: &str,
         usuario: &str,
     ) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
+        let usuario_limpio = usuario.trim();
+        if usuario_limpio.is_empty() {
+            return Err(ErrorValidacionDto {
+                campo: "usuario".into(),
+                mensaje: "Escribe el nombre de usuario a buscar.".into(),
+            });
+        }
         let url = Url::parse_with_params(
-            &format!("{}/usuarios", self.url_base),
-            &[("usuario", usuario)],
+            &format!("{}/usuarios", self.url_base()),
+            &[("usuario", usuario_limpio)],
         )
         .map_err(|_| Self::error_url())?;
         let resp = self.enviar_protegido(self.http.get(url), token).await?;
@@ -397,7 +504,7 @@ impl ClienteServidor {
         &self,
         token: &str,
     ) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
-        let url = format!("{}/amistades", self.url_base);
+        let url = format!("{}/amistades", self.url_base());
         let resp = self.enviar_protegido(self.http.get(&url), token).await?;
         Self::leer_json(resp).await
     }
@@ -408,7 +515,7 @@ impl ClienteServidor {
         token: &str,
         usuario_id: &str,
     ) -> Result<AmistadRemota, ErrorValidacionDto> {
-        let url = format!("{}/amistades", self.url_base);
+        let url = format!("{}/amistades", self.url_base());
         let cuerpo = serde_json::json!({ "usuario_id": usuario_id });
         let resp = self
             .enviar_protegido(self.http.post(&url).json(&cuerpo), token)
@@ -425,7 +532,7 @@ impl ClienteServidor {
     ) -> Result<AmistadRemota, ErrorValidacionDto> {
         let url = format!(
             "{}/amistades/{}/respuesta",
-            self.url_base,
+            self.url_base(),
             Self::segmento_seguro(amistad_id)?
         );
         let cuerpo = serde_json::json!({ "aceptar": aceptar });
@@ -443,7 +550,7 @@ impl ClienteServidor {
     ) -> Result<(), ErrorValidacionDto> {
         let url = format!(
             "{}/amistades/{}",
-            self.url_base,
+            self.url_base(),
             Self::segmento_seguro(amistad_id)?
         );
         self.enviar_protegido(self.http.delete(&url), token).await?;
@@ -457,7 +564,7 @@ impl ClienteServidor {
         desde: i64,
     ) -> Result<CambiosResponseRemoto, ErrorValidacionDto> {
         let url = Url::parse_with_params(
-            &format!("{}/cambios", self.url_base),
+            &format!("{}/cambios", self.url_base()),
             &[("desde", desde.to_string().as_str()), ("limite", "100")],
         )
         .map_err(|_| Self::error_url())?;
@@ -469,38 +576,61 @@ impl ClienteServidor {
     // Ayudantes para las rutas protegidas
     // -----------------------------------------------------------------------
 
+    /// Envía una petición autenticada y conserva el código HTTP y causa en ErrorClienteHttp.
+    pub(super) async fn enviar_protegido_detallado(
+        &self,
+        peticion: RequestBuilder,
+        token: &str,
+    ) -> Result<Response, ErrorClienteHttp> {
+        let resp = peticion
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(Self::manejar_error_red_detallado)?;
+
+        let status = resp.status();
+        if status.is_success() {
+            Ok(resp)
+        } else {
+            Err(Self::mapear_error_protegido_detallado(status, resp).await)
+        }
+    }
+
     /// Envía una petición con el token (Authorization: Bearer) y traduce cualquier respuesta de error.
     pub(super) async fn enviar_protegido(
         &self,
         peticion: RequestBuilder,
         token: &str,
     ) -> Result<Response, ErrorValidacionDto> {
-        let resp = peticion
-            .bearer_auth(token)
-            .send()
+        self.enviar_protegido_detallado(peticion, token)
             .await
-            .map_err(Self::manejar_error_red)?;
+            .map_err(Into::into)
+    }
 
-        let status = resp.status();
-        if status.is_success() {
-            Ok(resp)
-        } else {
-            Err(Self::mapear_error_protegido(status, resp).await)
-        }
+    pub(super) async fn leer_json_detallado<T: DeserializeOwned>(
+        resp: Response,
+    ) -> Result<T, ErrorClienteHttp> {
+        let status = resp.status().as_u16();
+        resp.json::<T>().await.map_err(|e| {
+            eprintln!("[Servidor] Respuesta con formato inesperado: {}", e);
+            ErrorClienteHttp {
+                status: Some(status),
+                es_error_red: false,
+                es_deserializacion: true,
+                dto: ErrorValidacionDto {
+                    campo: "respuesta".into(),
+                    mensaje: "El servidor central respondió algo inesperado. Intenta nuevamente."
+                        .into(),
+                },
+            }
+        })
     }
 
     /// Lee la respuesta JSON del servidor; si no tiene la forma esperada, da un mensaje claro (el detalle queda en consola).
     pub(super) async fn leer_json<T: DeserializeOwned>(
         resp: Response,
     ) -> Result<T, ErrorValidacionDto> {
-        resp.json::<T>().await.map_err(|e| {
-            eprintln!("[Servidor] Respuesta con formato inesperado: {}", e);
-            ErrorValidacionDto {
-                campo: "servidor".into(),
-                mensaje: "El servidor central respondió algo inesperado. Intenta nuevamente."
-                    .into(),
-            }
-        })
+        Self::leer_json_detallado(resp).await.map_err(Into::into)
     }
 
     /// Los identificadores van dentro de la ruta: solo se aceptan letras, números y guiones (evita rutas manipuladas).
@@ -522,13 +652,21 @@ impl ClienteServidor {
         }
     }
 
-    /// Traduce los errores de las rutas protegidas al contrato { campo, mensaje } (RNF-18):
-    /// 401 → sesión vencida; 400, 403, 404 y 409 → el mensaje del servidor (ej. "Usuario no encontrado", "Ya son amigos").
-    async fn mapear_error_protegido(status: StatusCode, resp: Response) -> ErrorValidacionDto {
+    /// Traduce los errores de las rutas protegidas conservando el código HTTP y distinguiendo red vs HTTP.
+    async fn mapear_error_protegido_detallado(
+        status: StatusCode,
+        resp: Response,
+    ) -> ErrorClienteHttp {
+        let codigo = status.as_u16();
         if status == StatusCode::UNAUTHORIZED {
-            return ErrorValidacionDto {
-                campo: "sesion".into(),
-                mensaje: "Tu sesión venció, inicia sesión de nuevo".into(),
+            return ErrorClienteHttp {
+                status: Some(codigo),
+                es_error_red: false,
+                es_deserializacion: false,
+                dto: ErrorValidacionDto {
+                    campo: "sesion".into(),
+                    mensaje: "Tu sesión venció, inicia sesión de nuevo".into(),
+                },
             };
         }
 
@@ -537,24 +675,54 @@ impl ClienteServidor {
         let campo = cuerpo.and_then(|c| c.campo);
 
         let (campo_por_defecto, mensaje_por_defecto) = match status {
-            StatusCode::BAD_REQUEST => ("formulario", "Los datos enviados no son válidos."),
+            StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
+                ("formulario", "Los datos enviados no son válidos.")
+            }
             StatusCode::FORBIDDEN => ("permiso", "No tienes permiso para hacer esto."),
             StatusCode::NOT_FOUND => ("no_encontrado", "No se encontró lo que buscabas."),
             StatusCode::CONFLICT => ("conflicto", "Esta acción ya no se puede realizar."),
-            _ => {
-                eprintln!("[Servidor] Respuesta inesperada HTTP {}", status.as_u16());
-                return ErrorValidacionDto {
-                    campo: "servidor".into(),
-                    mensaje:
-                        "El servidor central no pudo completar la solicitud. Intenta nuevamente."
-                            .into(),
+            StatusCode::TOO_MANY_REQUESTS => (
+                "limite",
+                "Demasiadas solicitudes al servidor central. Intenta en unos segundos.",
+            ),
+            s if s.is_server_error() => {
+                eprintln!("[Servidor] Respuesta de error HTTP {}", codigo);
+                return ErrorClienteHttp {
+                    status: Some(codigo),
+                    es_error_red: false,
+                    es_deserializacion: false,
+                    dto: ErrorValidacionDto {
+                        campo: campo.unwrap_or_else(|| "error_servidor".into()),
+                        mensaje: mensaje.unwrap_or_else(|| {
+                            "El servidor central no pudo completar la solicitud. Intenta nuevamente."
+                                .into()
+                        }),
+                    },
                 };
+            }
+            _ => {
+                eprintln!("[Servidor] Respuesta inesperada HTTP {}", codigo);
+                ("http", "El servidor central devolvió un error inesperado.")
             }
         };
 
-        ErrorValidacionDto {
-            campo: campo.unwrap_or_else(|| campo_por_defecto.into()),
-            mensaje: mensaje.unwrap_or_else(|| mensaje_por_defecto.into()),
+        ErrorClienteHttp {
+            status: Some(codigo),
+            es_error_red: false,
+            es_deserializacion: false,
+            dto: ErrorValidacionDto {
+                campo: campo.unwrap_or_else(|| campo_por_defecto.into()),
+                mensaje: mensaje.unwrap_or_else(|| mensaje_por_defecto.into()),
+            },
+        }
+    }
+
+    fn manejar_error_red_detallado(err: reqwest::Error) -> ErrorClienteHttp {
+        ErrorClienteHttp {
+            status: None,
+            es_error_red: true,
+            es_deserializacion: false,
+            dto: Self::manejar_error_red(err),
         }
     }
 
@@ -573,51 +741,48 @@ impl ClienteServidor {
         }
     }
 
-    /// Traduce códigos HTTP 400 y 409 al contrato ErrorValidacionDto { campo, mensaje } (RNF-18).
+    /// Traduce códigos HTTP al contrato ErrorValidacionDto { campo, mensaje } preservando mensajes del servidor (RNF-18, MI-28).
     async fn mapear_error_respuesta(
         status: StatusCode,
         resp: reqwest::Response,
     ) -> ErrorValidacionDto {
         let err_body = resp.json::<ErrorServidorRemoto>().await.ok();
+        let (campo_body, mensaje_body) = match err_body {
+            Some(err) => (err.campo, err.mensaje),
+            None => (None, None),
+        };
+        let extra = |campo_defecto: &str, msg_defecto: &str| ErrorValidacionDto {
+            campo: campo_body.unwrap_or_else(|| campo_defecto.into()),
+            mensaje: mensaje_body.unwrap_or_else(|| msg_defecto.into()),
+        };
+
         match status {
-            StatusCode::BAD_REQUEST => {
-                if let Some(err) = err_body {
-                    ErrorValidacionDto {
-                        campo: err.campo.unwrap_or_else(|| "formulario".into()),
-                        mensaje: err
-                            .mensaje
-                            .unwrap_or_else(|| "Datos de formulario inválidos".into()),
-                    }
-                } else {
-                    ErrorValidacionDto {
-                        campo: "formulario".into(),
-                        mensaje: "Datos de formulario inválidos".into(),
-                    }
-                }
-            }
-            StatusCode::CONFLICT => {
-                if let Some(err) = err_body {
-                    ErrorValidacionDto {
-                        campo: err.campo.unwrap_or_else(|| "formulario".into()),
-                        mensaje: err
-                            .mensaje
-                            .unwrap_or_else(|| "El usuario o correo ya está registrado".into()),
-                    }
-                } else {
-                    ErrorValidacionDto {
-                        campo: "formulario".into(),
-                        mensaje: "El usuario o correo ya está registrado".into(),
-                    }
-                }
+            StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
+                extra("formulario", "Datos de formulario inválidos")
             }
             StatusCode::UNAUTHORIZED => ErrorValidacionDto {
                 campo: "credenciales".into(),
                 mensaje: "Correo o contraseña incorrectos.".into(),
             },
-            _ => ErrorValidacionDto {
-                campo: "servidor".into(),
-                mensaje: format!("Error del servidor central (HTTP {})", status.as_u16()),
-            },
+            StatusCode::FORBIDDEN => {
+                extra("permiso", "No tienes permiso para realizar esta acción.")
+            }
+            StatusCode::NOT_FOUND => {
+                extra("no_encontrado", "No se encontró el recurso solicitado.")
+            }
+            StatusCode::CONFLICT => extra("formulario", "El usuario o correo ya está registrado"),
+            StatusCode::TOO_MANY_REQUESTS => extra(
+                "limite",
+                "Demasiadas solicitudes. Intenta nuevamente en unos segundos.",
+            ),
+            s if s.is_server_error() => extra(
+                "error_servidor",
+                &format!("Error del servidor central (HTTP {})", status.as_u16()),
+            ),
+            _ => extra(
+                "http",
+                &format!("Error del servidor central (HTTP {})", status.as_u16()),
+            ),
         }
     }
 }
@@ -790,7 +955,22 @@ mod tests {
         assert!(validar_url_https_produccion("https://cuentas.onrender.com").is_ok());
         assert!(validar_url_https_produccion("http://cuentas.onrender.com").is_err());
         assert!(validar_url_https_produccion("https://localhost:3000").is_err());
+        assert!(validar_url_https_produccion("https://sub.localhost:3000").is_err());
         assert!(validar_url_https_produccion("https://127.0.0.1").is_err());
+        assert!(validar_url_https_produccion("https://[::1]:3000").is_err());
+        assert!(validar_url_https_produccion("https://0.0.0.0:3000").is_err());
+        assert!(validar_url_https_produccion("no-es-url").is_err());
+    }
+
+    #[test]
+    fn test_establecer_url_base_en_runtime() {
+        let cliente = ClienteServidor::nuevo("http://127.0.0.1:3000".into());
+        let actualizada = cliente
+            .establecer_url_base("https://api.ejemplo.com///")
+            .unwrap();
+        assert_eq!(actualizada, "https://api.ejemplo.com");
+        assert_eq!(cliente.url_base(), "https://api.ejemplo.com");
+        assert!(cliente.establecer_url_base("ftp://invalido.com").is_err());
     }
 
     #[test]

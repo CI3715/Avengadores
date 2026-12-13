@@ -35,13 +35,22 @@ Las operaciones SQLite de los handlers se ejecutan en `spawn_blocking`.
 La conexión compartida sigue protegida por un mutex; esto no equivale a un
 pool de conexiones ni elimina la serialización de las escrituras.
 
+```mermaid
+flowchart TB
+    LIB["tauri-app/src-tauri/src/lib.rs\n(Adaptador Conductor IPC)"] --> UC["crates/aplicacion\n(Casos de Uso + DTOs)"]
+    UC --> DOM["crates/dominio\n(Entidades, Invariantes, EventoLibro, CRDT)"]
+    UC --> PORTS["crates/aplicacion/puertos\n(Traits: RepositorioLibro, Reloj, GeneradorId,\nCifradorRespaldo, TransporteSincronizacion)"]
+    INFRA["crates/infraestructura\n(RepositorioSqlite, CifradorXChaCha20)"] -.->|"implementa"| PORTS
+    ADAPT["tauri-app/src-tauri/src/adaptadores\n(TransporteCarpeta, TransporteGit)"] -.->|"implementa"| PORTS
+```
+
 ## Amistades e invitación a grupo
 
 ```mermaid
 sequenceDiagram
     actor A as Usuario A
     actor B as Usuario B
-    participant S as Servidor
+    participant S as server_cc (Axum)
     A->>S: GET /usuarios?usuario=nombre_exacto
     S-->>A: Perfil público sin correo
     A->>S: POST /amistades con usuario_id de B
@@ -52,7 +61,7 @@ sequenceDiagram
     S-->>A: 201 grupo y precisión decimal
     A->>S: POST /grupos/{id}/miembros con usuario_id de B
     B->>S: POST /grupos/{id}/miembros/yo/respuesta con aceptar=true
-    S-->>B: 200 miembro aceptado
+    S-->>B: 200 miembro aceptado (puede recibir cuotas en su libro)
 ```
 
 Las invitaciones de amistad se comprueban y escriben en una transacción.

@@ -343,7 +343,8 @@ fn paridad_exacta_rust_vs_python_en_libro_complejo_y_tasas_faltantes() {
         })
         .expect("gasto USD");
 
-    CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &gen, "pc-audit")
+    let reloj_28 = RelojConfigurable::desde_iso("2026-11-28T12:00:00Z");
+    CorregirMovimientoUseCase::nuevo(&mut repo, &reloj_28, &gen, "pc-audit")
         .ejecutar(CorregirMovimientoCmd {
             cuenta_id: cta_usd.id.clone(),
             movimiento_original_id: gasto_usd.id,
@@ -367,7 +368,8 @@ fn paridad_exacta_rust_vs_python_en_libro_complejo_y_tasas_faltantes() {
         })
         .expect("gasto VES");
 
-    CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &gen, "pc-audit")
+    let reloj_28 = RelojConfigurable::desde_iso("2026-11-28T12:00:00Z");
+    CorregirMovimientoUseCase::nuevo(&mut repo, &reloj_28, &gen, "pc-audit")
         .ejecutar(CorregirMovimientoCmd {
             cuenta_id: cta_ves.id.clone(),
             movimiento_original_id: gasto_ves_diferido.id,

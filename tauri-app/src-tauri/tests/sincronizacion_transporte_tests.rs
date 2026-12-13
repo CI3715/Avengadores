@@ -1,50 +1,28 @@
-use aplicacion::puertos::TransporteSincronizacion;
+use aplicacion::puertos::{RepositorioLibro, TransporteSincronizacion};
 use chrono::Utc;
 use dominio::{
     CodigoMoneda, CuentaCreada, EventoLibro, Monto, MovimientoRegistrado, TipoCuenta,
     TipoMovimiento,
 };
+use infraestructura::RepositorioSqlite;
 use rusqlite::Connection;
 use std::fs;
 use tauri_app_lib::adaptadores::{TransporteCarpetaCompartida, TransporteGit};
 use tauri_app_lib::sincronizacion::{inicializar_tablas_locales, OrquestadorSincronizacion};
 
-fn crear_db_en_memoria(_dispositivo_id: &str) -> Connection {
+fn crear_db_en_memoria(_dispositivo_id: &str) -> (RepositorioSqlite, Connection) {
+    let repo = RepositorioSqlite::abrir_en_memoria().unwrap();
     let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS eventos_libro (
-            id TEXT PRIMARY KEY,
-            tipo TEXT NOT NULL,
-            timestamp TEXT NOT NULL,
-            dispositivo_origen TEXT NOT NULL,
-            payload TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_eventos_timestamp ON eventos_libro (timestamp);",
-    )
-    .unwrap();
     inicializar_tablas_locales(&conn).unwrap();
-    conn
+    (repo, conn)
 }
 
-fn insertar_evento_prueba(conn: &Connection, evento: &EventoLibro) {
-    let id_str = evento.id().to_string();
-    let tipo_str = evento.tipo_str();
-    let timestamp_str = evento.timestamp().to_rfc3339();
-    let dispositivo = evento.dispositivo_origen();
-    let payload_json = serde_json::to_string(evento).unwrap();
-
-    conn.execute(
-        "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO NOTHING;",
-        rusqlite::params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
-    )
-    .unwrap();
+fn insertar_evento_prueba(repo: &mut RepositorioSqlite, evento: &EventoLibro) {
+    repo.guardar_evento(evento).unwrap();
 }
 
-fn contar_eventos(conn: &Connection) -> usize {
-    conn.query_row("SELECT COUNT(*) FROM eventos_libro", [], |r| r.get(0))
-        .unwrap()
+fn contar_eventos(repo: &RepositorioSqlite) -> usize {
+    repo.listar_eventos().unwrap().len()
 }
 
 // ---------------------------------------------------------------------------
@@ -153,14 +131,14 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
         std::env::temp_dir().join(format!("cc_sync_medio_{}", uuid::Uuid::new_v4()));
 
     // Instancia 1: Laptop de Beto
-    let conn_laptop = crear_db_en_memoria("laptop");
+    let (mut repo_laptop, conn_laptop) = crear_db_en_memoria("laptop");
     let transporte_laptop = TransporteCarpetaCompartida::nuevo(&carpeta_compartida, "laptop");
     let frase_paso = Some("clave_secreta_12_caracteres".to_string());
     let orquestador_laptop =
         OrquestadorSincronizacion::nuevo(transporte_laptop, "laptop", frase_paso.clone());
 
     // Instancia 2: Teléfono de Beto
-    let conn_telefono = crear_db_en_memoria("telefono");
+    let (mut repo_telefono, conn_telefono) = crear_db_en_memoria("telefono");
     let transporte_telefono = TransporteCarpetaCompartida::nuevo(&carpeta_compartida, "telefono");
     let orquestador_telefono =
         OrquestadorSincronizacion::nuevo(transporte_telefono, "telefono", frase_paso.clone());
@@ -178,7 +156,7 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
         timestamp: Utc::now(),
         dispositivo_origen: "laptop".to_string(),
     });
-    insertar_evento_prueba(&conn_laptop, &ev_cuenta);
+    insertar_evento_prueba(&mut repo_laptop, &ev_cuenta);
 
     // 2. Laptop registra un gasto de 20.00
     let ev_gasto_laptop = EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
@@ -195,7 +173,7 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
         timestamp: Utc::now(),
         dispositivo_origen: "laptop".to_string(),
     });
-    insertar_evento_prueba(&conn_laptop, &ev_gasto_laptop);
+    insertar_evento_prueba(&mut repo_laptop, &ev_gasto_laptop);
 
     // 3. Teléfono (sin conexión) registra un ingreso de 50.00
     let ev_ingreso_tel = EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
@@ -212,34 +190,40 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
         timestamp: Utc::now(),
         dispositivo_origen: "telefono".to_string(),
     });
-    insertar_evento_prueba(&conn_telefono, &ev_ingreso_tel);
+    insertar_evento_prueba(&mut repo_telefono, &ev_ingreso_tel);
 
-    assert_eq!(contar_eventos(&conn_laptop), 2);
-    assert_eq!(contar_eventos(&conn_telefono), 1);
+    assert_eq!(contar_eventos(&repo_laptop), 2);
+    assert_eq!(contar_eventos(&repo_telefono), 1);
 
     // 4. Laptop sincroniza (envía 2 eventos a la carpeta)
-    let informe_laptop_1 = orquestador_laptop.sincronizar_ahora(&conn_laptop).unwrap();
+    let informe_laptop_1 = orquestador_laptop
+        .sincronizar_ahora(&mut repo_laptop, &conn_laptop)
+        .unwrap();
     assert_eq!(informe_laptop_1.enviados, 2);
     assert_eq!(informe_laptop_1.recibidos, 0);
 
     // 5. Teléfono sincroniza (envía 1 evento y recibe los 2 de la laptop)
     let informe_tel_1 = orquestador_telefono
-        .sincronizar_ahora(&conn_telefono)
+        .sincronizar_ahora(&mut repo_telefono, &conn_telefono)
         .unwrap();
     assert_eq!(informe_tel_1.enviados, 1);
     assert_eq!(informe_tel_1.recibidos, 2);
-    assert_eq!(contar_eventos(&conn_telefono), 3);
+    assert_eq!(contar_eventos(&repo_telefono), 3);
 
     // 6. Laptop sincroniza nuevamente (recibe el 1 del teléfono)
-    let informe_laptop_2 = orquestador_laptop.sincronizar_ahora(&conn_laptop).unwrap();
+    let informe_laptop_2 = orquestador_laptop
+        .sincronizar_ahora(&mut repo_laptop, &conn_laptop)
+        .unwrap();
     assert_eq!(informe_laptop_2.enviados, 0);
     assert_eq!(informe_laptop_2.recibidos, 1);
-    assert_eq!(contar_eventos(&conn_laptop), 3);
+    assert_eq!(contar_eventos(&repo_laptop), 3);
 
     // 7. Ambos vuelven a sincronizar sin cambios nuevos -> 0 enviados, 0 recibidos
-    let sincro_vacia_lap = orquestador_laptop.sincronizar_ahora(&conn_laptop).unwrap();
+    let sincro_vacia_lap = orquestador_laptop
+        .sincronizar_ahora(&mut repo_laptop, &conn_laptop)
+        .unwrap();
     let sincro_vacia_tel = orquestador_telefono
-        .sincronizar_ahora(&conn_telefono)
+        .sincronizar_ahora(&mut repo_telefono, &conn_telefono)
         .unwrap();
     assert_eq!(sincro_vacia_lap.enviados, 0);
     assert_eq!(sincro_vacia_lap.recibidos, 0);
@@ -247,7 +231,7 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
     assert_eq!(sincro_vacia_tel.recibidos, 0);
 
     // Ambos dispositivos tienen exactamente el mismo número de eventos (3)
-    assert_eq!(contar_eventos(&conn_laptop), contar_eventos(&conn_telefono));
+    assert_eq!(contar_eventos(&repo_laptop), contar_eventos(&repo_telefono));
 
     let _ = fs::remove_dir_all(&carpeta_compartida);
 }
@@ -259,7 +243,7 @@ fn test_simulacion_multidispositivo_convergencia_bidireccional() {
 #[test]
 fn test_auditoria_cifrado_y_cero_fuga_en_archivos() {
     let temp_dir = std::env::temp_dir().join(format!("cc_audit_cifrado_{}", uuid::Uuid::new_v4()));
-    let conn = crear_db_en_memoria("laptop");
+    let (mut repo, conn) = crear_db_en_memoria("laptop");
     let transporte = TransporteCarpetaCompartida::nuevo(&temp_dir, "laptop");
     let frase = Some("SuperClaveSegura2026!".to_string());
     let orquestador = OrquestadorSincronizacion::nuevo(transporte.clone(), "laptop", frase);
@@ -276,10 +260,10 @@ fn test_auditoria_cifrado_y_cero_fuga_en_archivos() {
         timestamp: Utc::now(),
         dispositivo_origen: "laptop".to_string(),
     });
-    insertar_evento_prueba(&conn, &ev);
+    insertar_evento_prueba(&mut repo, &ev);
 
     // Sincronizar (escribe el archivo cifrado)
-    orquestador.sincronizar_ahora(&conn).unwrap();
+    orquestador.sincronizar_ahora(&mut repo, &conn).unwrap();
 
     // Leer el archivo en bruto del disco
     let lotes = transporte.listar_lotes_dispositivo("laptop").unwrap();
@@ -297,11 +281,54 @@ fn test_auditoria_cifrado_y_cero_fuga_en_archivos() {
     // 3. Intento de descifrar con contraseña incorrecta debe fallar
     let orquestador_intruso =
         OrquestadorSincronizacion::nuevo(transporte, "espia", Some("clave_equivocada".to_string()));
-    let conn_espia = crear_db_en_memoria("espia");
-    let err = orquestador_intruso.sincronizar_ahora(&conn_espia);
+    let (mut repo_espia, conn_espia) = crear_db_en_memoria("espia");
+    let err = orquestador_intruso.sincronizar_ahora(&mut repo_espia, &conn_espia);
     assert!(
         err.is_err(),
         "Descifrar con clave incorrecta debe ser rechazado tajantemente"
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_aislamiento_lote_remoto_corrupto_no_bloquea_publicacion() {
+    let temp_dir = std::env::temp_dir().join(format!("cc_aisla_corrupto_{}", uuid::Uuid::new_v4()));
+    let (mut repo_local, conn_local) = crear_db_en_memoria("disp_local");
+    let transporte_remoto = TransporteCarpetaCompartida::nuevo(&temp_dir, "disp_corrupto");
+    transporte_remoto
+        .escribir_lote("lote_corrupto", b"NO_ES_CCBK_VALIDO")
+        .unwrap();
+
+    let ev_local = EventoLibro::CuentaCreada(CuentaCreada {
+        id: uuid::Uuid::new_v4(),
+        cuenta_id: uuid::Uuid::new_v4(),
+        nombre: "Efectivo Local".into(),
+        tipo: TipoCuenta::Efectivo,
+        moneda: CodigoMoneda::USD,
+        saldo_inicial: rust_decimal::Decimal::new(5000, 2),
+        fecha_contable: None,
+        timestamp: Utc::now(),
+        dispositivo_origen: "disp_local".into(),
+    });
+    insertar_evento_prueba(&mut repo_local, &ev_local);
+
+    let transporte_local = TransporteCarpetaCompartida::nuevo(&temp_dir, "disp_local");
+    let orq = OrquestadorSincronizacion::nuevo(
+        transporte_local.clone(),
+        "disp_local",
+        Some("clave_segura_de_prueba".into()),
+    );
+    let informe = orq.sincronizar_ahora(&mut repo_local, &conn_local).unwrap();
+    assert_eq!(informe.rechazados, 1);
+    assert_eq!(informe.enviados, 1);
+    assert!(!informe.motivo_rechazos.is_empty());
+    assert_eq!(
+        transporte_local
+            .listar_lotes_dispositivo("disp_local")
+            .unwrap()
+            .len(),
+        1
     );
 
     let _ = fs::remove_dir_all(&temp_dir);

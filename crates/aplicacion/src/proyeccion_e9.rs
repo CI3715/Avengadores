@@ -67,8 +67,12 @@ pub fn proyectar_categorias(eventos: &[EventoLibro]) -> Vec<CategoriaProyectada>
         .collect();
 
     let mut categorias_con_uso: HashSet<String> = HashSet::new();
+    let mut eventos_vistos: HashSet<uuid::Uuid> = HashSet::new();
 
     for evento in &ordenados {
+        if !eventos_vistos.insert(evento.id()) {
+            continue;
+        }
         match evento {
             EventoLibro::CategoriaCreada(e) => {
                 let padre_archivado = e
@@ -101,7 +105,18 @@ pub fn proyectar_categorias(eventos: &[EventoLibro]) -> Vec<CategoriaProyectada>
                 }
             }
             EventoLibro::CategoriaEliminada(e) => {
-                categorias.retain(|c| c.id != e.categoria_id);
+                let tiene_hijas = categorias
+                    .iter()
+                    .any(|c| c.padre_id.as_deref() == Some(e.categoria_id.as_str()));
+                if categorias_con_uso.contains(&e.categoria_id) || tiene_hijas {
+                    for cat in &mut categorias {
+                        if cat.id == e.categoria_id {
+                            cat.archivada = true;
+                        }
+                    }
+                } else {
+                    categorias.retain(|c| c.id != e.categoria_id);
+                }
             }
             EventoLibro::MovimientoRegistrado(e) => {
                 categorias_con_uso.insert(e.categoria_id.clone());
@@ -165,13 +180,32 @@ pub fn proyectar_presupuesto_vigente(
     let mut ordenados = eventos.to_vec();
     ordenar_eventos_canonicamente(&mut ordenados);
 
-    let mut vigente: Option<PresupuestoVigente> = None;
-
-    for evento in &ordenados {
+    let mut vistos = HashSet::new();
+    let mut eventos_presupuesto: Vec<(&str, usize, &EventoLibro)> = Vec::new();
+    for (idx, evento) in ordenados.iter().enumerate() {
+        if !vistos.insert(evento.id()) {
+            continue;
+        }
         match evento {
             EventoLibro::PresupuestoDefinido(e)
                 if e.categoria_id == categoria_id && e.anio_mes.as_str() <= anio_mes =>
             {
+                eventos_presupuesto.push((e.anio_mes.as_str(), idx, evento));
+            }
+            EventoLibro::PresupuestoQuitado(e)
+                if e.categoria_id == categoria_id && e.anio_mes.as_str() <= anio_mes =>
+            {
+                eventos_presupuesto.push((e.anio_mes.as_str(), idx, evento));
+            }
+            _ => {}
+        }
+    }
+    eventos_presupuesto.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut vigente: Option<PresupuestoVigente> = None;
+    for (_, _, evento) in eventos_presupuesto {
+        match evento {
+            EventoLibro::PresupuestoDefinido(e) => {
                 vigente = Some(PresupuestoVigente {
                     categoria_id: e.categoria_id.clone(),
                     monto_limite: e.monto_limite,
@@ -180,9 +214,7 @@ pub fn proyectar_presupuesto_vigente(
                     anio_mes_inicio: e.anio_mes.clone(),
                 });
             }
-            EventoLibro::PresupuestoQuitado(e)
-                if e.categoria_id == categoria_id && e.anio_mes.as_str() <= anio_mes =>
-            {
+            EventoLibro::PresupuestoQuitado(_) => {
                 vigente = None;
             }
             _ => {}
@@ -201,11 +233,28 @@ pub fn proyectar_presupuestos_mes(
     let mut ordenados = eventos.to_vec();
     ordenar_eventos_canonicamente(&mut ordenados);
 
-    let mut por_categoria: BTreeMap<String, Option<PresupuestoVigente>> = BTreeMap::new();
-
-    for evento in &ordenados {
+    let mut vistos = HashSet::new();
+    let mut eventos_presupuesto: Vec<(&str, usize, &EventoLibro)> = Vec::new();
+    for (idx, evento) in ordenados.iter().enumerate() {
+        if !vistos.insert(evento.id()) {
+            continue;
+        }
         match evento {
             EventoLibro::PresupuestoDefinido(e) if e.anio_mes.as_str() <= anio_mes => {
+                eventos_presupuesto.push((e.anio_mes.as_str(), idx, evento));
+            }
+            EventoLibro::PresupuestoQuitado(e) if e.anio_mes.as_str() <= anio_mes => {
+                eventos_presupuesto.push((e.anio_mes.as_str(), idx, evento));
+            }
+            _ => {}
+        }
+    }
+    eventos_presupuesto.sort_by(|a, b| a.0.cmp(b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut por_categoria: BTreeMap<String, Option<PresupuestoVigente>> = BTreeMap::new();
+    for (_, _, evento) in eventos_presupuesto {
+        match evento {
+            EventoLibro::PresupuestoDefinido(e) => {
                 por_categoria.insert(
                     e.categoria_id.clone(),
                     Some(PresupuestoVigente {
@@ -217,7 +266,7 @@ pub fn proyectar_presupuestos_mes(
                     }),
                 );
             }
-            EventoLibro::PresupuestoQuitado(e) if e.anio_mes.as_str() <= anio_mes => {
+            EventoLibro::PresupuestoQuitado(e) => {
                 por_categoria.insert(e.categoria_id.clone(), None);
             }
             _ => {}

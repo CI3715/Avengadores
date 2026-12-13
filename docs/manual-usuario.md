@@ -12,8 +12,6 @@
 - **Gasto por categoría.** Consulta el total por fechas y cuenta. El informe distingue el gasto directo del gasto que incluye subcategorías y muestra las tasas faltantes.
 - **Sugerencias.** Al escribir la nota de un gasto manual, puedes aceptar la categoría sugerida o elegir otra. El motivo aparece debajo del selector.
 
-Consulta también [la guía de la Entrega 9](frontend-entrega-9.md).
-
 ## 2. Cómo Compartir un Grupo y Sincronizar Cuotas
 1. Inicia sesión o regístrate en la pestaña de **Cuenta / Servidor**.
 2. Agrega amigos buscando por su **nombre de usuario exacto** y espera a que acepten tu solicitud.

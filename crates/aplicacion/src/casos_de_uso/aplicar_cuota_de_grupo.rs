@@ -87,6 +87,7 @@ where
             return Err(validacion("usuario_id", "El usuario es obligatorio"));
         }
 
+        let usuario_id = usuario_id.trim();
         let mut registrados = self.repo.eventos_servidor_aplicados(usuario_id)?;
         let eventos = self.repo.listar_eventos()?;
         let categorias = proyectar_categorias(&eventos);
@@ -94,7 +95,7 @@ where
         let mut duplicados_ignorados = 0;
 
         for cuota in cuotas {
-            if cuota.usuario_id != usuario_id {
+            if cuota.usuario_id.trim() != usuario_id {
                 return Err(validacion(
                     "usuario_id",
                     "La cuota pertenece a otro usuario",
@@ -149,6 +150,12 @@ where
                             "La categoría seleccionada para el grupo no existe",
                         )
                     })?;
+                    if cat.archivada {
+                        return Err(validacion(
+                            "categoria_id",
+                            "La categoría seleccionada para el grupo está archivada",
+                        ));
+                    }
                     if cat.tipo != TipoCategoria::Gasto {
                         return Err(validacion(
                             "categoria_id",

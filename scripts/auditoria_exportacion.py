@@ -28,7 +28,7 @@ CONTEXTO_DECIMAL = Context(prec=34, rounding=ROUND_HALF_EVEN)
 
 TIPOS_CUENTA_VALIDOS = {"Efectivo", "Banco", "BilleteraDigital"}
 TIPOS_MOVIMIENTO_VALIDOS = {"Ingreso", "Gasto"}
-TIPOS_CATEGORIA_VALIDOS = {"Ingreso", "Gasto"}
+TIPOS_CATEGORIA_VALIDOS = {"ingreso", "gasto"}
 
 CATALOGO_BASE: dict[str, dict[str, Any]] = {
     "VES": {"codigo": "VES", "nombre": "Bolívar", "simbolo": "Bs.", "decimales": 2},
@@ -179,14 +179,17 @@ def _validar_y_normalizar_evento(linea: str, numero_linea: int) -> EventoNormali
             raise AuditoriaError(f"{contexto}: tipo de cuenta inválido '{tipo_cuenta}'.")
         moneda = _parse_str(datos, "moneda", contexto)
         saldo_inicial = _parse_decimal(datos.get("saldo_inicial"), "saldo_inicial", contexto)
+        fecha_contable_raw = datos.get("fecha_contable")
+        fecha_contable = _parse_fecha(fecha_contable_raw, "fecha_contable", contexto) if fecha_contable_raw is not None else None
         normalizados = {
             "cuenta_id": cuenta_id,
             "nombre": nombre,
             "tipo": tipo_cuenta,
             "moneda": moneda,
             "saldo_inicial": saldo_inicial,
+            "fecha_contable": fecha_contable,
         }
-        clave = (tipo, id_uuid, cuenta_id, nombre, tipo_cuenta, moneda, saldo_inicial, ts_utc, dispositivo)
+        clave = (tipo, id_uuid, cuenta_id, nombre, tipo_cuenta, moneda, saldo_inicial, fecha_contable, ts_utc, dispositivo)
 
     elif tipo == "MovimientoRegistrado":
         cuenta_id = _parse_uuid(datos.get("cuenta_id"), "cuenta_id", contexto)
@@ -245,6 +248,7 @@ def _validar_y_normalizar_evento(linea: str, numero_linea: int) -> EventoNormali
         descripcion = _parse_str(datos, "descripcion", contexto)
         fecha = _parse_fecha(datos.get("fecha"), "fecha", contexto)
         incluye_redondeo = _parse_bool(datos, "incluye_redondeo", contexto)
+        categoria_id = _parse_str_opcional(datos, "categoria_id", contexto)
         normalizados = {
             "evento_servidor_id": evento_srv,
             "grupo_id": grupo_id,
@@ -252,13 +256,14 @@ def _validar_y_normalizar_evento(linea: str, numero_linea: int) -> EventoNormali
             "cuenta_id": cuenta_id,
             "cantidad": cantidad,
             "moneda": moneda,
+            "categoria_id": categoria_id,
             "descripcion": descripcion,
             "fecha": fecha,
             "incluye_redondeo": incluye_redondeo,
         }
         clave = (
             tipo, id_uuid, evento_srv, grupo_id, gasto_id, cuenta_id,
-            cantidad, moneda, descripcion, fecha, incluye_redondeo, ts_utc, dispositivo,
+            cantidad, moneda, categoria_id, descripcion, fecha, incluye_redondeo, ts_utc, dispositivo,
         )
 
     elif tipo == "MonedaCreada":
@@ -303,11 +308,49 @@ def _validar_y_normalizar_evento(linea: str, numero_linea: int) -> EventoNormali
 
     elif tipo == "CategoriaCreada":
         nombre = _parse_str(datos, "nombre", contexto)
-        tipo_cat = datos.get("tipo", "Gasto")
+        tipo_cat = datos.get("tipo", "gasto")
         if not isinstance(tipo_cat, str) or tipo_cat not in TIPOS_CATEGORIA_VALIDOS:
             raise AuditoriaError(f"{contexto}: tipo de categoría inválido '{tipo_cat}'.")
-        normalizados = {"nombre": nombre, "tipo": tipo_cat}
-        clave = (tipo, id_uuid, nombre, tipo_cat, ts_utc, dispositivo)
+        padre_id = _parse_str_opcional(datos, "padre_id", contexto)
+        normalizados = {"nombre": nombre, "tipo": tipo_cat, "padre_id": padre_id}
+        clave = (tipo, id_uuid, nombre, tipo_cat, padre_id, ts_utc, dispositivo)
+
+    elif tipo == "CategoriaRenombrada":
+        categoria_id = _parse_str(datos, "categoria_id", contexto)
+        nuevo_nombre = _parse_str(datos, "nuevo_nombre", contexto)
+        normalizados = {"categoria_id": categoria_id, "nuevo_nombre": nuevo_nombre}
+        clave = (tipo, id_uuid, categoria_id, nuevo_nombre, ts_utc, dispositivo)
+
+    elif tipo == "CategoriaArchivada":
+        categoria_id = _parse_str(datos, "categoria_id", contexto)
+        normalizados = {"categoria_id": categoria_id}
+        clave = (tipo, id_uuid, categoria_id, ts_utc, dispositivo)
+
+    elif tipo == "CategoriaEliminada":
+        categoria_id = _parse_str(datos, "categoria_id", contexto)
+        normalizados = {"categoria_id": categoria_id}
+        clave = (tipo, id_uuid, categoria_id, ts_utc, dispositivo)
+
+    elif tipo == "PresupuestoDefinido":
+        categoria_id = _parse_str(datos, "categoria_id", contexto)
+        monto_limite = _parse_decimal(datos.get("monto_limite"), "monto_limite", contexto)
+        moneda = _parse_str(datos, "moneda", contexto)
+        umbral = _parse_int(datos, "umbral_porcentaje", contexto)
+        anio_mes = _parse_str(datos, "anio_mes", contexto)
+        normalizados = {
+            "categoria_id": categoria_id,
+            "monto_limite": monto_limite,
+            "moneda": moneda,
+            "umbral_porcentaje": umbral,
+            "anio_mes": anio_mes,
+        }
+        clave = (tipo, id_uuid, categoria_id, monto_limite, moneda, umbral, anio_mes, ts_utc, dispositivo)
+
+    elif tipo == "PresupuestoQuitado":
+        categoria_id = _parse_str(datos, "categoria_id", contexto)
+        anio_mes = _parse_str(datos, "anio_mes", contexto)
+        normalizados = {"categoria_id": categoria_id, "anio_mes": anio_mes}
+        clave = (tipo, id_uuid, categoria_id, anio_mes, ts_utc, dispositivo)
 
     else:
         raise AuditoriaError(f"{contexto}: variante de evento desconocida '{tipo}'.")
@@ -458,7 +501,8 @@ def reconstruir_patrimonio(
 
     for ev in eventos:
         if ev.tipo_evento == "CuentaCreada":
-            if ev.timestamp_utc.date() <= fecha_corte:
+            fecha_alta = ev.datos["fecha_contable"] if ev.datos.get("fecha_contable") is not None else ev.timestamp_utc.date()
+            if fecha_alta <= fecha_corte:
                 cuenta_id = ev.datos["cuenta_id"]
                 if cuenta_id in cuentas:
                     raise AuditoriaError("Cuenta creada más de una vez.")
