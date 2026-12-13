@@ -11,6 +11,7 @@ import type {
   TipoDestinoSincronizacionPersonal,
 } from "../../tipos/sincronizacionPersonal";
 import { esUrlGitValida } from "../../utilidades/destinoSincronizacionPersonal";
+import { mensajeContrasenaRespaldo } from "../../utilidades/mensajesRespaldo";
 import SelectorRuta from "./SelectorRuta";
 import { validarContrasenaNueva } from "./validarContrasenaNueva";
 
@@ -97,13 +98,13 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
       });
       onCerrar();
     } catch (e) {
-      const { campo } = e as ErrorApp;
-      if (campo === "ruta_destino") {
-        setErrores({ ruta_destino: "No se pudo guardar esa ruta. Elige otra carpeta." });
-      } else if (campo === "url_git" || campo === "rama_git") {
-        setErrores({ [campo]: "Revisa este campo del repositorio." });
-      } else if (campo === "frase_paso" || campo === "credenciales_git") {
-        setErrores({ [campo]: "No se pudo guardar este dato. Revísalo e intenta de nuevo." });
+      const { campo, mensaje } = e as ErrorApp;
+      if (campo === "ruta_destino" || (esGit && (campo === "url_git" || campo === "rama_git"))) {
+        setErrores({ [campo]: mensaje });
+      } else if (campo === "frase_paso" || campo === "frase_de_paso") {
+        setErrores({ [fraseGuardada ? "general" : "frase_paso"]: mensajeContrasenaRespaldo(mensaje, "No se pudo guardar la contraseña de sincronización. Intenta de nuevo.") });
+      } else if (campo === "credenciales_git") {
+        setErrores({ [esGit ? campo : "general"]: "No se pudieron guardar las credenciales de Git de forma segura. Intenta de nuevo." });
       } else {
         setErrores({ general: "No se pudo guardar la configuración. Intenta de nuevo." });
       }

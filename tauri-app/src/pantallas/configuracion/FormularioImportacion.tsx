@@ -8,34 +8,63 @@ import { useAvisarCambioLibro } from "../../hooks/useCambiosLibro";
 import { importarCopiaSeguridad, inspeccionarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ResumenImportacionDto } from "../../tipos/copiaSeguridad";
 import type { ErrorApp } from "../../tipos/errores";
+import { esFalloCifradoRespaldo, mensajeVersionRespaldo } from "../../utilidades/mensajesRespaldo";
 import SelectorRuta from "./SelectorRuta";
 
 const ID_FORMULARIO = "formulario-importacion";
-const ERROR_FRASE_BACKEND = "Frase de paso incorrecta o archivo dañado";
 
 interface ArchivoSeleccionado {
   ruta: string;
-  cifrada: boolean | null;
+  cifrada: boolean;
 }
 
 type ErroresImportacion = Partial<Record<"archivo" | "frase_paso" | "general", string>>;
 
-function interpretarError({ campo, mensaje }: ErrorApp): ErroresImportacion {
-  const version = /^Versión de formato no soportada \(archivo tiene versión (\d+), aplicación soporta (\d+)\)\.?$/i.exec(mensaje);
-  if (version) {
-    return { archivo: `La copia usa la versión ${version[1]} y esta aplicación admite la versión ${version[2]}.` };
-  }
-  if (mensaje === ERROR_FRASE_BACKEND || mensaje === `${ERROR_FRASE_BACKEND}.`) {
-    return { frase_paso: "Contraseña incorrecta o archivo dañado." };
+const ERRORES_LECTURA = new Map([
+  ["Ruta de archivo no suministrada", "Selecciona la copia que quieres importar."],
+  ["El archivo de respaldo no existe en la ruta indicada.", "El archivo de respaldo no existe en la ruta indicada."],
+  ["No tienes permisos para leer el archivo de respaldo.", "No tienes permisos para leer el archivo de respaldo."],
+  ["El archivo de respaldo está vacío.", "El archivo de respaldo está vacío."],
+  ["El archivo de respaldo está vacío", "El archivo de respaldo está vacío."],
+]);
+const ERRORES_FORMATO = new Set([
+  "El archivo no es una copia de respaldo válida de Cuentas Claras.",
+  "Formato de archivo de respaldo no reconocido.",
+  "Encabezado de respaldo no reconocido.",
+]);
+
+function mensajeInspeccion({ campo, mensaje }: ErrorApp): string {
+  if (campo === "cifrado") return "El archivo cifrado está truncado o dañado.";
+  if (campo === "formato") {
+    return mensajeVersionRespaldo(mensaje, "copia")
+      ?? (ERRORES_FORMATO.has(mensaje) ? mensaje : "El archivo no es una copia de respaldo válida de Cuentas Claras.");
   }
   if (campo === "archivo" || campo === "ruta_archivo") {
-    return { archivo: "No se pudo leer la copia. Comprueba que el archivo esté disponible." };
+    return ERRORES_LECTURA.get(mensaje) ?? "No se pudo leer la copia. Comprueba que el archivo esté disponible.";
   }
-  if (campo === "formato") {
-    return { archivo: "La copia está dañada, contiene eventos inválidos o usa un formato incompatible." };
-  }
+  return "No se pudo revisar la copia de seguridad. Intenta de nuevo.";
+}
+
+function interpretarError({ campo, mensaje }: ErrorApp, cifrada: boolean): ErroresImportacion {
   if (campo === "frase_paso" || campo === "frase_de_paso") {
     return { frase_paso: "Escribe la contraseña del respaldo." };
+  }
+  if (campo === "cifrado" || (campo === "archivo" && esFalloCifradoRespaldo(mensaje))) {
+    return cifrada ? { frase_paso: "Contraseña incorrecta o archivo dañado." }
+      : { archivo: "La copia de seguridad está dañada o cambió desde que la seleccionaste." };
+  }
+  if (campo === "archivo" || campo === "formato" || campo === "ruta_archivo") {
+    const version = mensajeVersionRespaldo(mensaje, "copia");
+    if (version) return { archivo: version };
+    const linea = /^Línea (\d{1,10}) inválida en respaldo NDJSON:/.exec(mensaje);
+    if (linea) return { archivo: `La copia contiene un evento inválido en la línea ${linea[1]}.` };
+    if (mensaje.startsWith("Cantidad de eventos no coincide con la cabecera:")) {
+      return { archivo: "La cantidad de eventos de la copia no coincide con su encabezado." };
+    }
+    if (mensaje === "Cabecera de respaldo con fecha inválida" || mensaje === "Cabecera de respaldo con cantidad de eventos inválida") {
+      return { archivo: "La copia contiene un encabezado inválido." };
+    }
+    return { archivo: mensajeInspeccion({ campo, mensaje }) };
   }
   return { general: "No se pudo procesar la copia de seguridad. Intenta de nuevo." };
 }
@@ -48,7 +77,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
   const [errores, setErrores] = useState<ErroresImportacion>({});
   const [resultado, setResultado] = useState<ResumenImportacionDto | null>(null);
   const ocupado = ocupacion !== null;
-  const pedirFrase = archivo !== null && archivo.cifrada !== false;
+  const pedirFrase = archivo?.cifrada ?? false;
 
   async function elegirArchivo() {
     if (ocupado) return;
@@ -63,14 +92,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
         const { cifrada } = await inspeccionarCopiaSeguridad(ruta);
         setArchivo({ ruta, cifrada });
       } catch (e) {
-        const error = e as ErrorApp;
-        // Si el comando no está disponible, la importación determina el formato al leer la copia.
-        if (error.codigo === "comando_no_disponible") {
-          setArchivo({ ruta, cifrada: null });
-        } else {
-          const erroresInspeccion = interpretarError(error);
-          setErrores({ archivo: erroresInspeccion.archivo ?? erroresInspeccion.frase_paso ?? erroresInspeccion.general });
-        }
+        setErrores({ archivo: mensajeInspeccion(e as ErrorApp) });
       }
     } catch {
       setErrores({ archivo: "No se pudo abrir el selector de archivos." });
@@ -87,7 +109,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       return;
     }
     // La contraseña de una copia existente debe llegar tal cual al motor de descifrado.
-    if (archivo.cifrada === true && frase.length === 0) {
+    if (archivo.cifrada && frase.length === 0) {
       setErrores({ frase_paso: "Escribe la contraseña del respaldo." });
       return;
     }
@@ -97,16 +119,15 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
     try {
       const resumen = await importarCopiaSeguridad({
         ruta_archivo: archivo.ruta,
-        frase_paso: pedirFrase && frase.length > 0 ? frase : null,
+        frase_paso: archivo.cifrada ? frase : null,
       });
       setFrase("");
       setResultado(resumen);
       if (resumen.nuevos > 0) avisarCambioLibro("personal");
     } catch (e) {
-      const erroresImportacion = interpretarError(e as ErrorApp);
-      if (erroresImportacion.frase_paso && archivo.cifrada === false) {
-        // El archivo puede haber cambiado desde que se inspeccionó.
-        setArchivo({ ...archivo, cifrada: null });
+      const erroresImportacion = interpretarError(e as ErrorApp, archivo.cifrada);
+      if (erroresImportacion.frase_paso && !archivo.cifrada) {
+        setArchivo({ ...archivo, cifrada: true });
       }
       setErrores(erroresImportacion);
     } finally {
@@ -148,7 +169,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       pie={
         <>
           <button type="button" className="boton boton--secundario" onClick={onCerrar} disabled={ocupado}>Cancelar</button>
-          <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={ocupado}>
+          <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={ocupado || !archivo}>
             {ocupacion === "importacion" ? "Importando…" : "Importar copia"}
           </button>
         </>
@@ -170,14 +191,13 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
             etiqueta="Contraseña del respaldo"
             htmlFor="importacion-frase"
             error={errores.frase_paso}
-            ayuda={archivo.cifrada === null ? "Si la copia está cifrada, escribe su contraseña." : undefined}
           >
             <input
               id="importacion-frase"
               type="password"
               autoComplete="off"
               value={frase}
-              required={archivo.cifrada === true}
+              required
               aria-invalid={Boolean(errores.frase_paso)}
               disabled={ocupado}
               onChange={(evento) => {

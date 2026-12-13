@@ -6,6 +6,7 @@ import MensajeError from "../../componentes/comunes/MensajeError";
 import Modal from "../../componentes/comunes/Modal";
 import { exportarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ErrorApp } from "../../tipos/errores";
+import { esFalloCifradoRespaldo, mensajeContrasenaRespaldo } from "../../utilidades/mensajesRespaldo";
 import SelectorRuta from "./SelectorRuta";
 import { validarContrasenaNueva } from "./validarContrasenaNueva";
 
@@ -75,11 +76,13 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
       setConfirmacion("");
       setResultado(eventos);
     } catch (e) {
-      const { campo } = e as ErrorApp;
-      if (campo === "archivo" || campo === "ruta_archivo") {
-        setErrores({ archivo: "No se pudo guardar la copia en esa ubicación. Elige otro destino." });
-      } else if (campo === "frase_paso") {
-        setErrores({ frase_paso: "La contraseña debe tener al menos 12 caracteres." });
+      const { campo, mensaje } = e as ErrorApp;
+      if (campo === "cifrador" || campo === "cifrado" || (campo === "archivo" && esFalloCifradoRespaldo(mensaje))) {
+        setErrores({ general: "No se pudo cifrar la copia de seguridad. Intenta de nuevo." });
+      } else if (campo === "archivo" || campo === "ruta_archivo") {
+        setErrores({ archivo: "No se pudo escribir la copia en esa ubicación. Comprueba los permisos o elige otro destino." });
+      } else if (campo === "frase_paso" || campo === "frase_de_paso") {
+        setErrores({ frase_paso: mensajeContrasenaRespaldo(mensaje, "Revisa la contraseña e intenta de nuevo.") });
       } else {
         setErrores({ general: "No se pudo exportar la copia de seguridad. Intenta de nuevo." });
       }

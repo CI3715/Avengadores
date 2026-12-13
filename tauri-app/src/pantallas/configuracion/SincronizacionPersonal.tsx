@@ -6,6 +6,7 @@ import type { SincronizacionPersonal as EstadoPersonal } from "../../hooks/useSi
 import { esUrlGitValida } from "../../utilidades/destinoSincronizacionPersonal";
 import { formatearFechaHora } from "../../utilidades/fechas";
 import FormularioDestinoSincronizacion from "./FormularioDestinoSincronizacion";
+import { mensajeRechazoLote } from "../../utilidades/mensajesRespaldo";
 import "../sincronizacion/sincronizacion.css";
 
 const ESTADOS = {
@@ -149,7 +150,7 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
               <div className="tarjeta configuracion-sync-destino configuracion-rechazos-copia">
                 <h4 className="tarjeta-encabezado-titulo">Motivos de rechazo</h4>
                 <ul>
-                  {resultado.motivo_rechazos.map((motivo, indice) => <li key={indice}>{motivo}</li>)}
+                  {resultado.motivo_rechazos.map((motivo, indice) => <li key={indice}>{mensajeRechazoLote(motivo)}</li>)}
                 </ul>
               </div>
             )}
