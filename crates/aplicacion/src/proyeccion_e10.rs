@@ -236,6 +236,7 @@ pub(crate) fn proyectar_patrimonio_mensual(
     let cierres = generar_cierres_mensuales(desde, hasta);
 
     let mut saldos_activos: BTreeMap<Uuid, (String, Decimal)> = BTreeMap::new();
+    let mut deltas_previos_al_alta: BTreeMap<Uuid, (String, Decimal)> = BTreeMap::new();
     let mut idx_cuenta = 0;
     let mut idx_mov = 0;
     let mut puntos = Vec::with_capacity(cierres.len());
@@ -245,7 +246,19 @@ pub(crate) fn proyectar_patrimonio_mensual(
         while idx_cuenta < cuentas.len() && cuentas[idx_cuenta].fecha_creacion <= cierre {
             let c = &cuentas[idx_cuenta];
             if cuenta_filtro.is_none_or(|f| f == c.id) {
-                saldos_activos.insert(c.id, (c.moneda.clone(), c.saldo_inicial));
+                let mut saldo_base = c.saldo_inicial;
+                if let Some((moneda_delta, delta_previo)) = deltas_previos_al_alta.remove(&c.id) {
+                    if c.moneda != moneda_delta {
+                        return Err(validacion(
+                            "moneda",
+                            "Moneda del movimiento incompatible con la cuenta.",
+                        ));
+                    }
+                    saldo_base = saldo_base
+                        .checked_add(delta_previo)
+                        .ok_or_else(|| validacion("saldo", "Saldo fuera de rango decimal."))?;
+                }
+                saldos_activos.insert(c.id, (c.moneda.clone(), saldo_base));
                 hay_datos = true;
             }
             idx_cuenta += 1;
@@ -254,6 +267,11 @@ pub(crate) fn proyectar_patrimonio_mensual(
         while idx_mov < movimientos.len() && movimientos[idx_mov].fecha <= cierre {
             let m = &movimientos[idx_mov];
             if cuenta_filtro.is_none_or(|f| f == m.cuenta_id) {
+                let delta = if m.tipo == TipoMovimiento::Ingreso {
+                    m.monto.cantidad
+                } else {
+                    -m.monto.cantidad
+                };
                 if let Some((moneda, saldo)) = saldos_activos.get_mut(&m.cuenta_id) {
                     if moneda != m.monto.moneda.as_str() {
                         return Err(validacion(
@@ -261,12 +279,21 @@ pub(crate) fn proyectar_patrimonio_mensual(
                             "Moneda del movimiento incompatible con la cuenta.",
                         ));
                     }
-                    let delta = if m.tipo == TipoMovimiento::Ingreso {
-                        m.monto.cantidad
-                    } else {
-                        -m.monto.cantidad
-                    };
                     *saldo = saldo
+                        .checked_add(delta)
+                        .ok_or_else(|| validacion("saldo", "Saldo fuera de rango decimal."))?;
+                } else {
+                    let entry = deltas_previos_al_alta
+                        .entry(m.cuenta_id)
+                        .or_insert_with(|| (m.monto.moneda.as_str().to_string(), Decimal::ZERO));
+                    if entry.0 != m.monto.moneda.as_str() {
+                        return Err(validacion(
+                            "moneda",
+                            "Moneda del movimiento incompatible con la cuenta.",
+                        ));
+                    }
+                    entry.1 = entry
+                        .1
                         .checked_add(delta)
                         .ok_or_else(|| validacion("saldo", "Saldo fuera de rango decimal."))?;
                 }

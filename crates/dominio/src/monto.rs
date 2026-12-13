@@ -17,8 +17,8 @@ impl Monto {
     pub fn nuevo(cantidad: Decimal, moneda: CodigoMoneda) -> Result<Self, ErrorDominio> {
         let max_decimales = u32::from(moneda.decimales());
         if cantidad.scale() > max_decimales {
-            return Err(ErrorDominio::SaldoInvalido {
-                campo: "saldo_inicial",
+            return Err(ErrorDominio::MontoInvalido {
+                campo: "monto",
                 mensaje: format!(
                     "El monto no puede tener más de {} decimales para {}.",
                     max_decimales,

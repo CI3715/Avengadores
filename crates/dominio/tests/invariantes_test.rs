@@ -20,11 +20,26 @@ fn monto_decimal_scale_validation() {
     let err = Monto::nuevo(Decimal::new(1234, 3), CodigoMoneda::USD);
     assert!(err.is_err());
     match err {
-        Err(ErrorDominio::SaldoInvalido { campo, mensaje: _ }) => {
-            assert_eq!(campo, "saldo_inicial");
+        Err(ErrorDominio::MontoInvalido { campo, mensaje: _ }) => {
+            assert_eq!(campo, "monto");
         }
-        _ => panic!("Se esperaba SaldoInvalido"),
+        _ => panic!("Se esperaba MontoInvalido"),
     }
+
+    let err_cuenta = Cuenta::nueva(
+        Uuid::new_v4(),
+        "Cuenta".to_string(),
+        TipoCuenta::Efectivo,
+        CodigoMoneda::USD,
+        Decimal::new(1234, 3),
+    );
+    assert!(matches!(
+        err_cuenta,
+        Err(ErrorDominio::SaldoInvalido {
+            campo: "saldo_inicial",
+            ..
+        })
+    ));
 }
 
 /// INV-02: No sumar montos de monedas distintas.
