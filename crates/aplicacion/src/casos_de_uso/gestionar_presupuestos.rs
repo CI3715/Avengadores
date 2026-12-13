@@ -64,6 +64,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> DefinirPresupuestoUseCas
         let fecha_contable = self.reloj.fecha_contable();
         let anio_mes = dto
             .anio_mes
+            .map(|s| s.trim().to_string())
             .unwrap_or_else(|| fecha_contable.format("%Y-%m").to_string());
         validar_mes_presupuesto(&anio_mes)?;
 
@@ -143,6 +144,7 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> QuitarPresupuestoUseCase
         let fecha_contable = self.reloj.fecha_contable();
         let anio_mes = dto
             .anio_mes
+            .map(|s| s.trim().to_string())
             .unwrap_or_else(|| fecha_contable.format("%Y-%m").to_string());
         validar_mes_presupuesto(&anio_mes)?;
 
