@@ -22,6 +22,7 @@ export interface TasaHistorialDto extends TasaDto {
   // ---- Textos que prepara el núcleo para mostrar ----
   valor_formateado?: string;     // ej. "Bs. 887,00", sin redondear los decimales propios de la tasa
   variacion_formateada?: string; // diferencia con la tasa anterior del mismo par y la misma fuente, ej. "+17,00 (1,95 %)"
+  variacion_diferencia_formateada?: string | null; // diferencia sin el porcentaje, ej. "+17,00"
   variacion_sube?: boolean;      // true si subió respecto a la anterior (▲), false si bajó (▼)
 }
 

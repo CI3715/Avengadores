@@ -1,6 +1,5 @@
 // compararMontos.ts — Compara dos montos escritos como texto decimal ("1250.50", "-30", "0.5") sin pasarlos a number, para no perder exactitud (INV-03).
 // Se usa solo para la advertencia de saldo negativo antes de registrar un gasto (RF-LIB-04).
-// DEUDA TÉCNICA: decidir si un gasto deja el saldo negativo es una regla del dominio; lo ideal es que el núcleo lo informe y esta utilidad se elimine.
 
 // Separa un monto en signo, parte entera y decimales, quitando ceros que no aportan ("007.50" -> "7" y "5")
 function separar(texto: string) {
@@ -32,7 +31,7 @@ function compararSinSigno(a: ReturnType<typeof separar>, b: ReturnType<typeof se
 }
 
 // Compara dos montos con signo: 1 si a > b, -1 si a < b, 0 si son iguales
-export function compararMontos(a: string, b: string): number {
+function compararMontos(a: string, b: string): number {
   const montoA = separar(a);
   const montoB = separar(b);
   // Signos distintos: el positivo siempre es mayor
@@ -44,5 +43,5 @@ export function compararMontos(a: string, b: string): number {
 
 // true si registrar este gasto dejaría la cuenta en negativo, es decir, si el gasto es mayor que el saldo actual
 export function gastoDejaSaldoNegativo(saldoActual: string, montoGasto: string): boolean {
-  return compararMontos(montoGasto, saldoActual) > 0;
+  return compararMontos(montoGasto, "0") > 0 && compararMontos(montoGasto, saldoActual) > 0;
 }

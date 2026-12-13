@@ -1,24 +1,32 @@
-/* estadoServidor.css — Estilos de la pantalla de verificación de conexión con el servidor (Entrega 1). */
-
-/* Tarjeta con el botón y el resultado, uno debajo del otro */
 .estado-servidor {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  justify-items: start;
   gap: 14px;
   padding: 20px;
+  overflow-wrap: anywhere;
 }
 
-/* Datos de la respuesta (mensaje, versión, latencia, código) */
-.estado-servidor ul {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.estado-servidor-formulario {
+  display: grid;
+  justify-items: start;
+  width: min(100%, 540px);
+  gap: 12px;
+}
+
+.estado-servidor-formulario .campo {
+  width: 100%;
+}
+
+.estado-servidor-diagnostico {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 18px;
+}
+
+.estado-servidor-diagnostico dt {
   color: var(--color-texto-suave);
 }
 
-/* Mensaje de error en rojo */
-.estado-servidor-error {
-  color: var(--color-error);
+.estado-servidor-diagnostico dd {
+  margin: 0;
 }

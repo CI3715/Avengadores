@@ -35,7 +35,12 @@
   width: auto;
 }
 
+.presupuesto-filtro .campo input {
+  width: 7ch;
+}
+
 .presupuesto-filtro .campo select,
+.presupuesto-filtro .campo input,
 .presupuesto-filtro > .boton {
   min-height: 32px;
   padding: 5px 9px;

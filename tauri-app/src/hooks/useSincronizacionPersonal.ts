@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   configurarSincronizacionPersonal,
+  desactivarSincronizacionPersonal,
   obtenerConfiguracionSincronizacionPersonal,
   sincronizarLibroPersonal,
 } from "../servicios/sincronizacionPersonalServicio";
@@ -11,9 +12,10 @@ import type {
   ResultadoSincronizacionPersonalDto,
 } from "../tipos/sincronizacionPersonal";
 import { esUrlGitValida } from "../utilidades/destinoSincronizacionPersonal";
+import { mensajeVersionRespaldo } from "../utilidades/mensajesRespaldo";
 import { useAvisarCambioLibro } from "./useCambiosLibro";
 
-type Operacion = "cargando" | "guardando" | "sincronizando";
+type Operacion = "cargando" | "guardando" | "sincronizando" | "desactivando";
 
 interface FalloSincronizacion {
   tipo: "sin-conexion" | "credenciales" | "error";
@@ -21,24 +23,25 @@ interface FalloSincronizacion {
 }
 
 function interpretarFallo({ campo, mensaje }: ErrorApp): FalloSincronizacion {
-  if (campo === "credenciales_git" || mensaje.startsWith("Las credenciales fueron rechazadas")) {
-    return { tipo: "credenciales", mensaje: "Git rechazó las credenciales. Abre Editar destino para actualizarlas." };
+  switch (campo) {
+    case "credenciales_git":
+      return { tipo: "credenciales", mensaje: "Git rechazó las credenciales. Abre Editar destino para actualizarlas." };
+    case "transporte":
+      return {
+        tipo: "sin-conexion",
+        mensaje: "No se pudo acceder al destino. Comprueba la conexión, la ubicación y los permisos. Los eventos pendientes se conservan.",
+      };
+    case "formato":
+      return { tipo: "error", mensaje: mensajeVersionRespaldo(mensaje, "lote") ?? "El destino contiene un lote en un formato incompatible." };
+    case "cifrado":
+      return { tipo: "error", mensaje: "No se pudo abrir el lote cifrado. La contraseña puede ser incorrecta o el lote puede estar dañado." };
+    case "frase_paso":
+      return { tipo: "error", mensaje: "Abre Editar destino y revisa la contraseña de sincronización." };
+    case "configuracion":
+      return { tipo: "error", mensaje };
+    default:
+      return { tipo: "error", mensaje: "No se pudo sincronizar el libro. Revisa el destino e intenta de nuevo." };
   }
-  if (mensaje.startsWith("No se pudo llegar al repositorio o a la carpeta") ||
-      /^Error al (listar|crear) (raíz|directorio)/.test(mensaje)) {
-    return {
-      tipo: "sin-conexion",
-      mensaje: "No se pudo acceder al destino. Los eventos pendientes se conservan. Vuelve a intentarlo cuando el destino esté disponible.",
-    };
-  }
-  const version = /^Versión de formato no soportada \(archivo tiene versión (\d+), aplicación soporta (\d+)\)$/.exec(mensaje);
-  if (version) {
-    return { tipo: "error", mensaje: `El lote usa la versión ${version[1]} y esta aplicación admite la versión ${version[2]}.` };
-  }
-  if (mensaje === "Frase de paso incorrecta o archivo dañado" || mensaje === "Frase de paso incorrecta o archivo dañado.") {
-    return { tipo: "error", mensaje: "Contraseña incorrecta o archivo dañado." };
-  }
-  return { tipo: "error", mensaje: "No se pudo sincronizar el libro. Revisa el destino e intenta de nuevo." };
 }
 
 function cambioDestino(
@@ -111,7 +114,30 @@ export function useSincronizacionPersonal() {
       const cambio = cambioDestino(configuracion, payload);
       if (cambio) setResultado(null);
       setFallo(null);
-      await leerConfiguracion(cambio);
+      const actual = await leerConfiguracion(cambio);
+      if (payload.borrar_credenciales_git && actual?.tiene_credenciales_git !== false) {
+        throw {
+          campo: "borrar_credenciales_git",
+          mensaje: actual ? "La credencial de Git sigue guardada en este dispositivo." : "No se pudo comprobar si se eliminó la credencial de Git.",
+        } satisfies ErrorApp;
+      }
+    } finally {
+      terminar();
+    }
+  }
+
+  async function desactivar() {
+    if (!iniciar("desactivando")) {
+      throw { campo: null, mensaje: "Espera a que termine la operación actual." } satisfies ErrorApp;
+    }
+    try {
+      await desactivarSincronizacionPersonal();
+      setResultado(null);
+      setFallo(null);
+      await leerConfiguracion();
+    } catch (error) {
+      await leerConfiguracion();
+      throw error;
     } finally {
       terminar();
     }
@@ -147,7 +173,7 @@ export function useSincronizacionPersonal() {
     return ejecutarSincronizacion(configuracion);
   }
 
-  return { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, sincronizar };
+  return { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, desactivar, sincronizar };
 }
 
 export type SincronizacionPersonal = ReturnType<typeof useSincronizacionPersonal>;

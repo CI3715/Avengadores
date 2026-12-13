@@ -5,7 +5,7 @@
 //  - las partes de este grupo que ya llegaron y esperan una cuenta.
 // Expone elegir la cuenta: Rust la guarda solo aquí (el servidor nunca la conoce) y aplica en ese momento las partes pendientes.
 // Se recarga sola cuando la sincronización trae partes nuevas.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { configurarCategoriaGrupo, obtenerCategoriaGrupo } from "../servicios/gruposServicio";
 import {
   asociarCuentaGrupo,
@@ -14,14 +14,20 @@ import {
   obtenerCuentaGrupo,
 } from "../servicios/sincronizacionServicio";
 import { useAlCambiarLibro } from "./useCambiosLibro";
+import { useSesion } from "./useSesion";
 import { useSincronizacion } from "./useSincronizacion";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { CuentaDto } from "../tipos/cuenta";
 import type { PartePendienteDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
 
 // moneda: la del grupo; null mientras el grupo todavía no se cargó
 export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
+  const { usuario } = useSesion();
   const { avisarCambioLocal, refrescarEstado } = useSincronizacion();
+  const ambito = `${usuario?.nombre_de_usuario ?? ""}:${grupoId}`;
+  const iniciarConsulta = useUltimaConsulta(moneda ? `${ambito}:${moneda}` : false);
+  const iniciarConsultaCategoria = useUltimaConsulta(ambito);
   const [cuentas, setCuentas] = useState<CuentaDto[] | null>(null);
   const [cuentaId, setCuentaId] = useState<string | null>(null);
   const [partes, setPartes] = useState<PartePendienteDto[]>([]);
@@ -30,7 +36,8 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
   const [errorCategoria, setErrorCategoria] = useState<ErrorApp | null>(null);
 
   const recargar = useCallback(async () => {
-    if (!moneda) return;
+    const esUltima = iniciarConsulta();
+    if (!moneda || !esUltima()) return;
     setError(null);
     try {
       const [disponibles, elegida, pendientes] = await Promise.all([
@@ -38,37 +45,49 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
         obtenerCuentaGrupo(grupoId),
         listarPartesPendientes(),
       ]);
+      if (!esUltima()) return;
       setCuentas(disponibles);
       setCuentaId(elegida);
       // De la bandeja general solo se muestran las partes de este grupo
       setPartes(pendientes.filter((parte) => parte.grupo_id === grupoId));
     } catch (e) {
-      setError(e as ErrorApp);
+      if (esUltima()) setError(e as ErrorApp);
     }
-  }, [grupoId, moneda]);
+  }, [grupoId, iniciarConsulta, moneda]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setCuentas(null);
+    setCuentaId(null);
+    setPartes([]);
+    setError(null);
     recargar();
   }, [recargar]);
 
   // La preferencia local se puede consultar incluso si aún no se ha elegido una cuenta.
   const recargarCategoria = useCallback(async () => {
+    const esUltima = iniciarConsultaCategoria();
+    if (!esUltima()) return;
     setErrorCategoria(null);
     try {
       const preferencia = await obtenerCategoriaGrupo(grupoId);
-      setCategoriaId(preferencia.categoriaId);
+      if (esUltima()) setCategoriaId(preferencia.categoria_id);
     } catch (e) {
-      setErrorCategoria(e as ErrorApp);
+      if (esUltima()) setErrorCategoria(e as ErrorApp);
     }
-  }, [grupoId]);
+  }, [grupoId, iniciarConsultaCategoria]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setCategoriaId(null);
     recargarCategoria();
   }, [recargarCategoria]);
 
   async function elegirCategoria(nuevaCategoriaId: string | null) {
     const preferencia = await configurarCategoriaGrupo({ grupoId, categoriaId: nuevaCategoriaId });
-    setCategoriaId(preferencia.categoriaId);
+    const esUltima = iniciarConsultaCategoria();
+    if (esUltima()) {
+      setErrorCategoria(null);
+      setCategoriaId(preferencia.categoria_id);
+    }
   }
 
   // Si la sincronización trajo partes de este grupo, se actualiza el aviso
@@ -79,15 +98,16 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
   const elegir = useCallback(
     async (nuevaCuentaId: string): Promise<number> => {
       const aplicadas = await asociarCuentaGrupo(grupoId, nuevaCuentaId);
-      setCuentaId(nuevaCuentaId);
       if (aplicadas > 0) {
         // Llegaron movimientos al libro: se recargan Mis cuentas, el detalle, Patrimonio y este aviso
         avisarCambioLocal();
+      } else {
+        await recargar();
       }
       await refrescarEstado();
       return aplicadas;
     },
-    [grupoId, avisarCambioLocal, refrescarEstado],
+    [grupoId, avisarCambioLocal, recargar, refrescarEstado],
   );
 
   return {

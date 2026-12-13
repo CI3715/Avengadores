@@ -3,18 +3,13 @@ import { invocar } from "./invocar";
 
 // Devuelve la cantidad de eventos que Rust escribió en el archivo.
 export function exportarCopiaSeguridad(payload: CopiaSeguridadPayload): Promise<number> {
-  return invocar<number>("exportar_copia_seguridad", { payload }, { registrarDetalleError: false });
+  return invocar<number>("exportar_copia_seguridad", { payload });
 }
 
 export function importarCopiaSeguridad(payload: CopiaSeguridadPayload): Promise<ResumenImportacionDto> {
-  return invocar<ResumenImportacionDto>("importar_copia_seguridad", { payload }, { registrarDetalleError: false });
+  return invocar<ResumenImportacionDto>("importar_copia_seguridad", { payload });
 }
 
-// Contrato propuesto para detectar el formato por su contenido. Pendiente en Rust.
 export function inspeccionarCopiaSeguridad(rutaArchivo: string): Promise<InspeccionCopiaSeguridadDto> {
-  return invocar<InspeccionCopiaSeguridadDto>(
-    "inspeccionar_copia_seguridad",
-    { rutaArchivo },
-    { registrarDetalleError: false },
-  );
+  return invocar<InspeccionCopiaSeguridadDto>("inspeccionar_copia_seguridad", { rutaArchivo });
 }

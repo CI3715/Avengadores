@@ -5,7 +5,7 @@
 // (previsualizar_division); al guardar, el servidor vuelve a validar y calcular, y lo que se guarda es lo del servidor.
 // Entrega 7: sin conexión (grupo en copia guardada) funciona igual, pero avisa que el gasto se guardará en este dispositivo
 // y se enviará cuando vuelva la conexión. Decidir si va a la cola lo hace useGrupo, no esta ventana.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Modal from "../../componentes/comunes/Modal";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import MensajeError from "../../componentes/comunes/MensajeError";
@@ -14,7 +14,7 @@ import Icono from "../../componentes/comunes/Icono";
 import { previsualizarDivision } from "../../servicios/gruposServicio";
 import { useFechaContable } from "../../hooks/useFechaContable";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
-import type { GrupoDetalleDto, RegistrarGastoPayload, ReglaDivision, VistaPreviaDivisionDto } from "../../tipos/grupo";
+import type { GrupoDetalleDto, RegistrarGastoPayload, ReglaDivision, VistaPreviaDivisionDto, VistaPreviaPayload } from "../../tipos/grupo";
 import type { ErrorApp } from "../../tipos/errores";
 import "../sesion/sesion.css";
 
@@ -28,7 +28,12 @@ const REGLAS: { valor: ReglaDivision; etiqueta: string }[] = [
   { valor: "MONTOS_FIJOS", etiqueta: "Montos fijos" },
 ];
 
-// Texto escrito → formato de Rust; vacío o incompleto se envía vacío/null para que la vista previa lo explique
+// Un punto sin coma puede ser decimal. Un grupo de tres dígitos conserva el separador local de miles.
+function limpiarEntradaDivision(texto: string): string {
+  const puntoDecimal = /^-?\d+\.\d*$/.test(texto) && !/^-?[1-9]\d{0,2}\.\d{3}$/.test(texto);
+  return limpiarEntradaMonto(puntoDecimal ? texto.replace(".", ",") : texto);
+}
+
 function paraRust(texto: string): string | null {
   if (texto.trim() === "") return null;
   return entradaMontoParaNucleo(texto);
@@ -42,9 +47,17 @@ interface FormularioGastoProps {
   onCerrar: () => void;
 }
 
+interface ConsultaDivision {
+  division: VistaPreviaPayload;
+  decimales: number;
+  intento: number;
+  vista: VistaPreviaDivisionDto | null;
+  error: ErrorApp | null;
+}
+
 function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, onCerrar }: FormularioGastoProps) {
   const miembros = grupo.miembros;
-  const moneda = grupo.grupo.moneda;
+  const { moneda, decimales } = grupo.grupo;
   const yo = miembros.find((m) => m.username === miUsuario);
 
   const { fechaContable } = useFechaContable();
@@ -63,37 +76,43 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
     MONTOS_FIJOS: {},
   });
 
-  const [vistaPrevia, setVistaPrevia] = useState<VistaPreviaDivisionDto | null>(null);
+  const [consulta, setConsulta] = useState<ConsultaDivision | null>(null);
+  const [intento, setIntento] = useState(0);
   const [errores, setErrores] = useState<Partial<Record<Campo, string>>>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const envioEnCurso = useRef(false);
 
-  // Participantes en el orden de la lista de miembros, con su valor ya en formato de Rust
-  const participantes = miembros
-    .filter((m) => marcados.includes(m.usuario_id))
-    .map((m) => ({
+  const montoParaRust = paraRust(monto) ?? "";
+  const valoresRegla = valores[regla];
+  const division = useMemo<VistaPreviaPayload>(() => ({
+    monto: montoParaRust,
+    regla,
+    participantes: miembros.filter((m) => marcados.includes(m.usuario_id)).map((m) => ({
       usuario_id: m.usuario_id,
       username: m.username,
-      valor: regla === "PARTES_IGUALES" ? null : paraRust(valores[regla][m.usuario_id] ?? ""),
-    }));
-  const montoParaRust = paraRust(monto) ?? "";
-  // Clave que cambia cuando cambia algo de la división: dispara una nueva vista previa
-  const claveDivision = JSON.stringify([montoParaRust, regla, participantes, grupo.grupo.decimales]);
+      valor: regla === "PARTES_IGUALES" ? null : paraRust(valoresRegla[m.usuario_id] ?? ""),
+    })),
+  }), [montoParaRust, regla, miembros, marcados, valoresRegla]);
+  const requiereVista = monto !== "";
+  const consultaActual = requiereVista && consulta?.division === division && consulta.decimales === decimales && consulta.intento === intento
+    ? consulta
+    : null;
+  const vistaPrevia = consultaActual?.vista;
 
-  // Vista previa en vivo: se pide a Rust cada vez que cambia el monto, la regla, los participantes o sus valores.
-  // Si llegan respuestas fuera de orden, solo se usa la última pedida.
-  const ultimaPeticion = useRef(0);
   useEffect(() => {
-    const numero = ++ultimaPeticion.current;
-    const [montoTexto, reglaElegida, lista, decimales] = JSON.parse(claveDivision);
-    previsualizarDivision({ monto: montoTexto, regla: reglaElegida, participantes: lista }, decimales)
-      .then((resultado) => {
-        if (numero === ultimaPeticion.current) setVistaPrevia(resultado);
-      })
-      .catch(() => {
-        if (numero === ultimaPeticion.current) setVistaPrevia(null);
-      });
-  }, [claveDivision]);
+    if (!requiereVista) return;
+    let vigente = true;
+    previsualizarDivision(division, decimales).then(
+      (vista) => {
+        if (vigente) setConsulta({ division, decimales, intento, vista, error: null });
+      },
+      (error: ErrorApp) => {
+        if (vigente) setConsulta({ division, decimales, intento, vista: null, error });
+      },
+    );
+    return () => { vigente = false; };
+  }, [requiereVista, division, decimales, intento]);
 
   function limpiarErrores() {
     setErrores({});
@@ -110,24 +129,26 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
   function cambiarValor(usuarioId: string, texto: string) {
     setValores((actuales) => ({
       ...actuales,
-      [regla]: { ...actuales[regla], [usuarioId]: limpiarEntradaMonto(texto) },
+      [regla]: { ...actuales[regla], [usuarioId]: limpiarEntradaDivision(texto) },
     }));
     limpiarErrores();
   }
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (envioEnCurso.current || !vistaPrevia?.valida) return;
+    envioEnCurso.current = true;
     limpiarErrores();
     setGuardando(true);
     try {
       await onRegistrar({
         grupo_id: grupo.grupo.id,
         concepto: concepto.trim(),
-        monto: montoParaRust,
+        monto: division.monto,
         fecha,
         pagado_por: pagadoPor,
-        regla,
-        participantes: participantes.map(({ usuario_id, valor }) => ({ usuario_id, valor })),
+        regla: division.regla,
+        participantes: division.participantes.map(({ usuario_id, valor }) => ({ usuario_id, valor })),
       });
       onCerrar();
     } catch (e) {
@@ -138,6 +159,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
         setErrorGeneral(error.mensaje);
       }
     } finally {
+      envioEnCurso.current = false;
       setGuardando(false);
     }
   }
@@ -167,7 +189,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
       clase="modal--sesion modal--ancho"
       etiqueta="Gasto compartido"
       titulo="Dividir un gasto"
-      subtitulo={`Regístralo en ${grupo.grupo.nombre} · ${moneda}. Previsualiza cada céntimo antes de confirmar.`}
+      subtitulo={`Registra el gasto en ${grupo.grupo.nombre} y revisa cómo se reparte.`}
       onCerrar={onCerrar}
       pie={pie}
       bloqueado={guardando}
@@ -200,16 +222,16 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
         </CampoFormulario>
 
         <div className="formulario-dos-columnas">
-          <CampoFormulario etiqueta={`Monto (${moneda})`} htmlFor="gasto-monto" error={errores.monto}>
+          <CampoFormulario etiqueta={`Monto (${moneda})`} htmlFor="gasto-monto" error={errores.monto} ayuda={`Hasta ${decimales} decimales`}>
             <input
               id="gasto-monto"
               type="text"
               inputMode="decimal"
               className="monto"
-              placeholder="100,00"
+              placeholder="100"
               value={monto}
               onChange={(e) => {
-                setMonto(limpiarEntradaMonto(e.target.value));
+                setMonto(limpiarEntradaDivision(e.target.value));
                 limpiarErrores();
               }}
               disabled={guardando}
@@ -307,7 +329,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
                           inputMode="decimal"
                           className="monto"
                           aria-label={`${regla === "PORCENTAJES" ? "Porcentaje" : "Monto"} de ${m.nombre_visible}`}
-                          placeholder="0,00"
+                          placeholder="0"
                           value={valores[regla][m.usuario_id] ?? ""}
                           onChange={(e) => cambiarValor(m.usuario_id, e.target.value)}
                           disabled={guardando}
@@ -322,7 +344,10 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
           </div>
         </div>
 
-        {/* Vista previa en vivo */}
+        {requiereVista && !consultaActual && <p className="texto-explicativo" role="status">Calculando la división…</p>}
+        {consultaActual?.error && (
+          <MensajeError mensaje={consultaActual.error.mensaje} onReintentar={() => setIntento((actual) => actual + 1)} />
+        )}
         {vistaPrevia && (
           <div className={vistaPrevia.valida ? "vista-previa" : "vista-previa vista-previa--alerta"} aria-live="polite">
             {vistaPrevia.valida ? (
@@ -332,7 +357,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
                   <strong>División exacta</strong>
                   <span>La suma coincide con el gasto</span>
                 </p>
-                {participantes.map((p) => {
+                {division.participantes.map((p) => {
                   const parte = parteDe(p.usuario_id);
                   const miembro = miembros.find((m) => m.usuario_id === p.usuario_id);
                   if (!parte || !miembro) return null;
@@ -342,7 +367,7 @@ function FormularioGasto({ grupo, miUsuario, sinConexion = false, onRegistrar, o
                       <strong className="monto">
                         {parte.monto_formateado} {moneda}
                       </strong>
-                      {parte.incluye_redondeo && <small>+ 0,01 por redondeo</small>}
+                      {parte.incluye_redondeo && <small>Incluye ajuste de redondeo</small>}
                     </p>
                   );
                 })}

@@ -7,10 +7,11 @@
 //  - conservar la fecha de la última sincronización exitosa aunque un intento falle;
 //  - avisar a las pantallas del libro (Mis cuentas, detalle de cuenta, Patrimonio) que se recarguen cuando llegan movimientos.
 // Toda la lógica (cola, cursor, aplicar cada parte una sola vez) la hace Rust; aquí solo se llama y se muestra el resultado.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { obtenerEstadoSincronizacion, sincronizarAhora } from "../servicios/sincronizacionServicio";
 import { useAvisarCambioLibro } from "./useCambiosLibro";
 import { useSesion } from "./useSesion";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { EstadoSincronizacionDto, ResultadoSincronizacionDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -46,6 +47,7 @@ interface ValorSincronizacion {
   mensajeError: string | null;
   ultimoResultado: ResultadoSincronizacionDto | null;
   sincronizar: () => Promise<ResultadoSincronizacionDto | null>;
+  sincronizarTrasRegistrar: () => Promise<ResultadoSincronizacionDto | null>;
   refrescarEstado: () => Promise<void>; // vuelve a leer contadores y última fecha (sin llamar al servidor)
   avisarCambioLocal: () => void;        // el libro cambió por una acción local (ej. elegir la cuenta de un grupo)
 }
@@ -53,8 +55,11 @@ interface ValorSincronizacion {
 const ContextoSincronizacion = createContext<ValorSincronizacion | null>(null);
 
 export function SincronizacionProvider({ children }: { children: ReactNode }) {
-  const { estado: estadoSesion, sesionVencida, marcarSesionVencida, comprobarSesion } = useSesion();
+  const { estado: estadoSesion, usuario, sesionVencida, marcarSesionVencida, comprobarSesion } = useSesion();
   const conSesion = estadoSesion === "activa";
+  const ambitoSesion = (conSesion || estadoSesion === "sin-conexion") && (usuario?.nombre_de_usuario ?? "");
+  const iniciarLecturaEstado = useUltimaConsulta(ambitoSesion);
+  const iniciarSincronizacion = useUltimaConsulta(ambitoSesion);
 
   const [estado, setEstado] = useState<EstadoSincronizacion>("inactiva");
   const [resumen, setResumen] = useState<EstadoSincronizacionDto | null>(null);
@@ -63,50 +68,61 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
   const avisarCambioLibro = useAvisarCambioLibro();
 
   // Sincronización en curso (para no lanzar otra en paralelo) y el estado de la sesión, sin rehacer las funciones
-  const enCurso = useRef<Promise<ResultadoSincronizacionDto | null> | null>(null);
-  const conSesionActual = useRef(conSesion);
-  conSesionActual.current = conSesion;
+  const enCurso = useRef<{ respuesta: Promise<ResultadoSincronizacionDto | null>; vigente: () => boolean } | null>(null);
   const estadoSesionActual = useRef(estadoSesion);
   estadoSesionActual.current = estadoSesion;
 
   const refrescarEstado = useCallback(async () => {
+    const esVigente = iniciarLecturaEstado();
+    if (!esVigente()) return;
     try {
-      setResumen(await obtenerEstadoSincronizacion());
+      const nuevoResumen = await obtenerEstadoSincronizacion();
+      if (esVigente()) setResumen(nuevoResumen);
     } catch {
-      // Si no se pudo leer, se conservan los contadores anteriores (el detalle queda en la consola)
+      // Se conservan los últimos contadores obtenidos.
     }
-  }, []);
+  }, [iniciarLecturaEstado]);
 
   const avisarCambioLocal = useCallback(() => avisarCambioLibro("compartido"), [avisarCambioLibro]);
 
-  const sincronizar = useCallback((): Promise<ResultadoSincronizacionDto | null> => {
-    if (enCurso.current) return enCurso.current;
-    if (!conSesionActual.current) {
+  const ejecutarSincronizacion = useCallback(function ejecutar(actualizarGrupo = false): Promise<ResultadoSincronizacionDto | null> {
+    if (estadoSesionActual.current !== "activa") {
       // La sesión guardada no se pudo comprobar por falta de conexión: se vuelve a intentar.
       // Si ahora responde, la sesión queda activa y la sincronización arranca sola.
-      if (estadoSesionActual.current === "sin-conexion") comprobarSesion();
+      if (estadoSesionActual.current === "sin-conexion") {
+        if (actualizarGrupo) avisarCambioLocal();
+        comprobarSesion();
+      }
       return Promise.resolve(null);
     }
+    const previa = enCurso.current;
+    if (previa) {
+      if (previa.vigente() && !actualizarGrupo) return previa.respuesta;
+      return previa.respuesta.then(() => ejecutar(actualizarGrupo));
+    }
+    const esVigente = iniciarSincronizacion();
+    if (!esVigente()) return Promise.resolve(null);
 
-    const tarea = (async () => {
+    const respuesta = (async () => {
+      let cambioCompartido = actualizarGrupo;
       setEstado("sincronizando");
       setMensajeError(null);
       try {
         const resultado = await sincronizarAhora();
+        if (!esVigente()) return null;
         setUltimoResultado(resultado);
         setEstado("al-dia");
         // Si llegaron partes o se envió la cola, el libro o el grupo pudieron cambiar: las pantallas se recargan
-        if (
+        cambioCompartido ||= (
           resultado.eventos_procesados > 0 ||
           resultado.movimientos_nuevos > 0 ||
           resultado.gastos_despachados_offline > 0 ||
           resultado.descartados > 0
-        ) {
-          avisarCambioLocal();
-        }
+        );
         await refrescarEstado();
         return resultado;
       } catch (e) {
+        if (!esVigente()) return null;
         const error = e as ErrorApp;
         if (error.campo === "sesion") {
           // Se detiene lo compartido; las finanzas personales siguen disponibles
@@ -121,26 +137,30 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
         return null;
       } finally {
         enCurso.current = null;
+        if (esVigente() && cambioCompartido) avisarCambioLocal();
       }
     })();
 
-    enCurso.current = tarea;
-    return tarea;
-  }, [refrescarEstado, marcarSesionVencida, comprobarSesion, avisarCambioLocal]);
+    enCurso.current = { respuesta, vigente: esVigente };
+    return respuesta;
+  }, [iniciarSincronizacion, refrescarEstado, marcarSesionVencida, comprobarSesion, avisarCambioLocal]);
+
+  const sincronizar = useCallback(() => ejecutarSincronizacion(), [ejecutarSincronizacion]);
+  const sincronizarTrasRegistrar = useCallback(() => ejecutarSincronizacion(true), [ejecutarSincronizacion]);
+
+  useLayoutEffect(() => {
+    setResumen(null);
+    setUltimoResultado(null);
+    setMensajeError(null);
+    setEstado("inactiva");
+  }, [ambitoSesion]);
 
   // Al tener sesión (al abrir la app o al iniciar sesión) se leen los contadores y se sincroniza.
   // Al cerrar sesión se olvidan los datos del usuario anterior.
   useEffect(() => {
-    if (conSesion) {
-      refrescarEstado();
-      sincronizar();
-    } else {
-      setResumen(null);
-      setUltimoResultado(null);
-      setMensajeError(null);
-      setEstado("inactiva");
-    }
-  }, [conSesion, refrescarEstado, sincronizar]);
+    if (conSesion || estadoSesion === "sin-conexion") refrescarEstado();
+    if (conSesion) sincronizar();
+  }, [conSesion, estadoSesion, refrescarEstado, sincronizar]);
 
   // Cada 5 minutos mientras la app está abierta y hay sesión
   useEffect(() => {
@@ -186,6 +206,7 @@ export function SincronizacionProvider({ children }: { children: ReactNode }) {
         mensajeError,
         ultimoResultado,
         sincronizar,
+        sincronizarTrasRegistrar,
         refrescarEstado,
         avisarCambioLocal,
       }}

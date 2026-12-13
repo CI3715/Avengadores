@@ -3,7 +3,7 @@
 // buscar (nombre de usuario exacto), invitar, responder (aceptar o rechazar) y eliminar una amistad.
 // Después de cada acción vuelve a pedir el listado al servidor: aquí no se decide quién es amigo de quién.
 // Si el servidor responde que la sesión venció, se avisa a useSesion para mostrar "Tu sesión venció".
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import {
   buscarUsuario,
   eliminarAmistad,
@@ -12,12 +12,14 @@ import {
   responderInvitacionAmistad,
 } from "../servicios/amistadesServicio";
 import { useSesion } from "./useSesion";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { ListadoAmistadesDto, UsuarioPublicoDto } from "../tipos/amistad";
 import type { ErrorApp } from "../tipos/errores";
 
 // activo: true solo con sesión activa (sin sesión no se llama al servidor)
 export function useAmistades(activo: boolean) {
-  const { marcarSesionVencida } = useSesion();
+  const { usuario, marcarSesionVencida } = useSesion();
+  const iniciarConsulta = useUltimaConsulta(activo && (usuario?.nombre_de_usuario ?? ""));
   const [listado, setListado] = useState<ListadoAmistadesDto | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<ErrorApp | null>(null);
@@ -33,24 +35,28 @@ export function useAmistades(activo: boolean) {
   );
 
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
+    if (!esUltima()) return;
     setCargando(true);
     setError(null);
     try {
-      setListado(await listarAmistades());
+      const nuevoListado = await listarAmistades();
+      if (esUltima()) setListado(nuevoListado);
     } catch (e) {
-      setError(revisarError(e));
+      if (esUltima()) setError(revisarError(e));
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, [revisarError]);
+  }, [iniciarConsulta, revisarError]);
 
   // Carga al abrir la pantalla con sesión; sin sesión se olvida el listado
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setListado(null);
     if (activo) {
       recargar();
     } else {
-      setListado(null);
       setError(null);
+      setCargando(false);
     }
   }, [activo, recargar]);
 

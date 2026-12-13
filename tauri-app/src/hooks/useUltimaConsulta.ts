@@ -1,10 +1,19 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
 
-// Una lectura anterior puede terminar después de la recarga que siguió a un cambio del libro.
-export function useUltimaConsulta() {
-  const ultima = useRef(0);
+// Solo la última lectura del ámbito visible puede actualizar la pantalla.
+export function useUltimaConsulta(ambito: string | false = "") {
+  const ciclo = useMemo(() => ({ activo: false, ultima: 0 }), [ambito]);
+
+  useLayoutEffect(() => {
+    ciclo.activo = ambito !== false;
+    return () => {
+      ciclo.activo = false;
+      ciclo.ultima++;
+    };
+  }, [ambito, ciclo]);
+
   return useCallback(() => {
-    const consulta = ++ultima.current;
-    return () => consulta === ultima.current;
-  }, []);
+    const consulta = ++ciclo.ultima;
+    return () => ciclo.activo && consulta === ciclo.ultima;
+  }, [ciclo]);
 }

@@ -9,10 +9,12 @@ import type {
   GrupoDto,
   ListadoGruposDto,
   RegistrarGastoPayload,
+  ResultadoRegistroGastoDto,
   VistaPreviaDivisionDto,
   VistaPreviaPayload,
 } from "../tipos/grupo";
 import type { ConfiguracionGrupoCategoria } from "../tipos/sugerenciasTipos";
+import type { ErrorApp } from "../tipos/errores";
 
 // Mis grupos y las invitaciones pendientes
 export function listarGrupos(): Promise<ListadoGruposDto> {
@@ -39,29 +41,48 @@ export function obtenerGrupo(grupoId: string): Promise<GrupoDetalleDto> {
   return invocar<GrupoDetalleDto>("obtener_grupo", { payload: { grupo_id: grupoId } });
 }
 
-// Registra un gasto; el servidor vuelve a validar y calcula la división que se guarda.
-// La pantalla no usa la respuesta: después vuelve a pedir el grupo para ver gastos y balances al día
-export function registrarGasto(payload: RegistrarGastoPayload): Promise<unknown> {
-  return invocar("registrar_gasto", { payload });
+export async function registrarGasto(payload: RegistrarGastoPayload): Promise<ResultadoRegistroGastoDto> {
+  const respuesta = await invocar<ResultadoRegistroGastoDto | { id: string }>("registrar_gasto", { payload });
+  if (typeof respuesta === "object" && respuesta !== null) {
+    if ("estado" in respuesta) {
+      if (respuesta.estado === "en_cola" && typeof respuesta.id === "string" && respuesta.id.trim()) return respuesta;
+      if (respuesta.estado === "registrado" && typeof respuesta.gasto?.id === "string" && respuesta.gasto.id.trim()) return respuesta;
+    } else if (typeof respuesta.id === "string" && respuesta.id.trim()) {
+      return { estado: "registrado", gasto: respuesta };
+    }
+  }
+
+  throw {
+    campo: "respuesta",
+    mensaje: "No se pudo confirmar el registro del gasto. Revisa el grupo antes de volver a intentarlo.",
+  } satisfies ErrorApp;
 }
 
 // Vista previa en vivo de cuánto le toca a cada participante (no guarda nada)
-export function previsualizarDivision(payload: VistaPreviaPayload, decimales = 2): Promise<VistaPreviaDivisionDto> {
+export function previsualizarDivision(payload: VistaPreviaPayload, decimales: number): Promise<VistaPreviaDivisionDto> {
   return invocar<VistaPreviaDivisionDto>("previsualizar_division", { payload, decimales });
 }
 
+type RespuestaCategoriaGrupo = ConfiguracionGrupoCategoria | { grupoId: string; categoriaId: string };
+
+function normalizarCategoriaGrupo(respuesta: RespuestaCategoriaGrupo): ConfiguracionGrupoCategoria {
+  if ("grupo_id" in respuesta) return respuesta;
+  return { grupo_id: respuesta.grupoId, categoria_id: respuesta.categoriaId };
+}
+
 // La categoría de las cuotas se guarda en este dispositivo.
-export function obtenerCategoriaGrupo(grupoId: string): Promise<ConfiguracionGrupoCategoria> {
-  return invocar<ConfiguracionGrupoCategoria>("obtener_categoria_grupo", { grupoId });
+export async function obtenerCategoriaGrupo(grupoId: string): Promise<ConfiguracionGrupoCategoria> {
+  const respuesta = await invocar<RespuestaCategoriaGrupo>("obtener_categoria_grupo", { grupoId });
+  return normalizarCategoriaGrupo(respuesta);
 }
 
 // Rust usa la categoría predeterminada si se envía null.
-export function configurarCategoriaGrupo(params: {
+export async function configurarCategoriaGrupo(params: {
   grupoId: string;
   categoriaId: string | null;
 }): Promise<ConfiguracionGrupoCategoria> {
-  return invocar<ConfiguracionGrupoCategoria>("configurar_categoria_grupo", {
-    grupoId: params.grupoId,
-    categoriaId: params.categoriaId,
+  const respuesta = await invocar<RespuestaCategoriaGrupo>("configurar_categoria_grupo", {
+    payload: { grupo_id: params.grupoId, categoria_id: params.categoriaId },
   });
+  return normalizarCategoriaGrupo(respuesta);
 }

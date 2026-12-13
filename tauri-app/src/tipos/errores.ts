@@ -13,4 +13,5 @@ export interface ErrorValidacionDto {
 export interface ErrorApp {
   campo: string | null;
   mensaje: string;
+  codigo?: "comando_no_disponible";
 }

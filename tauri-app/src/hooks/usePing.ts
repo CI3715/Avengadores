@@ -1,27 +1,35 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { hacerPing } from "../servicios/servidorServicio";
 import type { ErrorApp } from "../tipos/errores";
 import type { ResultadoPing } from "../tipos/ping";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 
 export function usePing() {
   const [resultado, setResultado] = useState<ResultadoPing | null>(null);
   const [errorIpc, setErrorIpc] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const enCurso = useRef(false);
+  const iniciarConsulta = useUltimaConsulta();
 
-  async function verificar() {
-    if (loading) return;
+  const verificar = useCallback(async () => {
+    if (enCurso.current) return;
+    const esUltima = iniciarConsulta();
+    if (!esUltima()) return;
+    enCurso.current = true;
     setLoading(true);
     setResultado(null);
     setErrorIpc(null);
 
     try {
-      setResultado(await hacerPing());
+      const respuesta = await hacerPing();
+      if (esUltima()) setResultado(respuesta);
     } catch (error) {
-      setErrorIpc((error as ErrorApp).mensaje);
+      if (esUltima()) setErrorIpc((error as ErrorApp).mensaje);
     } finally {
-      setLoading(false);
+      enCurso.current = false;
+      if (esUltima()) setLoading(false);
     }
-  }
+  }, [iniciarConsulta]);
 
   return {
     data: resultado?.datos ?? null,

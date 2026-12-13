@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono, { type NombreIcono } from "../../componentes/comunes/Icono";
 import MensajeError from "../../componentes/comunes/MensajeError";
+import Modal from "../../componentes/comunes/Modal";
 import type { SincronizacionPersonal as EstadoPersonal } from "../../hooks/useSincronizacionPersonal";
 import { esUrlGitValida } from "../../utilidades/destinoSincronizacionPersonal";
 import { formatearFechaHora } from "../../utilidades/fechas";
 import FormularioDestinoSincronizacion from "./FormularioDestinoSincronizacion";
+import { mensajeRechazoLote } from "../../utilidades/mensajesRespaldo";
 import "../sincronizacion/sincronizacion.css";
 
 const ESTADOS = {
@@ -20,15 +22,34 @@ const ESTADOS = {
 } satisfies Record<string, { titulo: string; icono: NombreIcono }>;
 
 function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPersonal }) {
-  const { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, sincronizar } = sincronizacion;
-  const [editando, setEditando] = useState(false);
+  const { configuracion, errorCarga, resultado, fallo, operacion, destinoListo, cargar, guardar, desactivar, sincronizar } = sincronizacion;
+  const [modal, setModal] = useState<"editar" | "desactivar" | null>(null);
+  const [errorDesactivar, setErrorDesactivar] = useState<string | null>(null);
   const botonDestino = useRef<HTMLButtonElement>(null);
+  const botonDesactivar = useRef<HTMLButtonElement>(null);
+  const tituloSeccion = useRef<HTMLHeadingElement>(null);
   const sincronizando = operacion === "sincronizando";
-  const ocupado = operacion !== null || editando;
+  const desactivando = operacion === "desactivando";
+  const ocupado = operacion !== null || modal !== null;
 
   function cerrarFormulario() {
-    setEditando(false);
+    setModal(null);
     window.requestAnimationFrame(() => botonDestino.current?.focus());
+  }
+
+  function cerrarDesactivacion() {
+    setModal(null);
+    window.requestAnimationFrame(() => (botonDesactivar.current ?? tituloSeccion.current)?.focus());
+  }
+
+  async function confirmarDesactivacion() {
+    setErrorDesactivar(null);
+    try {
+      await desactivar();
+      cerrarDesactivacion();
+    } catch {
+      setErrorDesactivar("No se pudo desactivar la sincronización personal. Intenta de nuevo.");
+    }
   }
 
   let contenido;
@@ -48,7 +69,7 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
               ref={botonDestino}
               type="button"
               className="boton boton--primario"
-              onClick={() => setEditando(true)}
+              onClick={() => setModal("editar")}
               disabled={ocupado}
             >
               <Icono nombre="mas" />
@@ -116,15 +137,29 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
                 <p className="configuracion-descripcion">{direccion || "Falta indicar la ubicación del destino."}</p>
               </div>
             </div>
-            <button
-              ref={botonDestino}
-              type="button"
-              className="boton boton--secundario"
-              onClick={() => setEditando(true)}
-              disabled={ocupado}
-            >
-              Editar destino
-            </button>
+            <div className="configuracion-sync-acciones">
+              <button
+                ref={botonDestino}
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => setModal("editar")}
+                disabled={ocupado}
+              >
+                Editar destino
+              </button>
+              <button
+                ref={botonDesactivar}
+                type="button"
+                className="boton boton--secundario"
+                onClick={() => {
+                  setErrorDesactivar(null);
+                  setModal("desactivar");
+                }}
+                disabled={ocupado}
+              >
+                Desactivar sincronización
+              </button>
+            </div>
           </div>
         </div>
 
@@ -149,7 +184,7 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
               <div className="tarjeta configuracion-sync-destino configuracion-rechazos-copia">
                 <h4 className="tarjeta-encabezado-titulo">Motivos de rechazo</h4>
                 <ul>
-                  {resultado.motivo_rechazos.map((motivo, indice) => <li key={indice}>{motivo}</li>)}
+                  {resultado.motivo_rechazos.map((motivo, indice) => <li key={indice}>{mensajeRechazoLote(motivo)}</li>)}
                 </ul>
               </div>
             )}
@@ -162,14 +197,34 @@ function SincronizacionPersonal({ sincronizacion }: { sincronizacion: EstadoPers
   return (
     <section className="configuracion-seccion" aria-labelledby="configuracion-sync">
       <div>
-        <h2 id="configuracion-sync">Sincronización personal</h2>
+        <h2 id="configuracion-sync" ref={tituloSeccion} tabIndex={-1}>Sincronización personal</h2>
         <p className="configuracion-descripcion">
           Usa un repositorio Git o una carpeta compartida para mantener el mismo libro en tus dispositivos.
         </p>
       </div>
       {contenido}
-      {editando && configuracion && (
+      {modal === "editar" && configuracion && (
         <FormularioDestinoSincronizacion configuracion={configuracion} onGuardar={guardar} onCerrar={cerrarFormulario} />
+      )}
+      {modal === "desactivar" && (
+        <Modal
+          titulo="Desactivar sincronización personal"
+          onCerrar={cerrarDesactivacion}
+          bloqueado={desactivando}
+          pie={(
+            <>
+              <button type="button" className="boton boton--secundario" onClick={cerrarDesactivacion} disabled={desactivando} autoFocus>
+                Cancelar
+              </button>
+              <button type="button" className="boton boton--peligro" onClick={confirmarDesactivacion} disabled={desactivando}>
+                {desactivando ? "Desactivando…" : "Desactivar sincronización"}
+              </button>
+            </>
+          )}
+        >
+          <p className="texto-explicativo">Se quitarán el destino y las credenciales de sincronización guardados en este dispositivo.</p>
+          {errorDesactivar && <MensajeError mensaje={errorDesactivar} />}
+        </Modal>
       )}
     </section>
   );

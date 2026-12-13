@@ -35,7 +35,7 @@ export interface PartePendienteDto {
   fecha: string;             // fecha del gasto, "AAAA-MM-DD"
   moneda: string;            // moneda del grupo, ej. "USD"
   monto_formateado: string;  // tu parte, ej. "33,33"
-  incluye_redondeo: boolean; // true si tu parte lleva 0,01 de redondeo
+  incluye_redondeo: boolean; // true si la parte recibió un ajuste de redondeo
 }
 
 // Gasto de grupo guardado sin conexión: "Pendiente de envío" o, si el servidor lo rechazó, "No se pudo enviar"

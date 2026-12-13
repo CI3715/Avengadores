@@ -13,10 +13,10 @@ export interface CuentaPatrimonioDto {
   saldo_formateado: string; // ej. "$ 200,00"; es el que se muestra
 
   // ---- Conversión de esta cuenta a la moneda base (la calcula el núcleo) ----
-  tipo?: TipoCuenta;                     // para el ícono y "Efectivo · VES"
+  tipo?: TipoCuenta | null;              // para el ícono y "Efectivo · VES"
   saldo_convertido_formateado?: string;  // saldo en la moneda base, ej. "Bs. 177.400,00"; ausente si falta la tasa
   tasa_usada_formateada?: string;        // ej. "1 USD = 887,00 VES"; ausente si la cuenta ya está en la moneda base
-  tasa_usada_detalle?: string;           // fecha y fuente, ej. "2026-10-26 · BCV" (el núcleo aún envía la fecha en formato ISO)
+  tasa_usada_detalle?: string;           // fecha y fuente, ej. "26/10/2026 · BCV"
   falta_tasa?: boolean;                  // true si no hay tasa para convertir esta cuenta
 }
 

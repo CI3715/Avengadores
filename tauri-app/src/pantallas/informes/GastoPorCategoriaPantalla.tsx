@@ -98,7 +98,7 @@ export default function GastoPorCategoriaPantalla() {
               <>
                 {informe.total_gastos === null
                   ? <p className="texto-explicativo">No disponible</p>
-                  : <p className="monto informe-gasto-total">{mostrarMonto(informe.total_gastos, informe.moneda)}</p>}
+                  : <p className="monto informe-gasto-total">{mostrarMonto(informe.total_gastos, informe.moneda, informe.total_gastos_formateado)}</p>}
                 <p className="texto-explicativo">
                   {formatearFecha(informe.desde)} – {formatearFecha(informe.hasta)} · Base {informe.moneda}
                 </p>

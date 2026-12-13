@@ -28,7 +28,7 @@ function PresupuestoDeLaCategoria({ presupuesto }: { presupuesto: PresupuestoMes
   return (
     <>
       <div className="informe-gasto-limite">
-        <strong className="monto">{mostrarMonto(presupuesto.monto_limite, presupuesto.moneda)}</strong>
+        <strong className="monto">{mostrarMonto(presupuesto.monto_limite, presupuesto.moneda, presupuesto.monto_limite_formateado)}</strong>
         <span className={`insignia presupuesto-estado presupuesto-estado--${clase}`}>
           {etiqueta}{presupuesto.porcentaje !== null && ` · ${presupuesto.porcentaje} %`}
         </span>
@@ -89,10 +89,12 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
               const item = Array.isArray(datos) ? datos[0] : datos;
               if (!item) return "";
               const esLimite = item.seriesType === "scatter";
-              const monto = esLimite ? limites[item.dataIndex] : enGrafico[item.dataIndex]?.gasto_con_subcategorias;
+              const fila = enGrafico[item.dataIndex];
+              const monto = esLimite ? limites[item.dataIndex] : fila?.gasto_con_subcategorias;
               if (monto == null) return "";
+              const formateado = esLimite ? fila?.presupuesto?.monto_limite_formateado : fila?.gasto_con_subcategorias_formateado;
               const detalle = document.createElement("div");
-              detalle.textContent = `${esLimite ? "Límite mensual" : "Gasto"}: ${mostrarMonto(monto, moneda)}`;
+              detalle.textContent = `${esLimite ? "Límite mensual" : "Gasto"}: ${mostrarMonto(monto, moneda, formateado)}`;
               return detalle;
             },
           },
@@ -156,8 +158,11 @@ export default function DesgloseGastoPorCategoria({ filas, moneda, cuentaFiltrad
                   {fila.archivada && <span className="insignia insignia--neutra">Archivada</span>}
                   <DetalleTasasFaltantes tasas={fila.tasas_faltantes} />
                 </th>
-                <td className="monto">{fila.gasto_directo === null ? "No disponible" : mostrarMonto(fila.gasto_directo, moneda)}</td>
-                <td className="monto">{fila.gasto_con_subcategorias === null ? "No disponible" : mostrarMonto(fila.gasto_con_subcategorias, moneda)}</td>
+                <td className="monto">{fila.gasto_directo === null ? "No disponible" : mostrarMonto(fila.gasto_directo, moneda, fila.gasto_directo_formateado)}</td>
+                <td className="monto">
+                  {fila.gasto_con_subcategorias === null ? "No disponible"
+                    : mostrarMonto(fila.gasto_con_subcategorias, moneda, fila.gasto_con_subcategorias_formateado)}
+                </td>
                 <td><PresupuestoDeLaCategoria presupuesto={fila.presupuesto} /></td>
               </tr>
             ))}

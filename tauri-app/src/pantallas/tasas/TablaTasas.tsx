@@ -175,11 +175,7 @@ function TablaTasas({ tasas, monedas, idsUsadas, cargando, onRegistrar, onAbrirG
 
                       {/* Diferencia con la tasa anterior de la misma fuente, calculada por el núcleo ("—" si no hay) */}
                       <td>
-                        {vigente.variacion_formateada ? (
-                          <InsigniaVariacion tasa={vigente} />
-                        ) : (
-                          <span className="tabla-tasas-sin-dato">—</span>
-                        )}
+                        <InsigniaVariacion tasa={vigente} mostrarSinDato />
                       </td>
 
                       <td>{formatearFecha(vigente.fecha)}</td>

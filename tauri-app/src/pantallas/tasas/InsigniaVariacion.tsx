@@ -5,23 +5,19 @@ import type { TasaHistorialDto } from "../../tipos/tasa";
 
 interface InsigniaVariacionProps {
   tasa: TasaHistorialDto;
+  mostrarSinDato?: boolean;
 }
 
-// El núcleo envía la variación como "+17,00 (1,95 %)": se deja solo la diferencia ("+17,00"),
-// quitando el porcentaje entre paréntesis del final. No se calcula nada, solo se recorta el texto.
-function soloDiferencia(variacion: string): string {
-  return variacion.replace(/\s*\([^)]*%\)\s*$/, "");
-}
-
-function InsigniaVariacion({ tasa }: InsigniaVariacionProps) {
-  // Sin dato del núcleo no se muestra (la interfaz no calcula diferencias de dinero)
-  if (!tasa.variacion_formateada) return null;
+function InsigniaVariacion({ tasa, mostrarSinDato = false }: InsigniaVariacionProps) {
+  // La respuesta con el texto combinado incluye la diferencia y el porcentaje.
+  const diferencia = tasa.variacion_diferencia_formateada ?? tasa.variacion_formateada?.replace(/\s*\([^)]*%\)\s*$/, "");
+  if (!diferencia) return mostrarSinDato ? <span className="tabla-tasas-sin-dato">—</span> : null;
 
   // Naranja con ▲ si subió, azul con ▼ si bajó
   const sube = tasa.variacion_sube ?? true;
   return (
     <span className={sube ? "insignia insignia--sube" : "insignia insignia--baja"}>
-      {sube ? "▲" : "▼"} {soloDiferencia(tasa.variacion_formateada)}
+      {sube ? "▲" : "▼"} {diferencia}
     </span>
   );
 }

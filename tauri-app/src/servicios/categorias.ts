@@ -89,6 +89,14 @@ export async function consultarGastoPorCategoria(params: {
 
 // --- Sugerencia local (RF-INF-06) ---
 
+type SugerenciaCategoriaAnterior = Pick<SugerenciaCategoria, "motivo" | "origen"> & {
+  categoriaId: string;
+  categoriaNombre: string;
+  subcategoriaId: string | null;
+  subcategoriaNombre: string | null;
+  etiquetaCompleta: string;
+};
+
 export async function sugerirCategoriaLocal(params: {
   texto: string;
 }): Promise<SugerenciaCategoria | null> {
@@ -96,7 +104,18 @@ export async function sugerirCategoriaLocal(params: {
   if (!textoLimpio) {
     return null;
   }
-  return invocar<SugerenciaCategoria | null>("sugerir_categoria", {
-    texto: textoLimpio,
+  const sugerencia = await invocar<SugerenciaCategoria | SugerenciaCategoriaAnterior | null>("sugerir_categoria", {
+    payload: { texto: textoLimpio },
   });
+  if (!sugerencia || "categoria_id" in sugerencia) return sugerencia;
+
+  return {
+    categoria_id: sugerencia.categoriaId,
+    categoria_nombre: sugerencia.categoriaNombre,
+    subcategoria_id: sugerencia.subcategoriaId,
+    subcategoria_nombre: sugerencia.subcategoriaNombre,
+    etiqueta_completa: sugerencia.etiquetaCompleta,
+    motivo: sugerencia.motivo,
+    origen: sugerencia.origen,
+  };
 }

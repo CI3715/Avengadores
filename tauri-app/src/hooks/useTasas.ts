@@ -12,8 +12,18 @@ import {
 import type { RegistrarTasaPayload, TasaDto, TasaHistorialDto } from "../tipos/tasa";
 import type { ErrorApp } from "../tipos/errores";
 
+export function useRegistrarTasa() {
+  const avisarCambioLibro = useAvisarCambioLibro();
+  return useCallback(async (payload: RegistrarTasaPayload): Promise<TasaDto> => {
+    const tasa = await registrarTasaServicio(payload);
+    avisarCambioLibro("personal");
+    return tasa;
+  }, [avisarCambioLibro]);
+}
+
 export function useTasas(par?: string) {
   const avisarCambioLibro = useAvisarCambioLibro();
+  const registrarTasa = useRegistrarTasa();
   const [historial, setHistorial] = useState<TasaHistorialDto[]>([]); // todas las tasas, en el orden del núcleo
   const [cargando, setCargando] = useState(true);              // true mientras se espera la respuesta
   const [error, setError] = useState<ErrorApp | null>(null);   // error para mostrar si la carga falla
@@ -40,17 +50,6 @@ export function useTasas(par?: string) {
   }, [recargar]);
 
   useAlCambiarLibro(recargar, "personal");
-
-  // Registra una tasa y recarga la lista.
-  // Si el núcleo la rechaza, lanza el ErrorApp para que el formulario muestre el mensaje.
-  const registrarTasa = useCallback(
-    async (payload: RegistrarTasaPayload): Promise<TasaDto> => {
-      const tasa = await registrarTasaServicio(payload);
-      avisarCambioLibro("personal");
-      return tasa;
-    },
-    [avisarCambioLibro],
-  );
 
   // Elimina una tasa y recarga la lista
   const eliminarTasa = useCallback(

@@ -5,15 +5,13 @@
 import Icono from "../../componentes/comunes/Icono";
 import { etiquetaTipoCuenta } from "../mis-cuentas/tiposCuenta";
 import type { CuentaPatrimonioDto } from "../../tipos/patrimonio";
-import type { TipoCuenta } from "../../tipos/cuenta";
 
 interface TablaPatrimonioProps {
   cuentas: CuentaPatrimonioDto[];
   monedaBase: string;                          // ej. "VES"
-  tipoPorCuenta: Record<string, TipoCuenta>;   // tipo de cada cuenta (de listar_cuentas) mientras el núcleo no lo envíe aquí
 }
 
-function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonioProps) {
+function TablaPatrimonio({ cuentas, monedaBase }: TablaPatrimonioProps) {
   // ¿El núcleo ya envía la conversión por cuenta? Si no, se muestran solo cuenta y saldo
   const hayConversionPorCuenta = cuentas.some(
     (c) => c.saldo_convertido_formateado !== undefined || c.falta_tasa !== undefined,
@@ -41,7 +39,7 @@ function TablaPatrimonio({ cuentas, monedaBase, tipoPorCuenta }: TablaPatrimonio
         </thead>
         <tbody>
           {cuentas.map((cuenta) => {
-            const tipo = cuenta.tipo ?? tipoPorCuenta[cuenta.cuenta_id];
+            const { tipo } = cuenta;
             // Si la cuenta ya está en la moneda base no hay nada que convertir (solo se comparan códigos)
             const yaEnBase = cuenta.moneda === monedaBase;
 

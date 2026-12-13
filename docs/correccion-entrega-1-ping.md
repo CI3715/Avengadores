@@ -11,7 +11,7 @@ La especificación de la Entrega 1 (§§2.2–2.4) pide que la interfaz de escri
 - **Antes:** pantalla React → `usePing(url)` → `servidorServicio.ts` → Axios → `GET /ping`.
 - **Ahora:** pantalla React → `usePing()` → `servidorServicio.ts` → `invocar("ping_servidor")` → comando Tauri → `ClienteServidor::ping()` → `GET /ping`.
 
-El comando utiliza el cliente `reqwest` ya creado por Tauri para las operaciones con el servidor. Usa su URL base y su timeout de cinco segundos. El GET se hace sin autenticación ni datos del libro. El [endpoint Axum](../server_cc/src/lib.rs) conserva su contrato de cuatro campos. El acceso a **Estado del servidor** permanece comentado en la barra lateral. Cuando se habilita para una demostración, el botón **Verificar Conexión con el Servidor** limpia el resultado anterior y muestra el nuevo estado, la latencia y el código HTTP cuando lo recibe.
+El comando utiliza el cliente `reqwest` ya creado por Tauri para las operaciones con el servidor. Usa su URL base y su timeout de cinco segundos. El GET se hace sin autenticación ni datos del libro. El [endpoint Axum](../server_cc/src/lib.rs) conserva su contrato de cuatro campos. Abre **Estado del servidor** desde la barra lateral. **Verificar conexión** limpia el resultado anterior y muestra el nuevo estado, la latencia y el código HTTP cuando lo recibe.
 
 ### Archivos modificados
 
@@ -40,7 +40,7 @@ El comando utiliza el cliente `reqwest` ya creado por Tauri para las operaciones
 | `respuesta_invalida` | La respuesta HTTP 200 llegó con un cuerpo que el cliente no pudo leer con la estructura de ping. Se conserva el 200. |
 | `conexion` | Falló la comunicación antes de recibir una respuesta, como al comprobar el puerto con el servidor apagado. El código HTTP es `null`. |
 
-`SERVER_URL` se configura en el entorno de Tauri y su valor predeterminado es `http://127.0.0.1:3000`. La misma variable se usa para las funciones compartidas. Si se cambia `SERVER_PORT` al iniciar Axum, la URL de Tauri debe incluir el puerto elegido.
+En desarrollo, `SERVER_URL` se puede configurar en el entorno de Tauri y su valor predeterminado es `http://127.0.0.1:3000`. Una dirección guardada desde **Estado del servidor** tiene prioridad y se usa en las funciones compartidas. Para cambiarla, cierra la sesión, escribe la dirección y elige **Guardar y verificar**. Si se cambia `SERVER_PORT` al iniciar Axum, la URL de Tauri debe incluir el puerto elegido.
 
 ## Pruebas y resultados
 
@@ -64,13 +64,11 @@ Las comprobaciones se ejecutaron en una copia temporal en WSL, con el lockfile f
 | Puerto sin servidor | Estado Error con aviso de conexión y sin código HTTP. |
 | Reintento tras restablecer el servicio | Conectado, HTTP 200 y latencia de 15 ms en ese intento. El error anterior dejó de mostrarse. |
 
-La prueba de sistema se ejecutó con el binario de desarrollo en WSLg. Queda pendiente repetir el recorrido si se publica un instalador para otra plataforma.
+La prueba de sistema se ejecutó con el binario de desarrollo en WSLg.
 
 ## Demostración local
 
 Usa dos terminales en Bash (Linux o WSL con WSLg), desde la raíz del repositorio. Ten disponibles las dependencias y los [prerrequisitos de Tauri](manual-instalacion.md#2-despliegue-local-para-pruebas--desarrollo). El puerto 3900 es de ejemplo y debe estar libre. Usa únicamente los datos y la clave ficticios del ejemplo.
-
-En una copia local de prueba, quita temporalmente el comentario del botón **Estado del servidor** en [SideBar.tsx](../tauri-app/src/componentes/layout/SideBar.tsx) para poder abrir la pantalla.
 
 **Terminal 1.** Inicia el servidor con una base de datos temporal.
 
@@ -94,6 +92,6 @@ SERVER_URL=http://127.0.0.1:3900 \
   npm run tauri dev
 ```
 
-1. Abre **Estado del servidor** en la barra lateral y pulsa **Verificar Conexión con el Servidor**. Comprueba el estado **Conectado**, el HTTP 200, el mensaje, la versión y la latencia.
+1. Abre **Estado del servidor** en la barra lateral y pulsa **Verificar conexión**. Comprueba el estado **Conectado**, el HTTP 200, el mensaje, la versión y la latencia.
 2. Detén Axum con `Ctrl+C` en la primera terminal y pulsa de nuevo el botón. Comprueba el mensaje de conexión y que ya no aparece el HTTP 200 del intento previo.
 3. Reinicia Axum con el mismo comando y vuelve a pulsar el botón. Comprueba que reaparecen los datos del servidor y desaparece el error, con la ventana de Tauri abierta.

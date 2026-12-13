@@ -77,7 +77,7 @@ function HistorialTasaPantalla({ origen, destino, fuente, onVolver }: HistorialT
             <p className="tasa-vigente-valor monto">{valorTasaParaMostrar(vigente, simboloDestino)}</p>
             <p className="tasa-vigente-detalle">
               1 {origen} = {valorTasaParaMostrar(vigente, simboloDestino)} · {formatearFecha(vigente.fecha)}
-              {vigente.variacion_formateada && <InsigniaVariacion tasa={vigente} />}
+              <InsigniaVariacion tasa={vigente} />
             </p>
           </section>
         )}
@@ -127,11 +127,7 @@ function HistorialTasaPantalla({ origen, destino, fuente, onVolver }: HistorialT
 
                       {/* Diferencia con la tasa anterior de esta fuente ("—" en la primera) */}
                       <td>
-                        {tasa.variacion_formateada ? (
-                          <InsigniaVariacion tasa={tasa} />
-                        ) : (
-                          <span className="tabla-tasas-sin-dato">—</span>
-                        )}
+                        <InsigniaVariacion tasa={tasa} mostrarSinDato />
                       </td>
 
                       {/* Fecha y marcas: "Vigente" en la primera y "Primera tasa" en la más antigua */}

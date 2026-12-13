@@ -57,7 +57,7 @@ export interface DivisionGastoDto {
   nombre_visible: string;
   monto_formateado: string;                // ej. "33,34"
   porcentaje_formateado: string | null;    // solo en porcentajes, ej. "33,33"
-  incluye_redondeo: boolean;               // true: lleva 0,01 de redondeo
+  incluye_redondeo: boolean;               // true si la parte recibió un ajuste de redondeo
 }
 
 // Gasto compartido del grupo
@@ -91,7 +91,7 @@ export interface GrupoDetalleDto {
   gastos: GastoDto[];
   balances: BalanceDto[];
   total_gastado_formateado: string;
-  suma_balances_formateada: string; // siempre "0,00" (INV-08)
+  suma_balances_formateada: string; // cero con la precisión del grupo (INV-08)
   // Entrega 7: true si el servidor no respondió y Rust devolvió la última copia guardada de este grupo.
   // Miembros, gastos y balances son de esa copia, no en tiempo real.
   es_copia_local: boolean;
@@ -114,6 +114,10 @@ export interface RegistrarGastoPayload {
   regla: ReglaDivision;
   participantes: ParticipanteGastoPayload[];
 }
+
+export type ResultadoRegistroGastoDto =
+  | { estado: "registrado"; gasto: { id: string } }
+  | { estado: "en_cola"; id: string };
 
 // Datos que se envían a invoke('previsualizar_division') (cálculo en Rust, sin servidor)
 export interface VistaPreviaPayload {

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
-import Icono from "../../componentes/comunes/Icono";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import Modal from "../../componentes/comunes/Modal";
 import type { ErrorApp } from "../../tipos/errores";
@@ -11,10 +10,12 @@ import type {
   TipoDestinoSincronizacionPersonal,
 } from "../../tipos/sincronizacionPersonal";
 import { esUrlGitValida } from "../../utilidades/destinoSincronizacionPersonal";
+import { mensajeContrasenaRespaldo } from "../../utilidades/mensajesRespaldo";
 import SelectorRuta from "./SelectorRuta";
+import { validarContrasenaNueva } from "./validarContrasenaNueva";
 
 const ID_FORMULARIO = "formulario-destino-sincronizacion";
-type ErroresDestino = Partial<Record<"ruta_destino" | "url_git" | "rama_git" | "frase_paso" | "credenciales_git" | "general", string>>;
+type ErroresDestino = Partial<Record<"ruta_destino" | "url_git" | "rama_git" | "frase_paso" | "credenciales_git" | "borrar_credenciales_git" | "general", string>>;
 
 interface FormularioDestinoProps {
   configuracion: ConfiguracionSincronizacionPersonalDto;
@@ -32,11 +33,14 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
   const [rama, setRama] = useState(configuracion.tipo_destino === "GIT" ? configuracion.rama_git || "main" : "main");
   const [frase, setFrase] = useState("");
   const [credencial, setCredencial] = useState("");
+  const [editarFrase, setEditarFrase] = useState(false);
+  const [borrarCredencial, setBorrarCredencial] = useState(false);
   const [errores, setErrores] = useState<ErroresDestino>({});
   const [ocupacion, setOcupacion] = useState<"selector" | "guardar" | null>(null);
   const ocupado = ocupacion !== null;
   const esGit = tipo === "GIT";
   const fraseGuardada = configuracion.tiene_frase_paso;
+  const mostrarContrasena = !fraseGuardada || editarFrase;
 
   function cambiarTipo(nuevoTipo: TipoDestinoSincronizacionPersonal) {
     setTipo(nuevoTipo);
@@ -76,10 +80,9 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
     if (!ruta) validacion.ruta_destino = "Selecciona una carpeta.";
     if (esGit && !esUrlGitValida(direccion)) validacion.url_git = "Indica una URL de Git por HTTPS o SSH, sin credenciales en la dirección.";
     if (esGit && !ramaGit) validacion.rama_git = "Indica la rama del repositorio.";
-    if (!fraseGuardada && [...frase.trim()].length < 12) {
-      validacion.frase_paso = "Escribe al menos 12 caracteres.";
-    } else if (!fraseGuardada && frase !== frase.trim()) {
-      validacion.frase_paso = "Quita los espacios al inicio y al final.";
+    if (mostrarContrasena) {
+      const errorContrasena = validarContrasenaNueva(frase);
+      if (errorContrasena) validacion.frase_paso = errorContrasena;
     }
 
     setErrores(validacion);
@@ -92,18 +95,26 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
         ruta_destino: ruta,
         url_git: esGit ? direccion : null,
         rama_git: esGit ? ramaGit : null,
-        frase_paso: fraseGuardada ? null : frase,
-        credenciales_git: esGit ? credencial.trim() || null : null,
+        frase_paso: mostrarContrasena ? frase : null,
+        credenciales_git: esGit && !borrarCredencial ? credencial.trim() || null : null,
+        borrar_credenciales_git: borrarCredencial || undefined,
       });
       onCerrar();
     } catch (e) {
-      const { campo } = e as ErrorApp;
-      if (campo === "ruta_destino") {
-        setErrores({ ruta_destino: "No se pudo guardar esa ruta. Elige otra carpeta." });
-      } else if (campo === "url_git" || campo === "rama_git") {
-        setErrores({ [campo]: "Revisa este campo del repositorio." });
-      } else if (campo === "frase_paso" || campo === "credenciales_git") {
-        setErrores({ [campo]: "No se pudo guardar este dato. Revísalo e intenta de nuevo." });
+      const { campo, mensaje } = e as ErrorApp;
+      if (campo === "ruta_destino" || (esGit && (campo === "url_git" || campo === "rama_git"))) {
+        setErrores({ [campo]: mensaje });
+      } else if (campo === "frase_paso" || campo === "frase_de_paso") {
+        const mensajeSeguro = mensajeContrasenaRespaldo(mensaje, "No se pudo guardar la contraseña de sincronización. Intenta de nuevo.");
+        setErrores({ [mostrarContrasena ? "frase_paso" : "general"]: mensajeSeguro });
+      } else if (campo === "borrar_credenciales_git") {
+        setErrores({ borrar_credenciales_git: mensaje });
+      } else if (campo === "credenciales_git") {
+        if (borrarCredencial) {
+          setErrores({ borrar_credenciales_git: "No se pudo eliminar la credencial de Git. Intenta de nuevo." });
+        } else {
+          setErrores({ [esGit ? campo : "general"]: "No se pudieron guardar las credenciales de Git de forma segura. Intenta de nuevo." });
+        }
       } else {
         setErrores({ general: "No se pudo guardar la configuración. Intenta de nuevo." });
       }
@@ -190,7 +201,9 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
             etiqueta="Credencial de Git (opcional)"
             htmlFor="destino-credencial"
             error={errores.credenciales_git}
-            ayuda={configuracion.tiene_credenciales_git ? "Deja este campo vacío para conservar la credencial guardada." : "Escribe el token si tu repositorio lo requiere."}
+            ayuda={borrarCredencial ? undefined : configuracion.tiene_credenciales_git
+              ? "Deja este campo vacío para conservar la credencial guardada."
+              : "Escribe el token si tu repositorio lo requiere."}
           >
             <input
               id="destino-credencial"
@@ -202,23 +215,57 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
                 setCredencial(evento.target.value);
                 setErrores((actuales) => ({ ...actuales, credenciales_git: undefined }));
               }}
-              disabled={ocupado}
+              disabled={ocupado || borrarCredencial}
             />
           </CampoFormulario>
         )}
-        {fraseGuardada ? (
-          <p className="campo-mensaje"><Icono nombre="candado" tamano={14} />Ya hay una contraseña de sincronización guardada.</p>
-        ) : (
+        {configuracion.tiene_credenciales_git && (
+          <div className="campo">
+            <label className="casilla">
+              <input
+                type="checkbox"
+                checked={borrarCredencial}
+                disabled={ocupado}
+                aria-invalid={Boolean(errores.borrar_credenciales_git)}
+                onChange={(evento) => {
+                  setBorrarCredencial(evento.target.checked);
+                  setCredencial("");
+                  setErrores((actuales) => ({ ...actuales, borrar_credenciales_git: undefined, credenciales_git: undefined }));
+                }}
+              />
+              Eliminar la credencial Git guardada
+            </label>
+            {errores.borrar_credenciales_git && <MensajeError mensaje={errores.borrar_credenciales_git} />}
+          </div>
+        )}
+        {fraseGuardada && (
+          <label className="casilla">
+            <input
+              type="checkbox"
+              checked={editarFrase}
+              disabled={ocupado}
+              onChange={(evento) => {
+                setEditarFrase(evento.target.checked);
+                setFrase("");
+                setErrores((actuales) => ({ ...actuales, frase_paso: undefined, general: undefined }));
+              }}
+            />
+            Cambiar la contraseña guardada
+          </label>
+        )}
+        {mostrarContrasena && (
           <CampoFormulario
-            etiqueta="Contraseña de sincronización"
+            etiqueta={fraseGuardada ? "Nueva contraseña de sincronización" : "Contraseña de sincronización"}
             htmlFor="destino-frase"
             error={errores.frase_paso}
-            ayuda="Mínimo 12 caracteres. Usa la misma contraseña en todos los dispositivos que compartan este libro."
+            ayuda={fraseGuardada
+              ? "Mínimo 12 caracteres. Para leer los lotes del destino, usa la contraseña con la que se cifraron."
+              : "Mínimo 12 caracteres. Usa la misma contraseña en todos los dispositivos que compartan este libro."}
           >
             <input
               id="destino-frase"
               type="password"
-              autoComplete="off"
+              autoComplete="new-password"
               value={frase}
               aria-invalid={Boolean(errores.frase_paso)}
               onChange={(evento) => {
