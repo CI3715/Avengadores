@@ -232,3 +232,132 @@ fn test_amistades_ciclo_completo_y_busqueda() {
     db::eliminar_amistad_fisica(&pool, &invitacion.id).unwrap();
     assert!(!db::son_amigos_confirmados(&pool, &ana.id, &beto.id).unwrap());
 }
+
+fn preparar_prueba_idempotencia() -> (db::DbPool, String, Vec<CuotaParticipante>) {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    let ana = crear_usuario("u_ana", "ana", "ana@usb.ve");
+    db::insertar_usuario(&pool, &ana).unwrap();
+
+    let grupo = db::crear_grupo_con_admin(&pool, "Prueba", None, "USD", None, &ana.id).unwrap();
+
+    let cuotas = vec![CuotaParticipante {
+        usuario_id: ana.id,
+        username: ana.username,
+        monto: dec!(10),
+        porcentaje: None,
+        incluye_redondeo: false,
+    }];
+
+    (pool, grupo.id, cuotas)
+}
+
+#[test]
+fn idempotencia_concurrente_crea_un_solo_gasto() {
+    use std::sync::{Arc, Barrier};
+
+    let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+    let barrera = Arc::new(Barrier::new(2));
+    let mut hilos = Vec::new();
+
+    for _ in 0..2 {
+        let pool = pool.clone();
+        let grupo_id = grupo_id.clone();
+        let cuotas = cuotas.clone();
+        let barrera = barrera.clone();
+
+        hilos.push(std::thread::spawn(move || {
+            let ruta = format!("/grupos/{grupo_id}/gastos");
+            barrera.wait();
+
+            db::insertar_gasto_idempotente(
+                &pool,
+                GuardarGastoParams {
+                    grupo_id: &grupo_id,
+                    concepto: "Compra",
+                    monto: dec!(10),
+                    fecha: "2026-12-13",
+                    pagado_por: "u_ana",
+                    regla: ReglaDivision::PartesIguales,
+                    cuotas: &cuotas,
+                },
+                Some(("clave-prueba", "u_ana", &ruta, "hash-prueba")),
+            )
+            .unwrap()
+        }));
+    }
+
+    let respuestas: Vec<_> = hilos.into_iter().map(|h| h.join().unwrap()).collect();
+
+    assert_eq!(respuestas.iter().filter(|r| r.0).count(), 1);
+    assert_eq!(
+        serde_json::to_value(&respuestas[0].1).unwrap(),
+        serde_json::to_value(&respuestas[1].1).unwrap()
+    );
+
+    let detalle = db::obtener_detalle_grupo_con_balances(&pool, &grupo_id).unwrap();
+    assert_eq!(detalle.gastos.len(), 1);
+    assert_eq!(detalle.balances[0].pagado, dec!(10));
+    assert_eq!(detalle.balances[0].le_corresponde, dec!(10));
+
+    let conn = pool.lock().unwrap();
+    for tabla in [
+        "grupo_gastos",
+        "grupo_gasto_divisiones",
+        "usuario_cambios",
+        "idempotencia_claves",
+    ] {
+        let cantidad: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |fila| {
+                fila.get(0)
+            })
+            .unwrap();
+        assert_eq!(cantidad, 1, "Cantidad incorrecta en {tabla}");
+    }
+}
+
+#[test]
+fn idempotencia_fallida_revierte_gasto_cuotas_y_cambios() {
+    let (pool, grupo_id, cuotas) = preparar_prueba_idempotencia();
+
+    pool.lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fallar_clave
+             BEFORE INSERT ON idempotencia_claves
+             BEGIN
+                 SELECT RAISE(ABORT, 'fallo de prueba');
+             END;",
+        )
+        .unwrap();
+
+    let ruta = format!("/grupos/{grupo_id}/gastos");
+    let resultado = db::insertar_gasto_idempotente(
+        &pool,
+        GuardarGastoParams {
+            grupo_id: &grupo_id,
+            concepto: "Compra",
+            monto: dec!(10),
+            fecha: "2026-12-13",
+            pagado_por: "u_ana",
+            regla: ReglaDivision::PartesIguales,
+            cuotas: &cuotas,
+        },
+        Some(("clave-prueba", "u_ana", &ruta, "hash-prueba")),
+    );
+    assert!(resultado.is_err());
+
+    let conn = pool.lock().unwrap();
+    for tabla in [
+        "grupo_gastos",
+        "grupo_gasto_divisiones",
+        "usuario_cambios",
+        "idempotencia_claves",
+    ] {
+        let cantidad: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |fila| {
+                fila.get(0)
+            })
+            .unwrap();
+        assert_eq!(cantidad, 0, "Quedaron datos parciales en {tabla}");
+    }
+}

@@ -396,3 +396,138 @@ async fn test_idempotencia_exhaustiva_servidor() {
     assert_eq!(s4, StatusCode::CREATED, "{r4}");
     assert_ne!(r4["id"].as_str().unwrap(), gasto_id);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn idempotencia_http_concurrente_no_duplica_gastos() {
+    use std::sync::{Arc, Barrier};
+
+    let (app, state) = preparar();
+    let usuario_id = "00000000-0000-4000-8000-000000000001";
+    let token = crear_usuario(&state, usuario_id, "ana");
+
+    let grupo =
+        db::crear_grupo_con_admin(&state.pool, "Concurrencia", None, "USD", None, usuario_id)
+            .unwrap();
+
+    let ruta = format!("/grupos/{}/gastos", grupo.id);
+    let payload = json!({
+        "concepto": "Compra concurrente",
+        "monto": 10,
+        "fecha": "2026-12-13",
+        "pagado_por": usuario_id,
+        "regla": "PARTES_IGUALES",
+        "participantes": [{"usuario_id": usuario_id}]
+    });
+
+    let barrera = Arc::new(Barrier::new(2));
+    let lanzar = || {
+        let app = app.clone();
+        let token = token.clone();
+        let ruta = ruta.clone();
+        let payload = payload.clone();
+        let barrera = barrera.clone();
+
+        tokio::spawn(async move {
+            barrera.wait();
+            solicitar(
+                &app,
+                "POST",
+                &ruta,
+                Some(&token),
+                Some(payload),
+                Some("Idempotency-Key"),
+                Some("clave-http-concurrente"),
+            )
+            .await
+        })
+    };
+
+    let primera = lanzar();
+    let segunda = lanzar();
+    let (primera, segunda) = tokio::join!(primera, segunda);
+    let (estado_a, cuerpo_a) = primera.unwrap();
+    let (estado_b, cuerpo_b) = segunda.unwrap();
+
+    assert!(
+        (estado_a == StatusCode::CREATED && estado_b == StatusCode::OK)
+            || (estado_b == StatusCode::CREATED && estado_a == StatusCode::OK),
+        "Respuestas inesperadas: {estado_a} {cuerpo_a}; {estado_b} {cuerpo_b}"
+    );
+    assert_eq!(cuerpo_a, cuerpo_b);
+
+    let detalle = db::obtener_detalle_grupo_con_balances(&state.pool, &grupo.id).unwrap();
+    assert_eq!(detalle.gastos.len(), 1);
+    assert_eq!(detalle.balances[0].pagado, rust_decimal_macros::dec!(10));
+
+    let conn = state.pool.lock().unwrap();
+    for tabla in [
+        "grupo_gastos",
+        "grupo_gasto_divisiones",
+        "usuario_cambios",
+        "idempotencia_claves",
+    ] {
+        let cantidad: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |fila| {
+                fila.get(0)
+            })
+            .unwrap();
+        assert_eq!(cantidad, 1, "Cantidad incorrecta en {tabla}");
+    }
+}
+
+#[tokio::test]
+async fn misma_clave_en_grupos_distintos_crea_gastos_independientes() {
+    let (app, state) = preparar();
+    let usuario_id = "00000000-0000-4000-8000-000000000001";
+    let token = crear_usuario(&state, usuario_id, "ana");
+
+    let grupo_a =
+        db::crear_grupo_con_admin(&state.pool, "Grupo A", None, "USD", None, usuario_id).unwrap();
+    let grupo_b =
+        db::crear_grupo_con_admin(&state.pool, "Grupo B", None, "USD", None, usuario_id).unwrap();
+
+    let payload = json!({
+        "concepto": "Compra",
+        "monto": 10,
+        "fecha": "2026-12-13",
+        "pagado_por": usuario_id,
+        "regla": "PARTES_IGUALES",
+        "participantes": [{"usuario_id": usuario_id}]
+    });
+
+    let mut ids = Vec::new();
+    for grupo in [&grupo_a, &grupo_b] {
+        let ruta = format!("/grupos/{}/gastos", grupo.id);
+        let (estado, cuerpo) = solicitar(
+            &app,
+            "POST",
+            &ruta,
+            Some(&token),
+            Some(payload.clone()),
+            Some("Idempotency-Key"),
+            Some("clave-compartida"),
+        )
+        .await;
+        assert_eq!(estado, StatusCode::CREATED, "{cuerpo}");
+        assert_eq!(cuerpo["grupo_id"], grupo.id);
+        ids.push(cuerpo["id"].clone());
+
+        let (estado_reintento, cuerpo_reintento) = solicitar(
+            &app,
+            "POST",
+            &ruta,
+            Some(&token),
+            Some(payload.clone()),
+            Some("Idempotency-Key"),
+            Some("clave-compartida"),
+        )
+        .await;
+        assert_eq!(estado_reintento, StatusCode::OK);
+        assert_eq!(cuerpo_reintento, cuerpo);
+
+        let detalle = db::obtener_detalle_grupo_con_balances(&state.pool, &grupo.id).unwrap();
+        assert_eq!(detalle.gastos.len(), 1);
+    }
+
+    assert_ne!(ids[0], ids[1]);
+}

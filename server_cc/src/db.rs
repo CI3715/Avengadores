@@ -1,3 +1,5 @@
+mod migraciones;
+
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Result};
 use rust_decimal::Decimal;
@@ -116,102 +118,13 @@ pub struct IdempotenciaClaveDb {
 
 /// Inicializa la base de datos de SQLite para el servidor central y aplica el DDL completo.
 pub fn inicializar_db(ruta: &str) -> Result<DbPool> {
-    let conn = Connection::open(ruta)?;
-
+    let mut conn = Connection::open(ruta)?;
+    conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch(
         "PRAGMA foreign_keys = ON;
-         PRAGMA journal_mode = WAL;
-
-         CREATE TABLE IF NOT EXISTS usuarios (
-             id TEXT PRIMARY KEY,
-             username TEXT NOT NULL UNIQUE,
-             nombre_visible TEXT NOT NULL,
-             correo_normalizado TEXT NOT NULL UNIQUE,
-             correo_original TEXT NOT NULL,
-             password_hash TEXT NOT NULL,
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS amistades (
-             id TEXT PRIMARY KEY,
-             usuario_emisor_id TEXT NOT NULL REFERENCES usuarios(id),
-             usuario_receptor_id TEXT NOT NULL REFERENCES usuarios(id),
-             estado TEXT NOT NULL CHECK(estado IN ('PENDIENTE', 'ACEPTADA', 'RECHAZADA')),
-             creado_en TEXT NOT NULL,
-             respondido_en TEXT
-         );
-
-         CREATE TABLE IF NOT EXISTS grupos (
-             id TEXT PRIMARY KEY,
-             nombre TEXT NOT NULL,
-             descripcion TEXT,
-             moneda TEXT NOT NULL,
-             actividad TEXT,
-             creado_por TEXT NOT NULL REFERENCES usuarios(id),
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_miembros (
-             id TEXT PRIMARY KEY,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             rol TEXT NOT NULL CHECK(rol IN ('ADMIN', 'MIEMBRO')),
-             estado TEXT NOT NULL CHECK(estado IN ('PENDIENTE', 'ACEPTADO', 'RECHAZADO')),
-             creado_en TEXT NOT NULL,
-             respondido_en TEXT,
-             UNIQUE(grupo_id, usuario_id)
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_gastos (
-             id TEXT PRIMARY KEY,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             concepto TEXT NOT NULL,
-             monto TEXT NOT NULL,
-             fecha TEXT NOT NULL,
-             pagado_por TEXT NOT NULL REFERENCES usuarios(id),
-             regla TEXT NOT NULL,
-             creado_en TEXT NOT NULL
-         );
-
-         CREATE TABLE IF NOT EXISTS grupo_gasto_divisiones (
-             id TEXT PRIMARY KEY,
-             gasto_id TEXT NOT NULL REFERENCES grupo_gastos(id),
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             monto_cuota TEXT NOT NULL,
-             porcentaje TEXT,
-             incluye_redondeo INTEGER NOT NULL DEFAULT 0,
-             UNIQUE(gasto_id, usuario_id)
-         );
-
-         CREATE TABLE IF NOT EXISTS usuario_cambios (
-             id TEXT PRIMARY KEY,
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             posicion INTEGER NOT NULL,
-             grupo_id TEXT NOT NULL REFERENCES grupos(id),
-             gasto_id TEXT NOT NULL REFERENCES grupo_gastos(id),
-             concepto TEXT NOT NULL,
-             monto_cuota TEXT NOT NULL,
-             moneda TEXT NOT NULL,
-             fecha TEXT NOT NULL,
-             incluye_redondeo INTEGER NOT NULL DEFAULT 0,
-             creado_en TEXT NOT NULL,
-             UNIQUE(usuario_id, posicion)
-         );
-
-         CREATE INDEX IF NOT EXISTS idx_usuario_cambios_cursor
-         ON usuario_cambios(usuario_id, posicion);
-
-         CREATE TABLE IF NOT EXISTS idempotencia_claves (
-             clave TEXT NOT NULL,
-             usuario_id TEXT NOT NULL REFERENCES usuarios(id),
-             ruta TEXT NOT NULL,
-             request_hash TEXT NOT NULL,
-             response_status INTEGER NOT NULL,
-             response_body TEXT NOT NULL,
-             creado_en TEXT NOT NULL,
-             PRIMARY KEY(clave, usuario_id)
-         );",
+         PRAGMA journal_mode = WAL;",
     )?;
+    migraciones::aplicar(&mut conn)?;
 
     Ok(Arc::new(Mutex::new(conn)))
 }
@@ -864,6 +777,16 @@ pub fn insertar_gasto_con_divisiones(
     pool: &DbPool,
     params: GuardarGastoParams<'_>,
 ) -> Result<GastoResponseDto, ApiError> {
+    insertar_gasto_idempotente(pool, params, None).map(|(_, gasto)| gasto)
+}
+
+/// Comprueba la clave y guarda gasto, cuotas, cambios y respuesta
+/// dentro de una misma transacción. El booleano indica si es nuevo.
+pub fn insertar_gasto_idempotente(
+    pool: &DbPool,
+    params: GuardarGastoParams<'_>,
+    idempotencia: Option<(&str, &str, &str, &str)>,
+) -> Result<(bool, GastoResponseDto), ApiError> {
     let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
     let gasto_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
@@ -873,7 +796,32 @@ pub fn insertar_gasto_con_divisiones(
         ReglaDivision::MontosFijos => "MONTOS_FIJOS",
     };
 
-    let tx = conn.transaction().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    if let Some((clave, usuario_id, ruta, request_hash)) = idempotencia {
+        let previo: Option<(String, String, String)> = tx
+            .query_row(
+                "SELECT ruta, request_hash, response_body
+                 FROM idempotencia_claves
+                 WHERE clave = ?1 AND usuario_id = ?2 AND ruta = ?3",
+                params![clave, usuario_id, ruta],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(|_| ApiError::interno())?;
+
+        if let Some((ruta_previa, hash_previo, cuerpo)) = previo {
+            if ruta_previa != ruta || hash_previo != request_hash {
+                return Err(ApiError::conflicto(
+                    "Idempotency-Key ya fue utilizada para otra solicitud",
+                ));
+            }
+            let gasto = serde_json::from_str(&cuerpo).map_err(|_| ApiError::interno())?;
+            return Ok((false, gasto));
+        }
+    }
 
     tx.execute(
         "INSERT INTO grupo_gastos (id, grupo_id, concepto, monto, fecha, pagado_por, regla, creado_en)
@@ -957,9 +905,7 @@ pub fn insertar_gasto_con_divisiones(
         });
     }
 
-    tx.commit().map_err(|_| ApiError::interno())?;
-
-    Ok(GastoResponseDto {
+    let gasto = GastoResponseDto {
         id: gasto_id,
         grupo_id: params.grupo_id.to_string(),
         concepto: params.concepto.to_string(),
@@ -969,9 +915,31 @@ pub fn insertar_gasto_con_divisiones(
         regla: params.regla,
         divisiones: divisiones_dto,
         creado_en: ahora,
-    })
-}
+    };
 
+    if let Some((clave, usuario_id, ruta, request_hash)) = idempotencia {
+        let cuerpo = serde_json::to_string(&gasto).map_err(|_| ApiError::interno())?;
+        tx.execute(
+            "INSERT INTO idempotencia_claves
+             (clave, usuario_id, ruta, request_hash,
+              response_status, response_body, creado_en)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                clave,
+                usuario_id,
+                ruta,
+                request_hash,
+                201,
+                cuerpo,
+                gasto.creado_en
+            ],
+        )
+        .map_err(|_| ApiError::interno())?;
+    }
+
+    tx.commit().map_err(|_| ApiError::interno())?;
+    Ok((true, gasto))
+}
 /// Consulta el detalle completo de un grupo con sus miembros, historial de gastos y balances.
 pub fn obtener_detalle_grupo_con_balances(
     pool: &DbPool,
@@ -1284,17 +1252,18 @@ pub fn buscar_idempotencia_clave(
     pool: &DbPool,
     clave: &str,
     usuario_id: &str,
+    ruta: &str,
 ) -> std::result::Result<Option<IdempotenciaClaveDb>, ApiError> {
     let conn = pool.lock().map_err(|_| ApiError::interno())?;
     let mut stmt = conn
         .prepare(
             "SELECT clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en
              FROM idempotencia_claves
-             WHERE clave = ?1 AND usuario_id = ?2",
+             WHERE clave = ?1 AND usuario_id = ?2 AND ruta = ?3",
         )
         .map_err(|_| ApiError::interno())?;
 
-    stmt.query_row(params![clave, usuario_id], |row| {
+    stmt.query_row(params![clave, usuario_id, ruta], |row| {
         let status_int: i32 = row.get(4)?;
         Ok(IdempotenciaClaveDb {
             clave: row.get(0)?,
