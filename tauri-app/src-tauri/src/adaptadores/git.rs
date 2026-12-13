@@ -1,11 +1,15 @@
 use aplicacion::puertos::TransporteSincronizacion;
+use git2::{
+    Cred, ErrorCode, FetchOptions, IndexAddOption, PushOptions, RemoteCallbacks, Repository,
+    Signature,
+};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-/// Adaptador de transporte para sincronización sobre repositorios Git (RF-INT-03, RF-INT-05).
-/// Cada dispositivo escribe exclusivamente en su carpeta designada, garantizando cero conflictos de fusión.
+/// Adaptador de transporte para sincronización sobre repositorios Git usando `git2` en memoria (RF-INT-03, RF-INT-05).
+/// Las credenciales se inyectan exclusivamente vía callback en memoria (`RemoteCallbacks::credentials`),
+/// sin escribirlas en `.git/config` ni exponerlas en argumentos de procesos del sistema operativo.
 #[derive(Debug, Clone)]
 pub struct TransporteGit {
     pub ruta_repo: PathBuf,
@@ -13,6 +17,22 @@ pub struct TransporteGit {
     pub url_remota: Option<String>,
     pub rama: String,
     pub credenciales: Option<String>,
+}
+
+fn validar_segmento_seguro(valor: &str, etiqueta: &str) -> Result<(), String> {
+    let v = valor.trim();
+    if v.is_empty()
+        || v.starts_with('-')
+        || v.contains("..")
+        || v.contains('/')
+        || v.contains('\\')
+        || !v
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err(format!("Identificador inválido para {}: '{}'", etiqueta, valor));
+    }
+    Ok(())
 }
 
 impl TransporteGit {
@@ -32,63 +52,49 @@ impl TransporteGit {
         rama: Option<String>,
         credenciales: Option<String>,
     ) -> Result<Self, String> {
+        let disp_id = dispositivo_id.into();
+        validar_segmento_seguro(&disp_id, "dispositivo_id")?;
+
+        let branch = rama
+            .map(|r| r.trim().to_string())
+            .filter(|r| !r.is_empty())
+            .unwrap_or_else(|| "main".to_string());
+        validar_segmento_seguro(&branch, "rama")?;
+
+        if let Some(ref url) = url_remota {
+            let u = url.trim();
+            if u.starts_with('-') || u.is_empty() {
+                return Err("La URL remota Git no es válida.".to_string());
+            }
+        }
+
         let ruta = ruta_repo.as_ref().to_path_buf();
         fs::create_dir_all(&ruta)
             .map_err(|e| format!("Error al crear directorio para repositorio Git: {}", e))?;
 
-        let disp_id = dispositivo_id.into();
-        let branch = rama.unwrap_or_else(|| "main".to_string());
-
-        let git_dir = ruta.join(".git");
-        if !git_dir.exists() {
-            // Inicializar repositorio local si no existe
-            let salida = Command::new("git")
-                .arg("init")
-                .arg(&ruta)
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output()
-                .map_err(|e| format!("Error al ejecutar git init: {}", e))?;
-
-            if !salida.status.success() {
-                return Err(format!(
-                    "Fallo al inicializar repo Git: {}",
-                    String::from_utf8_lossy(&salida.stderr)
-                ));
+        let repo = if ruta.join(".git").exists() {
+            Repository::open(&ruta)
+                .map_err(|e| format!("Error al abrir repositorio Git: {}", e))?
+        } else {
+            let repo = Repository::init(&ruta)
+                .map_err(|e| format!("Fallo al inicializar repo Git: {}", e))?;
+            let _ = repo.set_head(&format!("refs/heads/{}", branch));
+            if let Ok(mut cfg) = repo.config() {
+                let _ = cfg.set_str("user.name", "Cuentas Claras Sync");
+                let _ = cfg.set_str("user.email", "sync@cuentasclaras.local");
             }
+            repo
+        };
 
-            // Configurar rama inicial
-            let _ = Command::new("git")
-                .current_dir(&ruta)
-                .args(["branch", "-M", &branch])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output();
-
-            // Configurar usuario por defecto si no existe para evitar bloqueos
-            let _ = Command::new("git")
-                .current_dir(&ruta)
-                .args(["config", "user.name", "Cuentas Claras Sync"])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output();
-            let _ = Command::new("git")
-                .current_dir(&ruta)
-                .args(["config", "user.email", "sync@cuentasclaras.local"])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output();
-        }
-
-        // Si se provee URL remota, asegurar remote origin
         if let Some(ref url) = url_remota {
-            let _ = Command::new("git")
-                .current_dir(&ruta)
-                .args(["remote", "remove", "origin"])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output();
-
-            let _ = Command::new("git")
-                .current_dir(&ruta)
-                .args(["remote", "add", "origin", url])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output();
+            let url_limpia = url.trim();
+            if repo.find_remote("origin").is_ok() {
+                repo.remote_set_url("origin", url_limpia)
+                    .map_err(|e| format!("Error al actualizar remoto origin: {}", e))?;
+            } else {
+                repo.remote("origin", url_limpia)
+                    .map_err(|e| format!("Error al configurar remoto origin: {}", e))?;
+            }
         }
 
         Ok(Self {
@@ -100,19 +106,41 @@ impl TransporteGit {
         })
     }
 
-    /// Construye una URL autenticada efímera si el remoto es HTTPS y hay credenciales en memoria,
-    /// sin guardarla jamás en el archivo de configuración en disco (INV-16).
-    fn url_efimera_autenticada(&self) -> Option<String> {
-        let url = self.url_remota.as_ref()?;
-        let creds = self.credenciales.as_ref()?.trim();
-        if creds.is_empty() {
-            return Some(url.clone());
+    fn crear_callbacks(&self) -> RemoteCallbacks<'_> {
+        let mut callbacks = RemoteCallbacks::new();
+        let creds_opt = self.credenciales.clone();
+        callbacks.credentials(move |_url, username_from_url, _allowed_types| {
+            let raw = creds_opt
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| git2::Error::from_str("No hay credenciales Git configuradas"))?;
+
+            if let Some((user, pass)) = raw.split_once(':') {
+                Cred::userpass_plaintext(user, pass)
+            } else {
+                let user = username_from_url.unwrap_or("x-access-token");
+                Cred::userpass_plaintext(user, raw)
+            }
+        });
+        callbacks
+    }
+
+    fn clasificar_error_git(err: &git2::Error) -> String {
+        if err.code() == ErrorCode::Auth {
+            return super::formatear_error_transporte("AuthFailed");
         }
-        if let Some(rest) = url.strip_prefix("https://") {
-            Some(format!("https://{}@{}", creds, rest))
-        } else {
-            Some(url.clone())
+        let msg = err.message().to_lowercase();
+        if msg.contains("401")
+            || msg.contains("403")
+            || msg.contains("auth")
+            || msg.contains("credential")
+            || msg.contains("permission")
+            || msg.contains("denied")
+        {
+            return super::formatear_error_transporte("AuthFailed");
         }
+        super::formatear_error_transporte("Unreachable")
     }
 
     fn normalizar_nombre_lote(lote_id: &str) -> (String, String) {
@@ -132,46 +160,108 @@ impl TransporteGit {
         }
     }
 
-    /// Sincroniza con el repositorio remoto (fetch + pull) antes de leer
+    fn fusionar_fetch_remoto(&self, repo: &Repository) -> Result<(), String> {
+        let fetch_head = match repo.find_reference("FETCH_HEAD") {
+            Ok(r) => r,
+            Err(_) => return Ok(()),
+        };
+        let fetch_commit = match repo.reference_to_annotated_commit(&fetch_head) {
+            Ok(c) => c,
+            Err(_) => return Ok(()),
+        };
+        let (analysis, _) = repo
+            .merge_analysis(&[&fetch_commit])
+            .map_err(|e| format!("Error en análisis de fusión Git: {}", e))?;
+
+        if analysis.is_up_to_date() {
+            return Ok(());
+        }
+
+        if analysis.is_fast_forward() || analysis.is_unborn() {
+            let refname = format!("refs/heads/{}", self.rama);
+            if let Ok(mut reference) = repo.find_reference(&refname) {
+                reference
+                    .set_target(fetch_commit.id(), "Fast-Forward sync")
+                    .map_err(|e| format!("Error aplicando fast-forward: {}", e))?;
+            } else {
+                repo.reference(&refname, fetch_commit.id(), true, "Init branch from remote")
+                    .map_err(|e| format!("Error creando rama local: {}", e))?;
+            }
+            repo.set_head(&refname)
+                .map_err(|e| format!("Error actualizando HEAD: {}", e))?;
+            repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))
+                .map_err(|e| format!("Error en checkout HEAD: {}", e))?;
+            return Ok(());
+        }
+
+        if analysis.is_normal() {
+            let head_commit = repo
+                .head()
+                .and_then(|h| h.peel_to_commit())
+                .map_err(|e| format!("Error leyendo HEAD: {}", e))?;
+            let remote_commit = repo
+                .find_commit(fetch_commit.id())
+                .map_err(|e| format!("Error leyendo commit remoto: {}", e))?;
+            let mut idx = repo
+                .merge_commits(&head_commit, &remote_commit, None)
+                .map_err(|e| format!("Error fusionando commits de sync: {}", e))?;
+            if idx.has_conflicts() {
+                return Err("Conflicto en repositorio Git durante sincronización.".to_string());
+            }
+            let tree_oid = idx
+                .write_tree_to(repo)
+                .map_err(|e| format!("Error escribiendo árbol fusionado: {}", e))?;
+            let tree = repo
+                .find_tree(tree_oid)
+                .map_err(|e| format!("Error buscando árbol: {}", e))?;
+            let sig = Signature::now("Cuentas Claras Sync", "sync@cuentasclaras.local")
+                .map_err(|e| format!("Error creando firma Git: {}", e))?;
+            repo.commit(
+                Some("HEAD"),
+                &sig,
+                &sig,
+                "sync: fusiona lotes remotos",
+                &tree,
+                &[&head_commit, &remote_commit],
+            )
+            .map_err(|e| format!("Error creando commit de fusión: {}", e))?;
+            repo.checkout_head(Some(git2::build::CheckoutBuilder::default().force()))
+                .map_err(|e| format!("Error actualizando working tree: {}", e))?;
+        }
+
+        Ok(())
+    }
+
+    /// Sincroniza con el repositorio remoto (`fetch` + fusión segura) usando `git2` en memoria.
     pub fn sincronizar_remoto_entrada(&self) -> Result<(), String> {
         if self.url_remota.is_none() {
             return Ok(());
         }
 
-        let remote_target = self
-            .url_efimera_autenticada()
-            .unwrap_or_else(|| "origin".to_string());
+        let repo = Repository::open(&self.ruta_repo)
+            .map_err(|e| format!("Error abriendo repositorio Git: {}", e))?;
+        let mut remote = repo
+            .find_remote("origin")
+            .map_err(|_| super::formatear_error_transporte("Unreachable"))?;
 
-        let salida = Command::new("git")
-            .current_dir(&self.ruta_repo)
-            .args(["pull", "--rebase", &remote_target, &self.rama])
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .output();
+        let mut fetch_opts = FetchOptions::new();
+        fetch_opts.remote_callbacks(self.crear_callbacks());
 
-        match salida {
-            Ok(s) => {
-                if !s.status.success() {
-                    let err = String::from_utf8_lossy(&s.stderr);
-                    if err.contains("Authentication failed")
-                        || err.contains("Permission denied")
-                        || err.contains("terminal prompts disabled")
-                    {
-                        return Err(super::formatear_error_transporte("AuthFailed"));
-                    }
-                    // Si el remoto está vacío aún o es nuevo, no es error fatal
-                    if !err.contains("couldn't find remote ref") && !err.contains("no such ref") {
-                        return Err(super::formatear_error_transporte("Unreachable"));
-                    }
-                }
-                Ok(())
+        let refspec = format!("refs/heads/{0}:refs/remotes/origin/{0}", self.rama);
+        if let Err(err) = remote.fetch(&[&refspec], Some(&mut fetch_opts), None) {
+            if err.code() == ErrorCode::NotFound || err.message().contains("reference") {
+                return Ok(());
             }
-            Err(_) => Err(super::formatear_error_transporte("Unreachable")),
+            return Err(Self::clasificar_error_git(&err));
         }
+
+        self.fusionar_fetch_remoto(&repo)
     }
 }
 
 impl TransporteSincronizacion for TransporteGit {
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
+        validar_segmento_seguro(lote_id, "lote_id")?;
         let dir_dispositivo = self.ruta_repo.join(&self.dispositivo_id);
         fs::create_dir_all(&dir_dispositivo)
             .map_err(|e| format!("Error al crear directorio Git de dispositivo: {}", e))?;
@@ -199,6 +289,8 @@ impl TransporteSincronizacion for TransporteGit {
     }
 
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
+        validar_segmento_seguro(dispositivo_id, "dispositivo_id")?;
+        validar_segmento_seguro(lote_id, "lote_id")?;
         let dir_dispositivo = self.ruta_repo.join(dispositivo_id);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
             return Err(format!(
@@ -222,6 +314,7 @@ impl TransporteSincronizacion for TransporteGit {
     }
 
     fn listar_lotes_dispositivo(&self, dispositivo_id: &str) -> Result<Vec<String>, String> {
+        validar_segmento_seguro(dispositivo_id, "dispositivo_id")?;
         let dir_dispositivo = self.ruta_repo.join(dispositivo_id);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
             return Ok(Vec::new());
@@ -297,90 +390,65 @@ impl TransporteSincronizacion for TransporteGit {
     }
 
     fn publicar_cambios(&self) -> Result<(), String> {
-        // 1. Git add acotado a los archivos de sincronización del dispositivo
-        let dir_dispositivo = self.ruta_repo.join(&self.dispositivo_id);
-        if dir_dispositivo.exists() {
-            let _ = Command::new("git")
-                .current_dir(&self.ruta_repo)
-                .args(["add", &self.dispositivo_id])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output()
-                .map_err(|e| format!("Error al ejecutar git add: {}", e))?;
-        }
+        let repo = Repository::open(&self.ruta_repo)
+            .map_err(|e| format!("Error al abrir repositorio Git: {}", e))?;
 
-        // 2. Verificar si hay cambios en el índice por commitear
-        let status_out = Command::new("git")
-            .current_dir(&self.ruta_repo)
-            .args(["diff", "--cached", "--name-only"])
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .output()
-            .map_err(|e| format!("Error al consultar git status: {}", e))?;
+        let mut index = repo
+            .index()
+            .map_err(|e| format!("Error al abrir índice Git: {}", e))?;
 
-        let staged_str = String::from_utf8_lossy(&status_out.stdout);
-        if !staged_str.trim().is_empty() {
-            // 3. Crear commit con mensaje semántico ADR-17
+        let patron = format!("{}/*", self.dispositivo_id);
+        index
+            .add_all([&patron], IndexAddOption::DEFAULT, None)
+            .map_err(|e| format!("Error al indexar lotes del dispositivo: {}", e))?;
+        index
+            .write()
+            .map_err(|e| format!("Error al escribir índice Git: {}", e))?;
+
+        let tree_oid = index
+            .write_tree()
+            .map_err(|e| format!("Error al escribir árbol Git: {}", e))?;
+        let tree = repo
+            .find_tree(tree_oid)
+            .map_err(|e| format!("Error al leer árbol Git: {}", e))?;
+
+        let head_commit = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let hay_cambios = match &head_commit {
+            Some(c) => c.tree_id() != tree_oid,
+            None => !tree.is_empty(),
+        };
+
+        if hay_cambios {
             let mensaje = super::construir_mensaje_commit_sync(&self.dispositivo_id, 1);
-            let commit_res = Command::new("git")
-                .current_dir(&self.ruta_repo)
-                .args(["commit", "-m", &mensaje])
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .output()
-                .map_err(|e| format!("Error al ejecutar git commit: {}", e))?;
-
-            if !commit_res.status.success() {
-                return Err(format!(
-                    "Fallo al confirmar cambios Git: {}",
-                    String::from_utf8_lossy(&commit_res.stderr)
-                ));
-            }
+            let sig = Signature::now("Cuentas Claras Sync", "sync@cuentasclaras.local")
+                .map_err(|e| format!("Error al crear firma Git: {}", e))?;
+            let parents: Vec<&git2::Commit> = head_commit.iter().collect();
+            repo.commit(Some("HEAD"), &sig, &sig, &mensaje, &tree, &parents)
+                .map_err(|e| format!("Fallo al confirmar cambios Git: {}", e))?;
         }
 
-        // 4. Si hay URL remota, push con reintentos (cubre commits recién hechos o pendientes)
         if self.url_remota.is_some() {
-            let remote_target = self
-                .url_efimera_autenticada()
-                .unwrap_or_else(|| "origin".to_string());
-            let max_reintentos = 3;
-            let mut exito = false;
+            let mut remote = repo
+                .find_remote("origin")
+                .map_err(|_| super::formatear_error_transporte("Unreachable"))?;
+            let refspec = format!("refs/heads/{0}:refs/heads/{0}", self.rama);
 
-            for intento in 1..=max_reintentos {
-                let push_res = Command::new("git")
-                    .current_dir(&self.ruta_repo)
-                    .args(["push", "-u", &remote_target, &self.rama])
-                    .env("GIT_TERMINAL_PROMPT", "0")
-                    .output();
-
-                match push_res {
-                    Ok(out) if out.status.success() => {
-                        exito = true;
-                        break;
-                    }
-                    Ok(out) => {
-                        let err_msg = String::from_utf8_lossy(&out.stderr);
-                        if err_msg.contains("Authentication failed")
-                            || err_msg.contains("Permission denied")
-                            || err_msg.contains("terminal prompts disabled")
-                        {
-                            return Err(super::formatear_error_transporte("AuthFailed"));
+            for intento in 1..=3 {
+                let mut push_opts = PushOptions::new();
+                push_opts.remote_callbacks(self.crear_callbacks());
+                match remote.push(&[&refspec], Some(&mut push_opts)) {
+                    Ok(()) => return Ok(()),
+                    Err(err) => {
+                        let clasificado = Self::clasificar_error_git(&err);
+                        if clasificado == super::formatear_error_transporte("AuthFailed") {
+                            return Err(clasificado);
                         }
-
-                        // Reintento: pull rebase y volver a intentar push
-                        let _ = Command::new("git")
-                            .current_dir(&self.ruta_repo)
-                            .args(["pull", "--rebase", &remote_target, &self.rama])
-                            .env("GIT_TERMINAL_PROMPT", "0")
-                            .output();
-                    }
-                    Err(_) => {
-                        if intento == max_reintentos {
-                            return Err(super::formatear_error_transporte("Unreachable"));
+                        if intento == 3 {
+                            return Err(clasificado);
                         }
+                        let _ = self.sincronizar_remoto_entrada();
                     }
                 }
-            }
-
-            if !exito {
-                return Err(super::formatear_error_transporte("Unreachable"));
             }
         }
 
@@ -397,7 +465,6 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("cc_test_git_{}", uuid::Uuid::new_v4()));
         let transporte = TransporteGit::nuevo(&temp_dir, "dispositivo_git_1", None, None).unwrap();
 
-        // 1. Escribir lotes
         transporte
             .escribir_lote("lote_001", b"datos_git_1")
             .unwrap();
@@ -405,26 +472,31 @@ mod tests {
             .escribir_lote("lote_002", b"datos_git_2")
             .unwrap();
 
-        // 2. Publicar cambios (git commit)
         transporte.publicar_cambios().unwrap();
 
-        // 3. Leer lote
         let leido = transporte
             .leer_lote("dispositivo_git_1", "lote_001")
             .unwrap();
         assert_eq!(leido, b"datos_git_1");
 
-        // 4. Listar lotes ordenados
         let lotes = transporte
             .listar_lotes_dispositivo("dispositivo_git_1")
             .unwrap();
         assert_eq!(lotes, vec!["lote_001", "lote_002"]);
 
-        // 5. Listar dispositivos
         let disp = transporte.listar_dispositivos().unwrap();
         assert_eq!(disp, vec!["dispositivo_git_1"]);
 
-        // Limpieza
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_git_transporte_rechaza_traversal_y_flags() {
+        let temp_dir = std::env::temp_dir().join(format!("cc_test_git_{}", uuid::Uuid::new_v4()));
+        assert!(TransporteGit::nuevo(&temp_dir, "../escape", None, None).is_err());
+        assert!(TransporteGit::nuevo(&temp_dir, "disp_ok", None, Some("-u origin".into())).is_err());
+        let transporte = TransporteGit::nuevo(&temp_dir, "disp_ok", None, None).unwrap();
+        assert!(transporte.escribir_lote("../mal", b"x").is_err());
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }

@@ -31,7 +31,7 @@ chrono = { version = "0.4" }
 reqwest = { version = "0.13", features = ["json"] }
 keyring = "2"
 rusqlite = { version = "0.35.0", features = ["bundled"] }
-git2 = { version = "0.19", default-features = false }
+git2 = { version = "0.19", default-features = false, features = ["https"] }
 tauri-plugin-dialog = "2"
 sha2 = "0.10"
 chacha20poly1305 = "0.10"
