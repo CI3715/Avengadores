@@ -32,25 +32,47 @@ impl Default for ParametrosKdf {
     }
 }
 
+pub const MIN_MEMORIA_KIB: u32 = 8 * 1024;
+pub const MAX_MEMORIA_KIB: u32 = 256 * 1024;
+pub const MIN_ITERACIONES: u32 = 1;
+pub const MAX_ITERACIONES: u32 = 16;
+pub const MIN_PARALELISMO: u32 = 1;
+pub const MAX_PARALELISMO: u32 = 16;
+
+fn limpiar_clave(key: &mut [u8; 32]) {
+    for byte in key.iter_mut() {
+        // SAFETY: puntero válido a elemento propio de `key` para evitar que el compilador elimine el borrado.
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Deriva una clave simétrica de 32 bytes (256 bits) usando Argon2id v19 (RFC 9106).
 pub fn derivar_clave_argon2id(
     passphrase: &str,
     salt: &[u8; SALT_LEN],
     params: &ParametrosKdf,
 ) -> Result<[u8; 32], String> {
+    if !(MIN_MEMORIA_KIB..=MAX_MEMORIA_KIB).contains(&params.memoria_kib)
+        || !(MIN_ITERACIONES..=MAX_ITERACIONES).contains(&params.iteraciones)
+        || !(MIN_PARALELISMO..=MAX_PARALELISMO).contains(&params.paralelismo)
+    {
+        return Err(MSG_ERROR_CIFRADO.to_string());
+    }
+
     let kdf_params = Params::new(
         params.memoria_kib,
         params.iteraciones,
         params.paralelismo,
         Some(32),
     )
-    .map_err(|e| format!("Parámetros KDF inválidos: {}", e))?;
+    .map_err(|_| MSG_ERROR_CIFRADO.to_string())?;
 
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, kdf_params);
     let mut key = [0u8; 32];
     argon2
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)
-        .map_err(|e| format!("Error en derivación de clave: {}", e))?;
+        .map_err(|_| MSG_ERROR_CIFRADO.to_string())?;
     Ok(key)
 }
 
@@ -97,8 +119,10 @@ pub fn empaquetar_archivo_cifrado(plaintext: &[u8], passphrase: &str) -> Result<
     OsRng.fill_bytes(&mut salt);
 
     let params = ParametrosKdf::default();
-    let key = derivar_clave_argon2id(passphrase, &salt, &params)?;
-    let (ciphertext, nonce) = cifrar_payload(&key, plaintext)?;
+    let mut key = derivar_clave_argon2id(passphrase, &salt, &params)?;
+    let res = cifrar_payload(&key, plaintext);
+    limpiar_clave(&mut key);
+    let (ciphertext, nonce) = res?;
 
     let mut resultado = Vec::with_capacity(HEADER_LEN + ciphertext.len());
     resultado.extend_from_slice(MAGIC_BYTES);
@@ -165,8 +189,10 @@ pub fn desempaquetar_archivo_cifrado(
 
     let ciphertext = &datos_archivo[73..];
 
-    let key = derivar_clave_argon2id(passphrase, &salt, &params)?;
-    descifrar_payload(&key, &nonce, ciphertext)
+    let mut key = derivar_clave_argon2id(passphrase, &salt, &params)?;
+    let res = descifrar_payload(&key, &nonce, ciphertext);
+    limpiar_clave(&mut key);
+    res
 }
 
 /// Adaptador criptográfico XChaCha20-Poly1305 + Argon2id que implementa `CifradorRespaldo`.
@@ -175,6 +201,12 @@ pub struct CifradorXChaCha20;
 
 impl CifradorRespaldo for CifradorXChaCha20 {
     fn cifrar(&self, plaintext: &[u8], passphrase: &str) -> Result<Vec<u8>, ErrorAplicacion> {
+        if passphrase.is_empty() {
+            return Err(ErrorAplicacion::Validacion {
+                campo: "frase_paso",
+                mensaje: "La frase de paso no puede estar vacía".to_string(),
+            });
+        }
         empaquetar_archivo_cifrado(plaintext, passphrase).map_err(|mensaje| {
             ErrorAplicacion::Validacion {
                 campo: "archivo",
