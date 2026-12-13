@@ -3,6 +3,7 @@ import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import FiltroOpciones from "../../componentes/comunes/FiltroOpciones";
 import MensajeError from "../../componentes/comunes/MensajeError";
 import { useCuentas } from "../../hooks/useCuentas";
+import { useFechaContable } from "../../hooks/useFechaContable";
 import type { FiltrosInformeMensual as Filtros, RangoInformeMensual } from "../../tipos/patrimonio";
 import "./gastoPorCategoria.css";
 
@@ -23,11 +24,10 @@ const PERIODOS = [
   { valor: "personalizado", etiqueta: "Personalizado" },
 ];
 
-function rangoRapido(periodo: string, cuenta: string): Filtros {
-  // Rust resuelve los últimos doce meses e interpreta el día vigente en UTC.
+function rangoRapido(periodo: string, cuenta: string, fechaContable: string): Filtros {
+  // Sin fecha inicial, Rust resuelve la ventana de doce meses con su reloj contable.
   if (periodo === "12") return { cuenta_id: cuenta || undefined };
-  const inicio = new Date();
-  inicio.setUTCDate(1);
+  const inicio = new Date(`${fechaContable.slice(0, 7)}-01T00:00:00Z`);
   inicio.setUTCMonth(inicio.getUTCMonth() - Number(periodo) + 1);
   return { desde: inicio.toISOString().slice(0, 10), cuenta_id: cuenta || undefined };
 }
@@ -36,6 +36,7 @@ export default function FiltrosInformeMensual({
   id, filtros, rangoResuelto, integrado = false, periodosRapidos = false, onConsultar,
 }: Props) {
   const { cuentas, cargando, error, recargar } = useCuentas();
+  const { fechaContable } = useFechaContable();
   const [edicion, setEdicion] = useState<Filtros>({});
   const [periodo, setPeriodo] = useState("12");
   const porFechas = !periodosRapidos || periodo === "personalizado";
@@ -54,13 +55,13 @@ export default function FiltrosInformeMensual({
     setPeriodo(nuevo);
     if (nuevo !== "personalizado") {
       setEdicion({});
-      onConsultar(rangoRapido(nuevo, cuenta));
+      onConsultar(rangoRapido(nuevo, cuenta, fechaContable));
     }
   }
 
   function cambiarCuenta(nueva: string) {
     if (porFechas) setEdicion({ ...edicion, cuenta_id: nueva });
-    else onConsultar(rangoRapido(periodo, nueva));
+    else onConsultar(rangoRapido(periodo, nueva, fechaContable));
   }
 
   function restablecer() {

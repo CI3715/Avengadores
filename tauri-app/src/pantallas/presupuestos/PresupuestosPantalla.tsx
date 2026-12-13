@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import CampoFormulario from "../../componentes/comunes/CampoFormulario";
 import EstadoVacio from "../../componentes/comunes/EstadoVacio";
 import Icono from "../../componentes/comunes/Icono";
@@ -47,10 +47,6 @@ export default function PresupuestosPantalla() {
   const viendoActual = mesConsultado === null;
   const [anioActual, numeroMesActual] = mesActual.split("-");
   const [anioEntrada, numeroMesEntrada] = (mesEntrada ?? periodo).split("-");
-  const opcionesAnio = useMemo(() => Array.from({ length: Number(anioActual) }, (_, indice) => {
-    const anio = String(Number(anioActual) - indice).padStart(4, "0");
-    return <option key={anio} value={anio}>{anio}</option>;
-  }), [anioActual]);
 
   useEffect(() => {
     let vigente = true;
@@ -91,7 +87,7 @@ export default function PresupuestosPantalla() {
     evento.preventDefault();
     const vigente = mesActual;
     const solicitado = mesEntrada ?? mesConsultado ?? vigente;
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(solicitado) || solicitado > vigente) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(solicitado) || solicitado.startsWith("0000-") || solicitado > vigente) {
       setErrorMes("Indica el mes actual o uno anterior (AAAA-MM).");
       return;
     }
@@ -116,7 +112,7 @@ export default function PresupuestosPantalla() {
       <div className="page-contenido">
         <section className="tarjeta presupuesto-periodo" aria-label="Mes del presupuesto">
           <form className="presupuesto-filtro" onSubmit={consultar} noValidate>
-            <CampoFormulario etiqueta="Mes" htmlFor="presupuesto-mes" error={errorMes}>
+            <CampoFormulario etiqueta="Mes" htmlFor="presupuesto-mes">
               <select
                 id="presupuesto-mes"
                 value={numeroMesEntrada}
@@ -128,10 +124,16 @@ export default function PresupuestosPantalla() {
                 })}
               </select>
             </CampoFormulario>
-            <CampoFormulario etiqueta="Año" htmlFor="presupuesto-anio">
-              <select id="presupuesto-anio" value={anioEntrada} onChange={(e) => cambiarAnio(e.target.value)}>
-                {opcionesAnio}
-              </select>
+            <CampoFormulario etiqueta="Año" htmlFor="presupuesto-anio" error={errorMes}>
+              <input
+                id="presupuesto-anio"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                aria-invalid={Boolean(errorMes)}
+                value={anioEntrada}
+                onChange={(e) => cambiarAnio(e.target.value.replace(/\D/g, ""))}
+              />
             </CampoFormulario>
             <button type="submit" className="boton boton--secundario">Consultar</button>
           </form>

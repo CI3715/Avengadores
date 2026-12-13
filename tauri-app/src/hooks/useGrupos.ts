@@ -1,9 +1,10 @@
 // useGrupos.ts — Hook de la pantalla "Grupos" (Entrega 6, RF-COM-01, RF-COM-02): con sesión activa carga mis grupos
 // y las invitaciones pendientes, y expone crear un grupo (invitando a los amigos elegidos) y responder una invitación.
 // Después de cada acción vuelve a pedir el listado al servidor. Si la sesión venció, se avisa a useSesion.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { crearGrupo, invitarMiembroGrupo, listarGrupos, responderInvitacionGrupo } from "../servicios/gruposServicio";
 import { useSesion } from "./useSesion";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { CrearGrupoPayload, GrupoDto, ListadoGruposDto } from "../tipos/grupo";
 import type { ErrorApp } from "../tipos/errores";
 
@@ -14,7 +15,8 @@ export interface GrupoCreado {
 }
 
 export function useGrupos(activo: boolean) {
-  const { marcarSesionVencida } = useSesion();
+  const { usuario, marcarSesionVencida } = useSesion();
+  const iniciarConsulta = useUltimaConsulta(activo && (usuario?.nombre_de_usuario ?? ""));
   const [listado, setListado] = useState<ListadoGruposDto | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<ErrorApp | null>(null);
@@ -29,23 +31,27 @@ export function useGrupos(activo: boolean) {
   );
 
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
+    if (!esUltima()) return;
     setCargando(true);
     setError(null);
     try {
-      setListado(await listarGrupos());
+      const nuevoListado = await listarGrupos();
+      if (esUltima()) setListado(nuevoListado);
     } catch (e) {
-      setError(revisarError(e));
+      if (esUltima()) setError(revisarError(e));
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-  }, [revisarError]);
+  }, [iniciarConsulta, revisarError]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setListado(null);
     if (activo) {
       recargar();
     } else {
-      setListado(null);
       setError(null);
+      setCargando(false);
     }
   }, [activo, recargar]);
 

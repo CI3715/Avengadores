@@ -11,12 +11,13 @@
 //    Se envía cuando vuelve la conexión y el balance del grupo no cambia hasta que el servidor lo confirme.
 //  - Con conexión, después de registrar se sincroniza para traer tu parte al libro.
 //  - El grupo se vuelve a pedir cuando la sincronización envía la cola o trae cambios, y cuando vuelve la conexión.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { invitarMiembroGrupo, obtenerGrupo, registrarGasto as registrarGastoServicio } from "../servicios/gruposServicio";
 import { listarColaOffline, registrarGastoGrupoOffline } from "../servicios/sincronizacionServicio";
 import { useSesion } from "./useSesion";
 import { useAlCambiarLibro } from "./useCambiosLibro";
 import { useSincronizacion } from "./useSincronizacion";
+import { useUltimaConsulta } from "./useUltimaConsulta";
 import type { GrupoDetalleDto, RegistrarGastoPayload } from "../tipos/grupo";
 import type { GastoEnColaDto } from "../tipos/sincronizacion";
 import type { ErrorApp } from "../tipos/errores";
@@ -25,8 +26,11 @@ import type { ErrorApp } from "../tipos/errores";
 export type ResultadoRegistroGasto = "registrado" | "en-cola";
 
 export function useGrupo(grupoId: string, activo: boolean) {
-  const { marcarSesionVencida } = useSesion();
+  const { usuario, marcarSesionVencida } = useSesion();
   const { estado: estadoSincronizacion, sincronizar, refrescarEstado } = useSincronizacion();
+  const ambito = activo && `${usuario?.nombre_de_usuario ?? ""}:${grupoId}`;
+  const iniciarConsulta = useUltimaConsulta(ambito);
+  const iniciarConsultaCola = useUltimaConsulta(ambito);
   const [detalle, setDetalle] = useState<GrupoDetalleDto | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<ErrorApp | null>(null);
@@ -45,36 +49,42 @@ export function useGrupo(grupoId: string, activo: boolean) {
   // Lee de la cola los gastos de este grupo y los muestra. Devuelve null si no se pudo leer:
   // el grupo se sigue mostrando igual y la cola completa está en "Sincronización"
   const recargarCola = useCallback(async (): Promise<GastoEnColaDto[] | null> => {
+    const esUltima = iniciarConsultaCola();
+    if (!esUltima()) return null;
     try {
       const todos = await listarColaOffline();
       const delGrupo = todos.filter((gasto) => gasto.grupo_id === grupoId);
-      setCola(delGrupo);
+      if (esUltima()) setCola(delGrupo);
       return delGrupo;
     } catch {
       return null;
     }
-  }, [grupoId]);
+  }, [grupoId, iniciarConsultaCola]);
 
   const recargar = useCallback(async () => {
+    const esUltima = iniciarConsulta();
+    if (!esUltima()) return;
     setCargando(true);
     setError(null);
     try {
-      setDetalle(await obtenerGrupo(grupoId));
+      const nuevoDetalle = await obtenerGrupo(grupoId);
+      if (esUltima()) setDetalle(nuevoDetalle);
     } catch (e) {
-      setError(revisarError(e));
+      if (esUltima()) setError(revisarError(e));
     } finally {
-      setCargando(false);
+      if (esUltima()) setCargando(false);
     }
-    await recargarCola();
-  }, [grupoId, revisarError, recargarCola]);
+    if (esUltima()) await recargarCola();
+  }, [grupoId, iniciarConsulta, revisarError, recargarCola]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setDetalle(null);
+    setCola([]);
     if (activo) {
       recargar();
     } else {
-      setDetalle(null);
       setError(null);
-      setCola([]);
+      setCargando(false);
     }
   }, [activo, recargar]);
 

@@ -23,7 +23,7 @@ interface FormularioGrupoProps {
 }
 
 function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
-  const { monedas } = useMonedas();
+  const { monedas, cargando: cargandoMonedas, error: errorMonedas, recargar: recargarMonedas } = useMonedas();
   // El grupo usa un código ISO de 3 letras (ej. USD); las monedas del catálogo con otro largo no se ofrecen.
   // El servidor vuelve a revisarlo.
   const monedasGrupo = monedas.filter((m) => m.codigo.length === 3);
@@ -38,7 +38,11 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
   const [guardando, setGuardando] = useState(false);
 
   // Mientras no se elija, se propone USD si está en el catálogo
-  const monedaElegida = moneda || monedasGrupo.find((m) => m.codigo === "USD")?.codigo || monedasGrupo[0]?.codigo || "";
+  const monedaElegida = monedasGrupo.find((m) => m.codigo === moneda)?.codigo
+    ?? monedasGrupo.find((m) => m.codigo === "USD")?.codigo
+    ?? monedasGrupo[0]?.codigo
+    ?? "";
+  const monedaDisponible = !cargandoMonedas && !errorMonedas && monedaElegida !== "";
 
   function alternarInvitado(usuarioId: string) {
     setInvitados((actuales) =>
@@ -48,6 +52,7 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
+    if (guardando || !monedaDisponible) return;
     setErrores({});
     setErrorGeneral(null);
     setGuardando(true);
@@ -79,7 +84,7 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
       <button type="button" className="boton boton--secundario" onClick={onCerrar} disabled={guardando}>
         Cancelar
       </button>
-      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando}>
+      <button type="submit" form={ID_FORMULARIO} className="boton boton--primario" disabled={guardando || !monedaDisponible}>
         {guardando ? "Creando…" : "Crear grupo"}
         {!guardando && <Icono nombre="siguiente" tamano={16} />}
       </button>
@@ -128,8 +133,10 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
               id="grupo-moneda"
               value={monedaElegida}
               onChange={(e) => setMoneda(e.target.value)}
-              disabled={guardando}
+              disabled={guardando || !monedaDisponible}
+              aria-busy={cargandoMonedas}
             >
+              {!monedaElegida && <option value="">{cargandoMonedas ? "Cargando monedas…" : "Sin monedas disponibles"}</option>}
               {monedasGrupo.map((m) => (
                 <option key={m.codigo} value={m.codigo}>
                   {m.codigo} · {m.nombre}
@@ -149,6 +156,8 @@ function FormularioGrupo({ amigos, onCrear, onCerrar }: FormularioGrupoProps) {
             />
           </CampoFormulario>
         </div>
+
+        {errorMonedas && <MensajeError mensaje={errorMonedas.mensaje} onReintentar={recargarMonedas} />}
 
         {/* Amigos para invitar: casillas en dos columnas */}
         <div className="campo">
