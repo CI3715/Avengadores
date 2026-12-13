@@ -288,6 +288,144 @@ fn leer_decimal(texto: &str) -> Option<Decimal> {
     }
 }
 
+/// Valida las reglas comunes de división de un gasto compartido en modo online/offline/vista previa (MI-08).
+pub fn validar_reglas_division(
+    monto: Decimal,
+    pagado_por: &str,
+    regla: ReglaDivision,
+    participantes: &[(String, Option<Decimal>)],
+) -> Result<(), (String, String)> {
+    if monto <= Decimal::ZERO {
+        return Err(("monto".into(), "El monto debe ser mayor a cero.".into()));
+    }
+    if monto.normalize().scale() > 2 {
+        return Err((
+            "monto".into(),
+            "El monto admite hasta dos decimales.".into(),
+        ));
+    }
+    if pagado_por.trim().is_empty() {
+        return Err((
+            "pagado_por".into(),
+            "Debes indicar quién pagó el gasto.".into(),
+        ));
+    }
+    if participantes.is_empty() {
+        return Err((
+            "participantes".into(),
+            "Elige al menos un participante.".into(),
+        ));
+    }
+
+    let mut ids_vistos = std::collections::HashSet::with_capacity(participantes.len());
+    for (uid, _) in participantes {
+        let limpio = uid.trim();
+        if limpio.is_empty() {
+            return Err((
+                "participantes".into(),
+                "Cada participante debe tener un identificador válido.".into(),
+            ));
+        }
+        if !ids_vistos.insert(limpio) {
+            return Err((
+                "participantes".into(),
+                "No se permiten participantes duplicados en el gasto.".into(),
+            ));
+        }
+    }
+
+    let cien = Decimal::from(100);
+    match regla {
+        ReglaDivision::PartesIguales => Ok(()),
+        ReglaDivision::Porcentajes => {
+            let mut suma = Decimal::ZERO;
+            for (_, valor) in participantes {
+                let porcentaje = valor.ok_or_else(|| {
+                    (
+                        "participantes".into(),
+                        "Escribe el porcentaje de cada participante.".into(),
+                    )
+                })?;
+                if porcentaje <= Decimal::ZERO {
+                    return Err((
+                        "participantes".into(),
+                        "Cada porcentaje debe ser mayor que cero.".into(),
+                    ));
+                }
+                if porcentaje.normalize().scale() > 2 {
+                    return Err((
+                        "participantes".into(),
+                        "Los porcentajes admiten hasta dos decimales.".into(),
+                    ));
+                }
+                suma = suma.checked_add(porcentaje).ok_or_else(|| {
+                    (
+                        "participantes".into(),
+                        "Suma de porcentajes fuera de rango.".into(),
+                    )
+                })?;
+            }
+            if suma != cien {
+                let diferencia = if suma < cien {
+                    format!("faltan {}", formatear_porcentaje(cien - suma))
+                } else {
+                    format!("sobran {}", formatear_porcentaje(suma - cien))
+                };
+                return Err((
+                    "participantes".into(),
+                    format!(
+                        "Los porcentajes suman {}; {}",
+                        formatear_porcentaje(suma),
+                        diferencia
+                    ),
+                ));
+            }
+            Ok(())
+        }
+        ReglaDivision::MontosFijos => {
+            let mut suma = Decimal::ZERO;
+            for (_, valor) in participantes {
+                let fijo = valor.ok_or_else(|| {
+                    (
+                        "participantes".into(),
+                        "Escribe el monto de cada participante.".into(),
+                    )
+                })?;
+                if fijo <= Decimal::ZERO {
+                    return Err((
+                        "participantes".into(),
+                        "Cada monto debe ser mayor que cero.".into(),
+                    ));
+                }
+                if fijo.normalize().scale() > 2 {
+                    return Err((
+                        "participantes".into(),
+                        "Los montos admiten hasta dos decimales.".into(),
+                    ));
+                }
+                suma = suma.checked_add(fijo).ok_or_else(|| {
+                    (
+                        "participantes".into(),
+                        "Suma de montos fuera de rango.".into(),
+                    )
+                })?;
+            }
+            if suma != monto {
+                let diferencia = if suma < monto {
+                    format!("faltan {}", formatear_monto(monto - suma))
+                } else {
+                    format!("sobran {}", formatear_monto(suma - monto))
+                };
+                return Err((
+                    "participantes".into(),
+                    format!("Los montos suman {}; {}", formatear_monto(suma), diferencia),
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
 /// Calcula la vista previa de la división de un gasto.
 pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivisionDto {
     let monto = match leer_decimal(&datos.monto) {
@@ -297,11 +435,18 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
     if monto <= Decimal::ZERO {
         return invalida("El monto debe ser mayor que cero.");
     }
-    if monto.scale() > 2 {
+    if monto.normalize().scale() > 2 {
         return invalida("El monto admite hasta dos decimales.");
     }
     if datos.participantes.is_empty() {
         return invalida("Elige al menos un participante.");
+    }
+
+    let mut ids_vistos = std::collections::HashSet::with_capacity(datos.participantes.len());
+    for p in &datos.participantes {
+        if !ids_vistos.insert(p.usuario_id.trim()) {
+            return invalida("No se permiten participantes duplicados en el gasto.");
+        }
     }
 
     // Orden alfabético por nombre de usuario: así se reparte el residuo (igual que el servidor)
@@ -326,10 +471,13 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 if porcentaje <= Decimal::ZERO {
                     return invalida("Cada porcentaje debe ser mayor que cero.");
                 }
-                if porcentaje.scale() > 2 {
+                if porcentaje.normalize().scale() > 2 {
                     return invalida("Los porcentajes admiten hasta dos decimales.");
                 }
-                suma += porcentaje;
+                suma = match suma.checked_add(porcentaje) {
+                    Some(s) => s,
+                    None => return invalida("Los porcentajes superan el rango permitido."),
+                };
                 lista.push((p, porcentaje));
             }
             if suma != cien {
@@ -360,10 +508,13 @@ pub fn previsualizar_division(datos: &VistaPreviaPayload) -> VistaPreviaDivision
                 if fijo <= Decimal::ZERO {
                     return invalida("Cada monto debe ser mayor que cero.");
                 }
-                if fijo.scale() > 2 {
+                if fijo.normalize().scale() > 2 {
                     return invalida("Los montos admiten hasta dos decimales.");
                 }
-                suma += fijo;
+                suma = match suma.checked_add(fijo) {
+                    Some(s) => s,
+                    None => return invalida("La suma de montos supera el rango permitido."),
+                };
                 lista.push((p, fijo));
             }
             if suma != monto {

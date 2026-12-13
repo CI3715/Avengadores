@@ -2,8 +2,11 @@ use super::*;
 use serde_json::{json, Value};
 
 fn estado_prueba() -> AppState {
+    let local_db = rusqlite::Connection::open_in_memory().unwrap();
+    sincronizacion::inicializar_tablas_locales(&local_db).unwrap();
     AppState {
         repo: Mutex::new(RepositorioSqlite::abrir_en_memoria().unwrap()),
+        local_db: Mutex::new(local_db),
         reloj: RelojSistema,
         generador_id: GeneradorIdUuid,
         dispositivo: "prueba-comandos-e10".into(),
