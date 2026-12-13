@@ -17,10 +17,10 @@ let vistaPreviaDisponible = true;
 export async function previsualizarMovimiento(payload: RegistrarMovimientoPayload): Promise<VistaPreviaMovimiento | null> {
   if (!vistaPreviaDisponible) return null;
   try {
-    return await invocar<VistaPreviaMovimiento>("previsualizar_movimiento", { payload }, { registrarDetalleError: false });
+    return await invocar<VistaPreviaMovimiento>("previsualizar_movimiento", { payload });
   } catch (e) {
     const error = e as ErrorApp;
-    if (error.campo === null && error.mensaje === "Command previsualizar_movimiento not found") {
+    if (error.codigo === "comando_no_disponible") {
       vistaPreviaDisponible = false;
       return null;
     }

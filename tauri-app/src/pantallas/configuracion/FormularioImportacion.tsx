@@ -65,7 +65,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       } catch (e) {
         const error = e as ErrorApp;
         // Si el comando no está disponible, la importación determina el formato al leer la copia.
-        if (error.campo === null && error.mensaje.toLowerCase() === "command inspeccionar_copia_seguridad not found") {
+        if (error.codigo === "comando_no_disponible") {
           setArchivo({ ruta, cifrada: null });
         } else {
           const erroresInspeccion = interpretarError(error);

@@ -10,5 +10,5 @@ export function obtenerUrlServidor(): Promise<string> {
 }
 
 export function configurarUrlServidor(url: string): Promise<string> {
-  return invocar<string>("configurar_url_servidor", { url }, { registrarDetalleError: false });
+  return invocar<string>("configurar_url_servidor", { url });
 }
