@@ -30,3 +30,34 @@
 - **Impacto si no se paga:** el usuario podria ver ese aviso y pensar que algo salio mal, cuando no fue asi
 - **Como resolverla:** buscar en tauri-app/src/pantallas/sincronizacion la causa del delay o simplemente forzar al aviso a permanecer solopor unos instantes. Estimacion 4-8 horas
 - **Condicion de disparo:** darle al boton prueba de indempotencia en sincronizacion
+
+
+
+## D-003 — Lógica monetaria, redundancias y asimetría de contratos en frontend
+- **Que y donde:** Reglas monetarias, formateo o validaciones en TypeScript (`compararMontos.ts`, `FormularioMovimiento.tsx`, `presentacionPresupuesto.ts`, `InsigniaVariacion.tsx`, `FormularioExportacion.tsx`, `FormularioDestinoSincronizacion.tsx`, `lib.rs`), llamadas redundantes a `useCuentas()` y `useTasas()` en `PatrimonioPantalla.tsx` (`patrimonio.ts`, `consultar_patrimonio.rs`), y DTOs/argumentos mezclando `camelCase` y `snake_case` (`sugerir_categoria.rs`, `lib.rs`, `sugerenciasTipos.ts`, `categorias.ts`, `gruposServicio.ts`).
+- **Por que se acepto:** Permitió avanzar rápido en entregas previas y conectar pantallas nuevas sin esperar cambios previos en todos los contratos IPC o vistas.
+- **Impacto si no se paga:** Afecta al equipo frontend y a la integridad del núcleo en `tauri-app/src/` y `src-tauri/src/` ante desvíos en reglas monetarias, recargas innecesarias en `PatrimonioPantalla` o inconsistencias al mantener y extender comandos IPC.
+- **Como resolverla:** Exponer campos `*_formateado` desde Rust en presupuestos e informes, mover la alerta de saldo negativo al núcleo, unificar validación con `.trim()` al exportar e importar, quitar `useCuentas()` y `useTasas()` redundantes en `PatrimonioPantalla` y normalizar convenciones `camelCase`/`snake_case` en DTOs y servicios — estimacion: 6 h
+- **Condicion de disparo:** Durante el cierre de entregas o al modificar pantallas de patrimonio, presupuestos, movimientos, respaldo o sugerencias.
+
+## D-004 — Sobrecarga de opciones de año, race conditions en hooks y fallos de formulario
+- **Que y donde:** Selector de años que genera ~2.026 `<option>` en `PresupuestosPantalla.tsx`, falta de control de peticiones obsoletas o duplicación de recarga en `useGrupo.ts`, `useAmistades`, `useGrupos`, `useBandejaSincronizacion` y `useCuentaDelGrupo`, envío sin monedas cargadas en `FormularioGrupo.tsx`, y manejo de fechas o sugerencias al borrar nota.
+- **Por que se acepto:** Se priorizó tener el flujo funcional en pantalla en entregas anteriores sin añadir cancelación de consultas en todos los hooks ni acotar el rango de años en la vista.
+- **Impacto si no se paga:** Le duele a los usuarios finales y al equipo frontend en `tauri-app/src/` al renderizar nodos innecesarios en presupuestos, sobrescribir estados en redes lentas o permitir envíos/filtros inconsistentes en grupos e informes.
+- **Como resolverla:** Limitar el selector de años al rango real con registros, incorporar control de cancelación o `useUltimaConsulta` en hooks compartidos, bloquear el envío de `FormularioGrupo` mientras cargan las monedas y usar `fecha_contable` en los filtros de informes — estimacion: 5 h
+- **Condicion de disparo:** Al estabilizar la UX y rendimiento de `tauri-app/src/` en pruebas con redes lentas o grandes volúmenes de datos.
+
+## D-005 — Código muerto/duplicado, pantalla huérfana, CORS abierto y lockfile extra
+- **Que y donde:** Parámetros sin usar en `aplicar_cuota_de_grupo.rs`, pruebas o argumentos fijos en `despachador.rs` y `git.rs`, `EstadoServidorPantalla` comentada en `SideBar.tsx`, `CorsLayer::permissive()` en `server_cc/src/lib.rs`, helpers sin uso en `sincronizacion_helpers.rs` y `validaciones.rs`, y `server_cc/Cargo.lock` con `.gitignore` incompleto en `server_cc/`.
+- **Por que se acepto:** Se dejaron helpers, pruebas rápidas, rutas comentadas y configuraciones permisivas durante el desarrollo iterativo para no bloquear pruebas locales ni integraciones entre módulos.
+- **Impacto si no se paga:** Afecta a todo el equipo (`M1+M3+M4+M5`) por mayor ruido de mantenimiento, señales engañosas en pruebas, exposición permisiva de CORS en el servidor y duplicación de lockfiles.
+- **Como resolverla:** Retirar o habilitar formalmente `EstadoServidorPantalla`, eliminar código muerto y pruebas falsas, restringir `CorsLayer` a los orígenes requeridos y depurar `server_cc/Cargo.lock` junto con el `.gitignore` de `server_cc/` — estimacion: 4 h
+- **Condicion de disparo:** Antes de cerrar la limpieza transversal del repositorio o preparar un despliegue de servidor más estricto.
+
+## D-006 — Lecturas repetidas en patrimonio, cobertura parcial de eventos y filtro por prefijos
+- **Que y donde:** Cinco lecturas de `listar_eventos()` por consulta en `consultar_patrimonio.rs` y `repositorio.rs`, cobertura de 4 de 14 variantes de `EventoLibro` en `sqlite_eventos_test.rs`, y filtrado de errores por prefijos de texto en `invocar.ts`.
+- **Por que se acepto:** Se construyó la proyección de patrimonio por etapas y un filtro defensivo en `invocar.ts` mientras se completaban los casos de eventos y errores tipados en el backend.
+- **Impacto si no se paga:** Impacta en el rendimiento de consulta de patrimonio (`M1`/`M2`), deja huecos en las pruebas de persistencia SQLite de eventos y expone a `tauri-app/src/servicios/invocar.ts` a filtrar errores técnicos mediante cadenas literales.
+- **Como resolverla:** Reutilizar una sola lectura de eventos en `ConsultarPatrimonioUseCase`, ampliar `sqlite_eventos_test.rs` a las 14 variantes de `EventoLibro` y asegurar que los comandos Tauri devuelvan `ErrorValidacionDto` tipado sin depender de prefijos en `invocar.ts` — estimacion: 4 h
+- **Condicion de disparo:** Cuando se optimice el rendimiento de consultas o se amplíe la suite de pruebas de infraestructura y IPC.
+```[cite: 16, 17, 18]
