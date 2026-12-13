@@ -169,7 +169,7 @@ pub struct DetalleCuentaDto {
 
 /// Formato local sin convertir dinero a coma flotante ni redondear valores inválidos.
 pub fn formatear_monto(cantidad: Decimal, moneda: dominio::CodigoMoneda) -> String {
-    crate::soporte_entrega4::formatear(cantidad, moneda.simbolo(), moneda.decimales())
+    crate::soporte_entrega4::formatear(cantidad, &moneda.simbolo(), moneda.decimales())
 }
 
 pub(crate) fn cuenta_a_dto(cuenta: &dominio::Cuenta) -> CuentaDto {

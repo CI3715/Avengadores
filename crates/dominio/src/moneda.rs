@@ -5,23 +5,25 @@ use serde::{Deserialize, Serialize};
 
 use crate::errores::ErrorDominio;
 
-static REGISTRO_PERSONALIZADAS: RwLock<Option<HashMap<String, (&'static str, u8)>>> =
+static REGISTRO_PERSONALIZADAS: RwLock<Option<HashMap<String, (String, u8)>>> =
     RwLock::new(None);
 
 /// Registra o actualiza el símbolo y decimales de una moneda personalizada en el catálogo de memoria (RF-CAM-01).
 pub fn registrar_moneda_personalizada(codigo: &str, simbolo: &str, decimales: u8) {
     if let Ok(mut guard) = REGISTRO_PERSONALIZADAS.write() {
         let map = guard.get_or_insert_with(HashMap::new);
-        let simbolo_static: &'static str = Box::leak(simbolo.to_string().into_boxed_str());
-        map.insert(codigo.trim().to_uppercase(), (simbolo_static, decimales));
+        map.insert(
+            codigo.trim().to_uppercase(),
+            (simbolo.to_string(), decimales),
+        );
     }
 }
 
 /// Consulta si una moneda personalizada está registrada en memoria.
-pub fn buscar_moneda_personalizada(codigo: &str) -> Option<(&'static str, u8)> {
+pub fn buscar_moneda_personalizada(codigo: &str) -> Option<(String, u8)> {
     let guard = REGISTRO_PERSONALIZADAS.read().ok()?;
     let map = guard.as_ref()?;
-    map.get(&codigo.trim().to_uppercase()).copied()
+    map.get(&codigo.trim().to_uppercase()).cloned()
 }
 
 /// Limpia las monedas personalizadas registradas (útil para pruebas unitarias).
@@ -69,17 +71,17 @@ impl CodigoMoneda {
         }
     }
 
-    pub fn simbolo(&self) -> &str {
+    pub fn simbolo(&self) -> String {
         match self {
-            CodigoMoneda::VES => "Bs.",
-            CodigoMoneda::USD => "$",
-            CodigoMoneda::EUR => "€",
-            CodigoMoneda::USDT => "USDT",
+            CodigoMoneda::VES => "Bs.".to_string(),
+            CodigoMoneda::USD => "$".to_string(),
+            CodigoMoneda::EUR => "€".to_string(),
+            CodigoMoneda::USDT => "USDT".to_string(),
             CodigoMoneda::Personalizada(_, _) => {
                 if let Some((sim, _)) = buscar_moneda_personalizada(self.as_str()) {
                     sim
                 } else {
-                    self.as_str()
+                    self.as_str().to_string()
                 }
             }
         }

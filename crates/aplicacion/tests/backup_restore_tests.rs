@@ -810,7 +810,7 @@ fn restauracion_en_frio_esc_03_libro_completo_y_paridad_patrimonio() {
     // Verificar registro post-commit de moneda personalizada BTC
     assert_eq!(
         dominio::moneda::buscar_moneda_personalizada("BTC"),
-        Some(("₿", 8))
+        Some(("₿".to_string(), 8))
     );
 
     let patrimonio_destino = ConsultarPatrimonioUseCase::nuevo(&destino)

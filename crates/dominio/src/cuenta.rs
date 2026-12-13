@@ -63,8 +63,18 @@ impl Cuenta {
         if saldo_inicial < Decimal::ZERO {
             return Err(ErrorDominio::SaldoInvalido {
                 campo: "saldo_inicial",
-                mensaje: "El saldo inicial no puede ser negativo ni tener más de 2 decimales."
-                    .to_string(),
+                mensaje: "El saldo inicial no puede ser negativo.".to_string(),
+            });
+        }
+        let max_decimales = u32::from(moneda.decimales());
+        if saldo_inicial.scale() > max_decimales {
+            return Err(ErrorDominio::SaldoInvalido {
+                campo: "saldo_inicial",
+                mensaje: format!(
+                    "El saldo inicial no puede tener más de {} decimales para {}.",
+                    max_decimales,
+                    moneda.as_str()
+                ),
             });
         }
         Ok(Self {
