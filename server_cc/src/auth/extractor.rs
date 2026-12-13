@@ -36,6 +36,24 @@ impl FromRequestParts<AppState> for AuthUser {
         let claims = validar_token(token, &state.config.jwt_secret)
             .map_err(|_| ApiError::no_autorizado())?;
 
+        let pool = state.pool.clone();
+        let usuario_id = claims.sub.clone();
+        let existe = tokio::task::spawn_blocking(move || {
+            let conn = pool.lock().map_err(|_| ApiError::interno())?;
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM usuarios WHERE id = ?1)",
+                [usuario_id],
+                |fila| fila.get::<_, bool>(0),
+            )
+            .map_err(|_| ApiError::interno())
+        })
+        .await
+        .map_err(|_| ApiError::interno())??;
+
+        if !existe {
+            return Err(ApiError::no_autorizado());
+        }
+
         Ok(AuthUser(claims))
     }
 }

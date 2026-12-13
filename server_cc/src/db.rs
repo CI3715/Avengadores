@@ -272,16 +272,70 @@ pub fn crear_invitacion_amistad(
     emisor_id: &str,
     receptor_id: &str,
 ) -> Result<AmistadResponseDto, ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+    if emisor_id == receptor_id {
+        return Err(ApiError::bad_request(
+            "No puedes enviarte una invitación a ti mismo",
+        ));
+    }
+
+    let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    for (usuario_id, es_emisor) in [(emisor_id, true), (receptor_id, false)] {
+        let existe: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM usuarios WHERE id = ?1)",
+                params![usuario_id],
+                |fila| fila.get(0),
+            )
+            .map_err(|_| ApiError::interno())?;
+
+        if !existe {
+            return Err(if es_emisor {
+                ApiError::no_autorizado()
+            } else {
+                ApiError::no_encontrado("Usuario no encontrado")
+            });
+        }
+    }
+
+    let estado: Option<String> = tx
+        .query_row(
+            "SELECT estado FROM amistades
+         WHERE ((usuario_emisor_id = ?1 AND usuario_receptor_id = ?2)
+             OR (usuario_emisor_id = ?2 AND usuario_receptor_id = ?1))
+           AND estado IN ('PENDIENTE', 'ACEPTADA')
+         ORDER BY CASE estado WHEN 'ACEPTADA' THEN 0 ELSE 1 END
+         LIMIT 1",
+            params![emisor_id, receptor_id],
+            |fila| fila.get(0),
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?;
+
+    if let Some(estado) = estado {
+        return Err(ApiError::conflicto(if estado == "ACEPTADA" {
+            "Ya son amigos"
+        } else {
+            "Ya existe una invitación pendiente"
+        }));
+    }
+
     let amistad_id = Uuid::new_v4().to_string();
     let ahora = Utc::now().to_rfc3339();
 
-    conn.execute(
-        "INSERT INTO amistades (id, usuario_emisor_id, usuario_receptor_id, estado, creado_en, respondido_en)
+    tx.execute(
+        "INSERT INTO amistades
+         (id, usuario_emisor_id, usuario_receptor_id,
+          estado, creado_en, respondido_en)
          VALUES (?1, ?2, ?3, 'PENDIENTE', ?4, NULL)",
         params![amistad_id, emisor_id, receptor_id, ahora],
     )
     .map_err(|_| ApiError::interno())?;
+
+    tx.commit().map_err(|_| ApiError::interno())?;
 
     Ok(AmistadResponseDto {
         id: amistad_id,
@@ -324,37 +378,90 @@ pub fn responder_invitacion_amistad(
     id: &str,
     aceptar: bool,
 ) -> Result<AmistadResponseDto, ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
-    let nuevo_estado = if aceptar { "ACEPTADA" } else { "RECHAZADA" };
+    responder_amistad_en_transaccion(pool, id, aceptar, None)
+}
+
+pub fn responder_amistad_autorizada(
+    pool: &DbPool,
+    id: &str,
+    aceptar: bool,
+    receptor_id: &str,
+) -> Result<AmistadResponseDto, ApiError> {
+    responder_amistad_en_transaccion(pool, id, aceptar, Some(receptor_id))
+}
+
+fn responder_amistad_en_transaccion(
+    pool: &DbPool,
+    id: &str,
+    aceptar: bool,
+    receptor_id: Option<&str>,
+) -> Result<AmistadResponseDto, ApiError> {
+    let mut conn = pool.lock().map_err(|_| ApiError::interno())?;
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|_| ApiError::interno())?;
+
+    let invitacion = tx
+        .query_row(
+            "SELECT id, usuario_emisor_id, usuario_receptor_id,
+                estado, creado_en, respondido_en
+         FROM amistades WHERE id = ?1",
+            params![id],
+            |fila| {
+                Ok(AmistadDb {
+                    id: fila.get(0)?,
+                    usuario_emisor_id: fila.get(1)?,
+                    usuario_receptor_id: fila.get(2)?,
+                    estado: fila.get(3)?,
+                    creado_en: fila.get(4)?,
+                    respondido_en: fila.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|_| ApiError::interno())?
+        .ok_or_else(|| ApiError::no_encontrado("Invitación no encontrada"))?;
+
+    if let Some(receptor_id) = receptor_id {
+        if invitacion.usuario_receptor_id != receptor_id {
+            return Err(ApiError::prohibido(
+                "Solo el destinatario puede responder esta invitación",
+            ));
+        }
+    }
+
+    if invitacion.estado != "PENDIENTE" {
+        return Err(ApiError::conflicto(
+            "La invitación ya fue respondida anteriormente",
+        ));
+    }
+
+    let estado = if aceptar { "ACEPTADA" } else { "RECHAZADA" };
     let ahora = Utc::now().to_rfc3339();
-
-    conn.execute(
-        "UPDATE amistades SET estado = ?1, respondido_en = ?2 WHERE id = ?3",
-        params![nuevo_estado, ahora, id],
-    )
-    .map_err(|_| ApiError::interno())?;
-
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, usuario_emisor_id, usuario_receptor_id, estado, creado_en, respondido_en
-             FROM amistades WHERE id = ?1",
+    let modificadas = tx
+        .execute(
+            "UPDATE amistades SET estado = ?1, respondido_en = ?2
+         WHERE id = ?3 AND estado = 'PENDIENTE'",
+            params![estado, ahora, id],
         )
         .map_err(|_| ApiError::interno())?;
 
-    let respuesta = stmt
-        .query_row(params![id], |r| {
-            Ok(AmistadResponseDto {
-                id: r.get(0)?,
-                usuario_emisor_id: r.get(1)?,
-                usuario_receptor_id: r.get(2)?,
-                estado: r.get(3)?,
-                creado_en: r.get(4)?,
-                respondido_en: r.get(5)?,
-            })
-        })
-        .map_err(|_| ApiError::interno())?;
+    if modificadas != 1 {
+        return Err(ApiError::conflicto(
+            "La invitación ya fue respondida anteriormente",
+        ));
+    }
 
-    Ok(respuesta)
+    tx.commit().map_err(|_| ApiError::interno())?;
+
+    Ok(AmistadResponseDto {
+        id: invitacion.id,
+        usuario_emisor_id: invitacion.usuario_emisor_id,
+        usuario_receptor_id: invitacion.usuario_receptor_id,
+        estado: estado.to_string(),
+        creado_en: invitacion.creado_en,
+        respondido_en: Some(ahora),
+    })
 }
 
 pub fn eliminar_amistad_fisica(pool: &DbPool, id: &str) -> Result<(), ApiError> {

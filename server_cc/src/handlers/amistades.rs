@@ -35,41 +35,16 @@ pub async fn invitar_amigo(
     State(state): State<AppState>,
     Json(payload): Json<InvitarAmigoRequestDto>,
 ) -> Result<(StatusCode, Json<AmistadResponseDto>), ApiError> {
-    // Identificador del usuario que emite la solicitud (obtenido del token JWT verificado)
-    let emisor_id = &auth.0.sub;
-    // Identificador del usuario destinatario de la invitación
-    let receptor_id = &payload.usuario_id;
+    let pool = state.pool.clone();
+    let emisor_id = auth.0.sub;
+    let receptor_id = payload.usuario_id;
 
-    // Validación 1: Impedir auto-invitaciones
-    if emisor_id == receptor_id {
-        return Err(ApiError::bad_request(
-            "No puedes enviarte una invitación a ti mismo",
-        ));
-    }
+    let amistad = tokio::task::spawn_blocking(move || {
+        db::crear_invitacion_amistad(&pool, &emisor_id, &receptor_id)
+    })
+    .await
+    .map_err(|_| ApiError::interno())??;
 
-    // Validación 2: Verificar que el receptor exista en la base de datos (Entrega 6 §2.6)
-    let receptor_existe = db::buscar_por_id(&state.pool, receptor_id)
-        .map_err(|_| ApiError::interno())?
-        .is_some();
-
-    if !receptor_existe {
-        return Err(ApiError::no_encontrado("Usuario no encontrado"));
-    }
-
-    // Validación 3: Consultar si existe un vínculo previo activo o solicitud pendiente
-    // en cualquiera de los dos sentidos (bilateralidad de la relación)
-    if let Some((_id, estado)) = db::consultar_estado_amistad(&state.pool, emisor_id, receptor_id)?
-    {
-        if estado == "ACEPTADA" {
-            return Err(ApiError::conflicto("Ya son amigos"));
-        }
-        if estado == "PENDIENTE" {
-            return Err(ApiError::conflicto("Ya existe una invitación pendiente"));
-        }
-    }
-
-    // Persistir la nueva solicitud de amistad en estado inicial 'PENDIENTE'
-    let amistad = db::crear_invitacion_amistad(&state.pool, emisor_id, receptor_id)?;
     Ok((StatusCode::CREATED, Json(amistad)))
 }
 
@@ -82,27 +57,16 @@ pub async fn responder_invitacion(
     State(state): State<AppState>,
     Json(payload): Json<RespuestaAmistadRequestDto>,
 ) -> Result<Json<AmistadResponseDto>, ApiError> {
-    // Obtener la invitación desde la base de datos
-    let invitacion = db::obtener_amistad_por_id(&state.pool, &id)?
-        .ok_or_else(|| ApiError::no_encontrado("Invitación no encontrada"))?;
+    let pool = state.pool.clone();
+    let receptor_id = auth.0.sub;
 
-    // Verificación de autorización: únicamente el receptor puede aceptar o rechazar
-    if invitacion.usuario_receptor_id != auth.0.sub {
-        return Err(ApiError::prohibido(
-            "Solo el destinatario puede responder esta invitación",
-        ));
-    }
+    let amistad = tokio::task::spawn_blocking(move || {
+        db::responder_amistad_autorizada(&pool, &id, payload.aceptar, &receptor_id)
+    })
+    .await
+    .map_err(|_| ApiError::interno())??;
 
-    // Verificación de estado: rechazar doble respuesta si no se encuentra 'PENDIENTE'
-    if invitacion.estado != "PENDIENTE" {
-        return Err(ApiError::conflicto(
-            "La invitación ya fue respondida anteriormente",
-        ));
-    }
-
-    // Actualizar el estado en la base de datos según la decisión del destinatario
-    let actualizada = db::responder_invitacion_amistad(&state.pool, &id, payload.aceptar)?;
-    Ok(Json(actualizada))
+    Ok(Json(amistad))
 }
 
 /// Listar amigos confirmados e invitaciones pendientes del usuario autenticado (RF-SOC-05).

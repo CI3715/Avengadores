@@ -651,3 +651,38 @@ async fn grupo_usdt_con_ocho_decimales_conserva_cuotas_y_balances() {
     let detalle = db::obtener_detalle_grupo_con_balances(&state.pool, grupo_id).unwrap();
     assert_eq!(detalle.gastos.len(), 1);
 }
+
+#[tokio::test]
+async fn token_de_usuario_inexistente_devuelve_401() {
+    let (app, state) = preparar();
+    let token = generar_token(
+        "00000000-0000-4000-8000-000000000099",
+        "usuario-inexistente",
+        &state.config.jwt_secret,
+        60,
+    )
+    .unwrap()
+    .0;
+
+    for (metodo, ruta, datos) in [
+        ("GET", "/cambios", None),
+        (
+            "POST",
+            "/grupos",
+            Some(json!({
+                "nombre": "Grupo de prueba",
+                "moneda": "USD"
+            })),
+        ),
+    ] {
+        let (estado, cuerpo) = solicitar(&app, metodo, ruta, Some(&token), datos, None, None).await;
+        assert_eq!(estado, StatusCode::UNAUTHORIZED, "{cuerpo}");
+        assert_eq!(cuerpo["codigo"], "NO_AUTORIZADO");
+    }
+
+    let conn = state.pool.lock().unwrap();
+    let cantidad: i64 = conn
+        .query_row("SELECT COUNT(*) FROM grupos", [], |fila| fila.get(0))
+        .unwrap();
+    assert_eq!(cantidad, 0);
+}

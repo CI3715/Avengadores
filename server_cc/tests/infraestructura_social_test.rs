@@ -361,3 +361,120 @@ fn idempotencia_fallida_revierte_gasto_cuotas_y_cambios() {
         assert_eq!(cantidad, 0, "Quedaron datos parciales en {tabla}");
     }
 }
+
+#[test]
+fn invitaciones_cruzadas_concurrentes_crean_una_sola_solicitud() {
+    use std::sync::Barrier;
+
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let barrera = Barrier::new(2);
+    let resultados = std::thread::scope(|alcance| {
+        let mut hilos = Vec::new();
+        for (emisor, receptor) in [("ana", "beto"), ("beto", "ana")] {
+            let pool = &pool;
+            let barrera = &barrera;
+            hilos.push(alcance.spawn(move || {
+                barrera.wait();
+                db::crear_invitacion_amistad(pool, emisor, receptor)
+            }));
+        }
+        hilos
+            .into_iter()
+            .map(|hilo| hilo.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(resultados.iter().filter(|r| r.is_ok()).count(), 1);
+    let error = resultados.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert_eq!(error.estado, axum::http::StatusCode::CONFLICT);
+
+    let cantidad: i64 = pool
+        .lock()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM amistades", [], |fila| fila.get(0))
+        .unwrap();
+    assert_eq!(cantidad, 1);
+}
+
+#[test]
+fn respuestas_concurrentes_no_sobrescriben_la_decision() {
+    use std::sync::Barrier;
+
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let invitacion = db::crear_invitacion_amistad(&pool, "ana", "beto").unwrap();
+    let barrera = Barrier::new(2);
+
+    let resultados = std::thread::scope(|alcance| {
+        let mut hilos = Vec::new();
+        for aceptar in [true, false] {
+            let pool = &pool;
+            let barrera = &barrera;
+            let id = invitacion.id.as_str();
+            hilos.push(alcance.spawn(move || {
+                barrera.wait();
+                db::responder_amistad_autorizada(pool, id, aceptar, "beto")
+            }));
+        }
+        hilos
+            .into_iter()
+            .map(|hilo| hilo.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(resultados.iter().filter(|r| r.is_ok()).count(), 1);
+    let respuesta = resultados.iter().find_map(|r| r.as_ref().ok()).unwrap();
+    let error = resultados.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert_eq!(error.estado, axum::http::StatusCode::CONFLICT);
+
+    let guardada = db::obtener_amistad_por_id(&pool, &invitacion.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(guardada.estado, respuesta.estado);
+    assert_eq!(guardada.respondido_en, respuesta.respondido_en);
+}
+
+#[test]
+fn indice_bloquea_amistades_activas_duplicadas_y_conserva_rechazadas() {
+    let pool = db::inicializar_db(":memory:").unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("ana", "ana", "ana@example.com")).unwrap();
+    db::insertar_usuario(&pool, &crear_usuario("beto", "beto", "beto@example.com")).unwrap();
+
+    let invitacion = db::crear_invitacion_amistad(&pool, "ana", "beto").unwrap();
+
+    {
+        let conn = pool.lock().unwrap();
+        let duplicado = conn.execute(
+            "INSERT INTO amistades
+             (id, usuario_emisor_id, usuario_receptor_id,
+              estado, creado_en)
+             VALUES ('duplicada', 'beto', 'ana',
+                     'PENDIENTE', '2026-12-13T00:00:00Z')",
+            [],
+        );
+        assert!(duplicado.is_err());
+    }
+
+    db::responder_amistad_autorizada(&pool, &invitacion.id, false, "beto").unwrap();
+
+    let nueva = db::crear_invitacion_amistad(&pool, "beto", "ana").unwrap();
+    assert_ne!(nueva.id, invitacion.id);
+
+    let conn = pool.lock().unwrap();
+    let cantidades: (i64, i64) = conn
+        .query_row(
+            "SELECT
+            SUM(CASE WHEN estado = 'RECHAZADA' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN estado = 'PENDIENTE' THEN 1 ELSE 0 END)
+         FROM amistades",
+            [],
+            |fila| Ok((fila.get(0)?, fila.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(cantidades, (1, 1));
+}

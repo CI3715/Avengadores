@@ -111,3 +111,47 @@ se muestra como inválido, en lugar de convertirse silenciosamente en cero.
 - cargo test --workspace: 333 pruebas aprobadas.
 - cargo clippy --workspace --all-targets -- -D warnings: aprobado.
 - Compilación de TypeScript y Vite: aprobada.
+
+## MI-21: autenticación y amistades
+
+Al iniciar el servidor se valida que JWT_SECRET tenga al menos 32 bytes
+sin contar espacios externos. El secreto no se modifica ni se incluye
+en los mensajes de error.
+
+JWT_EXPIRACION_MINUTOS usa 60 si la variable no existe. Si está definida,
+debe ser un entero positivo; los valores vacíos, inválidos, cero
+o negativos impiden el arranque.
+
+AuthUser comprueba la firma y vigencia del token y verifica que el
+usuario exista en la base de datos. Un token de un usuario inexistente
+devuelve 401. La consulta se ejecuta mediante spawn_blocking.
+
+La creación de invitaciones comprueba usuarios y vínculos activos
+dentro de una transacción BEGIN IMMEDIATE.
+
+El handler de respuesta utiliza una operación que comprueba
+destinatario y estado dentro de la misma transacción. El UPDATE
+también exige estado PENDIENTE. Una segunda respuesta devuelve 409
+sin sobrescribir la decisión anterior.
+
+Los handlers de creación y respuesta ejecutan sus operaciones
+SQLite mediante spawn_blocking.
+
+La migración 4 añade un índice único por pareja de usuarios,
+independiente de la dirección, para estados PENDIENTE o ACEPTADA.
+Las invitaciones rechazadas se conservan y no bloquean una nueva.
+
+Si existen vínculos activos duplicados en una base antigua, la
+migración falla y revierte sus cambios, sin eliminar registros.
+Es necesario revisar y resolver esos datos antes de volver a migrar.
+
+### Pruebas
+
+- Secretos cortos y vigencias inválidas.
+- Token firmado de usuario inexistente: 401 sin crear grupos.
+- Invitaciones cruzadas concurrentes: una creación y un conflicto.
+- Respuestas concurrentes: una decisión persistida y un conflicto.
+- Inserción directa duplicada bloqueada por el índice.
+- Conservación del rechazo y creación posterior de otra invitación.
+- Pruebas existentes del servidor aprobadas.
+- Clippy del servidor aprobado sin advertencias.

@@ -121,6 +121,15 @@ ADD COLUMN decimales INTEGER NOT NULL DEFAULT 2
 CHECK(decimales BETWEEN 2 AND 8);
 ";
 
+const AMISTADES_UNICAS: &str = "
+CREATE UNIQUE INDEX idx_amistades_pareja_activa
+ON amistades (
+    MIN(usuario_emisor_id, usuario_receptor_id),
+    MAX(usuario_emisor_id, usuario_receptor_id)
+)
+WHERE estado IN ('PENDIENTE', 'ACEPTADA');
+";
+
 pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
@@ -137,6 +146,7 @@ pub(super) fn aplicar(conn: &mut Connection) -> Result<()> {
         (1_i64, "esquema_inicial", ESQUEMA_INICIAL),
         (2_i64, "idempotencia_por_ruta", IDEMPOTENCIA_POR_RUTA),
         (3_i64, "precision_grupos", PRECISION_GRUPOS),
+        (4_i64, "amistades_unicas", AMISTADES_UNICAS),
     ] {
         let aplicada = tx
             .query_row(
@@ -210,7 +220,7 @@ mod tests {
                 fila.get(0)
             })
             .unwrap();
-        assert_eq!(versiones, 3);
+        assert_eq!(versiones, 4);
 
         // La misma clave y usuario pueden existir en otra ruta.
         conn.execute(
