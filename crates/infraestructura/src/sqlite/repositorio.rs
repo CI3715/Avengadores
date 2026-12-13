@@ -1,7 +1,7 @@
 use aplicacion::errores::ErrorAplicacion;
 use aplicacion::puertos::RepositorioLibro;
 use dominio::EventoLibro;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -23,6 +23,18 @@ impl RepositorioSqlite {
             ))
         })?;
 
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "No fue posible configurar los PRAGMA SQLite: {}",
+                e
+            ))
+        })?;
+
         let repo = Self {
             conn: Mutex::new(conn),
         };
@@ -36,6 +48,17 @@ impl RepositorioSqlite {
         let conn = Connection::open_in_memory().map_err(|e| {
             ErrorAplicacion::Repositorio(format!(
                 "No fue posible inicializar SQLite en memoria: {}",
+                e
+            ))
+        })?;
+
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;",
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "No fue posible configurar los PRAGMA SQLite en memoria: {}",
                 e
             ))
         })?;
@@ -58,29 +81,49 @@ impl RepositorioSqlite {
             ))
         })?;
 
-        conn.execute(
+        conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS eventos_libro (
                 id TEXT PRIMARY KEY,
                 tipo TEXT NOT NULL,
                 timestamp TEXT NOT NULL,
                 dispositivo_origen TEXT NOT NULL,
                 payload TEXT NOT NULL
-            );",
-            [],
-        )
-        .map_err(|e| {
-            ErrorAplicacion::Repositorio(format!("Fallo al crear la tabla eventos_libro: {}", e))
-        })?;
+            );
 
-        // Indice secundario sobre la marca temporal para garantizar orden determinista
-        // al reconstruir las proyecciones de cuentas.
-        conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_eventos_timestamp ON eventos_libro (timestamp);",
-            [],
+            CREATE INDEX IF NOT EXISTS idx_eventos_timestamp ON eventos_libro (timestamp);
+            CREATE INDEX IF NOT EXISTS idx_eventos_tipo ON eventos_libro (tipo);
+
+            CREATE TABLE IF NOT EXISTS sync_cursores (
+                usuario_id TEXT PRIMARY KEY,
+                cursor INTEGER NOT NULL CHECK (cursor >= 0)
+            );
+
+            CREATE TABLE IF NOT EXISTS sync_aplicados (
+                usuario_id TEXT NOT NULL,
+                evento_servidor_id TEXT NOT NULL,
+                evento_local_id TEXT NOT NULL UNIQUE,
+                PRIMARY KEY (usuario_id, evento_servidor_id),
+                FOREIGN KEY (evento_local_id) REFERENCES eventos_libro(id)
+            );
+
+            DROP TRIGGER IF EXISTS gasto_grupo_inmutable_update;
+            DROP TRIGGER IF EXISTS gasto_grupo_inmutable_delete;
+
+            CREATE TRIGGER IF NOT EXISTS eventos_libro_inmutable_update
+            BEFORE UPDATE ON eventos_libro
+            BEGIN
+                SELECT RAISE(ABORT, 'El libro de eventos es inmutable');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS eventos_libro_inmutable_delete
+            BEFORE DELETE ON eventos_libro
+            BEGIN
+                SELECT RAISE(ABORT, 'El libro de eventos es inmutable');
+            END;",
         )
         .map_err(|e| {
             ErrorAplicacion::Repositorio(format!(
-                "Fallo al indexar eventos por marca temporal: {}",
+                "Fallo al inicializar esquema y triggers SQLite: {}",
                 e
             ))
         })?;
@@ -88,77 +131,52 @@ impl RepositorioSqlite {
         Ok(())
     }
 
-    /// Retorna una referencia al mutex de la conexión SQLite subyacente.
-    pub fn conexion_mutex(&self) -> &Mutex<Connection> {
+    /// Retorna una referencia al mutex de la conexión SQLite subyacente dentro del crate.
+    pub(crate) fn conexion_mutex(&self) -> &Mutex<Connection> {
         &self.conn
     }
 
-    /// Recupera las tasas de cambio activas, descartando aquellas anuladas
-    /// mediante eventos TasaEliminada (INV-13, RF-CAM-03, RF-CAM-06).
-    pub fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
-        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
-        let mut eliminadas = std::collections::HashSet::new();
-
-        // Identifica las tasas eliminadas para filtrarlas posteriormente
-        for evento in &eventos {
-            if let EventoLibro::TasaEliminada(e) = evento {
-                eliminadas.insert(e.tasa_id);
-            }
-        }
-
-        let mut tasas = Vec::new();
-        // Agrega solo las tasas que no han sido eliminadas
-        for evento in eventos {
-            if let EventoLibro::TasaRegistrada(e) = evento {
-                if !eliminadas.contains(&e.id) {
-                    tasas.push(e);
-                }
-            }
-        }
-
-        Ok(tasas)
+    /// Retorna una huella ligera `(max_rowid, cantidad)` del libro de eventos para invalidación reactiva de cachés.
+    pub fn huella_eventos(&self) -> Result<(i64, usize), ErrorAplicacion> {
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
+        })?;
+        conn.query_row(
+            "SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM eventos_libro;",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)? as usize)),
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Error consultando huella de eventos: {}", e))
+        })
     }
 
-    /// Recupera las monedas personalizadas creadas por el usuario en el libro (RF-CAM-01, INV-13).
-    /// Descarta duplicados de código garantizando unicidad insensible a mayúsculas.
-    pub fn listar_monedas_personalizadas(
-        &self,
-    ) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
-        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
-        let mut monedas = Vec::new();
-        let mut codigos = std::collections::HashSet::new();
-
-        // Filtra eventos de creación de moneda y asegura unicidad por código
-        for evento in eventos {
-            if let EventoLibro::MonedaCreada(e) = evento {
-                let code_upper = e.codigo.trim().to_uppercase();
-                if !codigos.contains(&code_upper) {
-                    codigos.insert(code_upper);
-                    monedas.push(e);
-                }
-            }
-        }
-
-        Ok(monedas)
-    }
-
-    /// Determina la moneda base activa del libro recuperando el último evento MonedaBaseCambiada.
-    /// Si no se ha emitido ningún cambio de moneda base, retorna por defecto "USD" (INV-13, RF-CAM-02).
-    pub fn obtener_moneda_base(&self) -> Result<String, ErrorAplicacion> {
-        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
-        for evento in eventos.iter().rev() {
-            if let EventoLibro::MonedaBaseCambiada(e) = evento {
-                return Ok(e.nueva_moneda_base.clone());
-            }
-        }
-        Ok("USD".to_string())
+    /// Cuenta la cantidad de eventos de un tipo específico sin cargar todos los payloads en RAM.
+    pub fn contar_eventos_por_tipo(&self, tipo: &str) -> Result<usize, ErrorAplicacion> {
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
+        })?;
+        conn.query_row(
+            "SELECT COUNT(*) FROM eventos_libro WHERE tipo = ?1;",
+            params![tipo],
+            |row| row.get::<_, i64>(0).map(|c| c as usize),
+        )
+        .map_err(|e| {
+            ErrorAplicacion::Repositorio(format!("Error contando eventos por tipo: {}", e))
+        })
     }
 }
 
 impl RepositorioLibro for RepositorioSqlite {
-    /// Persiste un evento en la tabla inmutable.
-    /// Aplica la clausula ON CONFLICT(id) DO NOTHING para garantizar que un evento
-    /// duplicado no altere el estado ni dispare fallos de ejecucion (Invariante INV-13).
+    /// Persiste un evento en la tabla inmutable verificando colisiones de identidad.
+    /// Si el identificador ya existe con el mismo contenido retorna Ok(()) (idempotencia INV-13);
+    /// si existe con contenido distinto, rechaza la operación con error de validación.
     fn guardar_evento(&mut self, evento: &EventoLibro) -> Result<(), ErrorAplicacion> {
         let id_str = evento.id().to_string();
         let tipo_str = evento.tipo_str();
@@ -171,22 +189,70 @@ impl RepositorioLibro for RepositorioSqlite {
             ))
         })?;
 
-        let conn = self.conn.lock().map_err(|e| {
+        let mut conn = self.conn.lock().map_err(|e| {
             ErrorAplicacion::Repositorio(format!(
                 "Fallo al adquirir bloqueo de conexion SQLite: {}",
                 e
             ))
         })?;
 
-        conn.execute(
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| {
+                ErrorAplicacion::Repositorio(format!(
+                    "Error iniciando transaccion para guardar evento: {}",
+                    e
+                ))
+            })?;
+
+        let existente_payload: Option<String> = tx
+            .query_row(
+                "SELECT payload FROM eventos_libro WHERE id = ?1;",
+                params![&id_str],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| {
+                ErrorAplicacion::Repositorio(format!(
+                    "Error verificando unicidad del evento {} en SQLite: {}",
+                    id_str, e
+                ))
+            })?;
+
+        if let Some(payload) = existente_payload {
+            let existente: EventoLibro = serde_json::from_str(&payload).map_err(|e| {
+                ErrorAplicacion::Repositorio(format!(
+                    "Corrupcion detectada en payload existente del evento {}: {}",
+                    id_str, e
+                ))
+            })?;
+            if &existente == evento {
+                return Ok(());
+            }
+            return Err(ErrorAplicacion::Validacion {
+                campo: "evento",
+                mensaje: format!(
+                    "Colisión de identidad para el evento {}: ya existe con datos distintos",
+                    id_str
+                ),
+            });
+        }
+
+        tx.execute(
             "INSERT INTO eventos_libro (id, tipo, timestamp, dispositivo_origen, payload)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(id) DO NOTHING;",
+             VALUES (?1, ?2, ?3, ?4, ?5);",
             params![id_str, tipo_str, timestamp_str, dispositivo, payload_json],
         )
         .map_err(|e| {
             ErrorAplicacion::Repositorio(format!(
                 "Error ejecutando insercion de evento en SQLite: {}",
+                e
+            ))
+        })?;
+
+        tx.commit().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "Error confirmando insercion de evento en SQLite: {}",
                 e
             ))
         })?;
@@ -238,14 +304,40 @@ impl RepositorioLibro for RepositorioSqlite {
         Ok(eventos)
     }
 
-    /// Verifica si ya existe una cuenta registrada con el nombre provisto.
+    /// Verifica si ya existe una cuenta registrada con el nombre provisto filtrando por tipo en SQL.
     /// Realiza una comparacion insensible a mayusculas y minusculas (case-insensitive)
     /// normalizando cadenas segun la regla de negocio del dominio.
     fn existe_cuenta_con_nombre(&self, nombre: &str) -> Result<bool, ErrorAplicacion> {
-        let eventos = self.listar_eventos()?;
-        let nombre_normalizado = nombre.trim().to_lowercase();
+        let conn = self.conn.lock().map_err(|e| {
+            ErrorAplicacion::Repositorio(format!(
+                "Fallo al adquirir bloqueo de conexion SQLite: {}",
+                e
+            ))
+        })?;
 
-        for evento in eventos {
+        let nombre_normalizado = nombre.trim().to_lowercase();
+        let mut stmt = conn
+            .prepare("SELECT payload FROM eventos_libro WHERE tipo = 'CuentaCreada';")
+            .map_err(|e| {
+                ErrorAplicacion::Repositorio(format!("Error compilando consulta de cuentas: {}", e))
+            })?;
+
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| {
+                ErrorAplicacion::Repositorio(format!("Error al iterar cuentas en SQLite: {}", e))
+            })?;
+
+        for row in rows {
+            let payload = row.map_err(|e| {
+                ErrorAplicacion::Repositorio(format!("Error extrayendo cuenta de SQLite: {}", e))
+            })?;
+            let evento: EventoLibro = serde_json::from_str(&payload).map_err(|e| {
+                ErrorAplicacion::Repositorio(format!(
+                    "Corrupcion detectada en payload JSON de cuenta: {}",
+                    e
+                ))
+            })?;
             if let EventoLibro::CuentaCreada(cuenta) = evento {
                 if cuenta.nombre.trim().to_lowercase() == nombre_normalizado {
                     return Ok(true);

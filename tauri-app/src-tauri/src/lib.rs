@@ -35,13 +35,14 @@ use sesion::{borrar_token_seguro, guardar_token_seguro, recuperar_token_seguro};
 use vista_grupos::{GrupoDetalleDto, VistaPreviaDivisionDto, VistaPreviaPayload};
 
 pub type CacheIndiceSugerencias =
-    Option<((i64, i64), std::sync::Arc<aplicacion::IndiceSugerencias>)>;
+    Option<((i64, usize), std::sync::Arc<aplicacion::IndiceSugerencias>)>;
 
 /// Contenedor de estado global para la ejecucion de la aplicacion de escritorio Tauri.
 /// Gestiona la instancia del repositorio SQLite enlazada al sistema de archivos local,
-/// el cliente HTTP remoto para autenticacion y los adaptadores de reloj y generador de IDs.
+/// la conexión local auxiliar para cola offline/caché/sync, el cliente HTTP remoto y adaptadores.
 pub struct AppState {
     pub repo: Mutex<RepositorioSqlite>,
+    pub local_db: Mutex<rusqlite::Connection>,
     pub reloj: RelojSistema,
     pub generador_id: GeneradorIdUuid,
     pub dispositivo: String,
@@ -57,27 +58,20 @@ impl AppState {
         }
     }
 
-    /// Obtiene el índice ligero en memoria o lo reconstruye bajo demanda si fue invalidado
-    /// o si el libro registró nuevos eventos (movimientos, correcciones, categorías o importaciones).
+    /// Obtiene el índice ligero en memoria o lo reconstruye bajo demanda con un único MutexGuard (MI-30).
     pub fn obtener_o_construir_indice_sugerencias(
         &self,
     ) -> Result<std::sync::Arc<aplicacion::IndiceSugerencias>, ErrorValidacionDto> {
-        let firma_actual: (i64, i64) = {
+        let mut guard = self.indice_sugerencias.lock().map_err(error_sistema)?;
+
+        let firma_actual = {
             let repo = self.repo.lock().map_err(error_sistema)?;
-            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-            conn.query_row(
-                "SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM eventos_libro",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap_or((0, 0))
+            repo.huella_eventos().map_err(a_dto)?
         };
 
-        if let Ok(guard) = self.indice_sugerencias.lock() {
-            if let Some((firma_guardada, ref indice)) = *guard {
-                if firma_guardada == firma_actual {
-                    return Ok(std::sync::Arc::clone(indice));
-                }
+        if let Some((firma_guardada, ref indice)) = *guard {
+            if firma_guardada == firma_actual {
+                return Ok(std::sync::Arc::clone(indice));
             }
         }
 
@@ -88,9 +82,7 @@ impl AppState {
         };
 
         let nuevo_indice = std::sync::Arc::new(aplicacion::IndiceSugerencias::construir(&eventos));
-        if let Ok(mut guard) = self.indice_sugerencias.lock() {
-            *guard = Some((firma_actual, std::sync::Arc::clone(&nuevo_indice)));
-        }
+        *guard = Some((firma_actual, std::sync::Arc::clone(&nuevo_indice)));
         Ok(nuevo_indice)
     }
 }
@@ -451,14 +443,15 @@ async fn iniciar_sesion(
     payload: LoginPayload,
 ) -> Result<SesionActivaDto, ErrorValidacionDto> {
     let respuesta = state.cliente_servidor.login(&payload).await?;
-    if let Err(e) = guardar_token_seguro(&respuesta.token) {
-        eprintln!("[Sesion] Advertencia al persistir token en llavero: {}", e);
-    }
+    guardar_token_seguro(&respuesta.token).map_err(|e| {
+        error_campo(
+            "sesion",
+            format!("No se pudo guardar la sesión de forma segura: {}", e),
+        )
+    })?;
 
-    if let Ok(repo) = state.repo.lock() {
-        if let Ok(conn) = repo.conexion_mutex().lock() {
-            let _ = sincronizacion::guardar_usuario_activo(&conn, &respuesta.usuario.id);
-        }
+    if let Ok(conn) = state.local_db.lock() {
+        let _ = sincronizacion::guardar_usuario_activo(&conn, &respuesta.usuario.id);
     }
 
     Ok(SesionActivaDto {
@@ -484,10 +477,8 @@ async fn obtener_sesion_activa(
 
     match state.cliente_servidor.obtener_perfil(&token).await {
         Ok(usuario) => {
-            if let Ok(repo) = state.repo.lock() {
-                if let Ok(conn) = repo.conexion_mutex().lock() {
-                    let _ = sincronizacion::guardar_usuario_activo(&conn, &usuario.id);
-                }
+            if let Ok(conn) = state.local_db.lock() {
+                let _ = sincronizacion::guardar_usuario_activo(&conn, &usuario.id);
             }
 
             Ok(Some(SesionActivaDto {
@@ -499,13 +490,10 @@ async fn obtener_sesion_activa(
             }))
         }
         Err(e) => {
-            // Si el error es de sesión vencida (401), se purga el token del llavero
             if e.campo == "sesion" {
                 let _ = borrar_token_seguro();
-                if let Ok(repo) = state.repo.lock() {
-                    if let Ok(conn) = repo.conexion_mutex().lock() {
-                        let _ = sincronizacion::limpiar_usuario_activo(&conn);
-                    }
+                if let Ok(conn) = state.local_db.lock() {
+                    let _ = sincronizacion::limpiar_usuario_activo(&conn);
                 }
             }
             Err(e)
@@ -518,12 +506,28 @@ async fn obtener_sesion_activa(
 #[tauri::command]
 async fn cerrar_sesion(state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
     borrar_token_seguro().map_err(error_sistema)?;
-    if let Ok(repo) = state.repo.lock() {
-        if let Ok(conn) = repo.conexion_mutex().lock() {
-            let _ = sincronizacion::limpiar_usuario_activo(&conn);
-        }
+    if let Ok(conn) = state.local_db.lock() {
+        let _ = sincronizacion::limpiar_usuario_activo(&conn);
     }
     Ok(())
+}
+
+/// Comando IPC para consultar la URL del servidor central vigente en runtime (ME-04).
+#[tauri::command]
+fn obtener_url_servidor(state: State<'_, AppState>) -> Result<String, ErrorValidacionDto> {
+    Ok(state.cliente_servidor.url_base())
+}
+
+/// Comando IPC para actualizar y persistir la URL del servidor central en runtime (ME-04, MI-28).
+#[tauri::command]
+fn configurar_url_servidor(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<String, ErrorValidacionDto> {
+    let validada = state.cliente_servidor.establecer_url_base(&url)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
+    sincronizacion::guardar_url_servidor_local(&conn, &validada).map_err(error_sistema)?;
+    Ok(validada)
 }
 
 // ---------------------------------------------------------------------------
@@ -558,11 +562,17 @@ fn token_de_sesion() -> Result<String, ErrorValidacionDto> {
         .ok_or_else(|| error_campo("sesion", "Inicia sesión para usar amigos y grupos."))
 }
 
-/// Si el servidor respondió que la sesión venció, se borra el token del llavero (igual que al abrir la app).
-fn purgar_si_vencida<T>(resultado: Result<T, ErrorValidacionDto>) -> Result<T, ErrorValidacionDto> {
+/// Si el servidor respondió que la sesión venció, borra el token y limpia el usuario activo local (MI-28).
+fn purgar_si_vencida<T>(
+    state: &AppState,
+    resultado: Result<T, ErrorValidacionDto>,
+) -> Result<T, ErrorValidacionDto> {
     if let Err(error) = &resultado {
         if error.campo == "sesion" {
             let _ = borrar_token_seguro();
+            if let Ok(conn) = state.local_db.lock() {
+                let _ = sincronizacion::limpiar_usuario_activo(&conn);
+            }
         }
     }
     resultado
@@ -574,11 +584,19 @@ async fn buscar_usuario(
     state: State<'_, AppState>,
     usuario: String,
 ) -> Result<UsuarioPublicoRemoto, ErrorValidacionDto> {
+    let usuario_limpio = usuario.trim();
+    if usuario_limpio.is_empty() {
+        return Err(error_campo(
+            "usuario",
+            "Escribe el nombre de usuario a buscar.",
+        ));
+    }
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
-            .buscar_usuario(&token, usuario.trim())
+            .buscar_usuario(&token, usuario_limpio)
             .await,
     )
 }
@@ -589,7 +607,10 @@ async fn listar_amistades(
     state: State<'_, AppState>,
 ) -> Result<ListadoAmistadesRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.listar_amistades(&token).await)
+    purgar_si_vencida(
+        &state,
+        state.cliente_servidor.listar_amistades(&token).await,
+    )
 }
 
 /// Comando IPC para enviar una invitación de amistad (RF-SOC-05, INV-10).
@@ -600,6 +621,7 @@ async fn invitar_amigo(
 ) -> Result<AmistadRemota, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
             .invitar_amigo(&token, &payload.usuario_id)
@@ -615,6 +637,7 @@ async fn responder_invitacion_amistad(
 ) -> Result<AmistadRemota, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
             .responder_invitacion_amistad(&token, &payload.amistad_id, payload.aceptar)
@@ -630,6 +653,7 @@ async fn eliminar_amistad(
 ) -> Result<(), ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
             .eliminar_amistad(&token, &payload.amistad_id)
@@ -715,19 +739,16 @@ async fn listar_grupos(
     let token = token_de_sesion()?;
     match state.cliente_servidor.listar_grupos(&token).await {
         Ok(listado) => {
-            if let Ok(repo) = state.repo.lock() {
-                if let Ok(conn) = repo.conexion_mutex().lock() {
-                    let ahora = chrono::Utc::now().to_rfc3339();
-                    let json_str = serde_json::to_string(&listado).unwrap_or_default();
-                    let _ = sincronizacion::guardar_copia_listado_grupos(&conn, &json_str, &ahora);
-                }
+            if let Ok(conn) = state.local_db.lock() {
+                let ahora = chrono::Utc::now().to_rfc3339();
+                let json_str = serde_json::to_string(&listado).unwrap_or_default();
+                let _ = sincronizacion::guardar_copia_listado_grupos(&conn, &json_str, &ahora);
             }
             Ok(listado)
         }
         Err(e) if e.campo == "servidor" => {
             // Sin conexión: responder desde copia local (Punto 13)
-            let repo = state.repo.lock().map_err(error_sistema)?;
-            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+            let conn = state.local_db.lock().map_err(error_sistema)?;
             if let Ok(Some((json_str, actualizado_en))) =
                 sincronizacion::obtener_copia_listado_grupos(&conn)
             {
@@ -739,7 +760,7 @@ async fn listar_grupos(
             }
             Err(e)
         }
-        Err(e) => purgar_si_vencida(Err(e)),
+        Err(e) => purgar_si_vencida(&state, Err(e)),
     }
 }
 
@@ -750,7 +771,10 @@ async fn crear_grupo(
     payload: CrearGrupoRemoto,
 ) -> Result<GrupoRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
-    purgar_si_vencida(state.cliente_servidor.crear_grupo(&token, &payload).await)
+    purgar_si_vencida(
+        &state,
+        state.cliente_servidor.crear_grupo(&token, &payload).await,
+    )
 }
 
 /// Comando IPC para que el administrador invite a un amigo al grupo (RF-COM-02).
@@ -761,6 +785,7 @@ async fn invitar_miembro_grupo(
 ) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
             .invitar_miembro_grupo(&token, &payload.grupo_id, &payload.usuario_id)
@@ -776,6 +801,7 @@ async fn responder_invitacion_grupo(
 ) -> Result<MiembroGrupoRemoto, ErrorValidacionDto> {
     let token = token_de_sesion()?;
     purgar_si_vencida(
+        &state,
         state
             .cliente_servidor
             .responder_invitacion_grupo(&token, &payload.grupo_id, payload.aceptar)
@@ -792,37 +818,32 @@ async fn obtener_grupo(
     let token = token_de_sesion()?;
     match state
         .cliente_servidor
-        .obtener_grupo(&token, &payload.grupo_id)
+        .obtener_grupo_detallado(&token, &payload.grupo_id)
         .await
     {
         Ok(detalle) => {
-            if let Ok(repo) = state.repo.lock() {
-                if let Ok(conn) = repo.conexion_mutex().lock() {
-                    let ahora = chrono::Utc::now().to_rfc3339();
-                    let json_str = serde_json::to_string(&detalle).unwrap_or_default();
-                    let _ = sincronizacion::guardar_copia_grupo(
-                        &conn,
-                        &payload.grupo_id,
-                        &json_str,
-                        &ahora,
-                    );
-                }
+            if let Ok(conn) = state.local_db.lock() {
+                let ahora = chrono::Utc::now().to_rfc3339();
+                let json_str = serde_json::to_string(&detalle).unwrap_or_default();
+                let _ = sincronizacion::guardar_copia_grupo(
+                    &conn,
+                    &payload.grupo_id,
+                    &json_str,
+                    &ahora,
+                );
             }
             Ok(detalle.into())
         }
-        Err(e) if e.campo == "no_encontrado" || e.mensaje.contains("404") => {
-            // Ya no es miembro: borrar copia local (Punto 13)
-            if let Ok(repo) = state.repo.lock() {
-                if let Ok(conn) = repo.conexion_mutex().lock() {
-                    let _ = sincronizacion::eliminar_copia_grupo(&conn, &payload.grupo_id);
-                }
+        Err(e) if e.status == Some(404) || e.dto.campo == "no_encontrado" => {
+            // Ya no es miembro / grupo inexistente (HTTP 404): borrar copia local (MI-07)
+            if let Ok(conn) = state.local_db.lock() {
+                let _ = sincronizacion::eliminar_copia_grupo(&conn, &payload.grupo_id);
             }
-            Err(e)
+            Err(e.dto)
         }
-        Err(e) if e.campo == "servidor" => {
-            // Sin conexión: responder desde copia local (Punto 13)
-            let repo = state.repo.lock().map_err(error_sistema)?;
-            let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+        Err(e) if e.es_error_red => {
+            // Sin conexión real: responder desde copia local
+            let conn = state.local_db.lock().map_err(error_sistema)?;
             if let Ok(Some((json_str, actualizado_en))) =
                 sincronizacion::obtener_copia_grupo(&conn, &payload.grupo_id)
             {
@@ -833,24 +854,35 @@ async fn obtener_grupo(
                     return Ok(dto);
                 }
             }
-            Err(e)
+            Err(e.dto)
         }
-        Err(e) => purgar_si_vencida(Err(e)),
+        Err(e) => purgar_si_vencida(&state, Err(e.dto)),
     }
 }
 
 /// Comando IPC para registrar un gasto compartido (RF-COM-04, RF-COM-05).
-/// El servidor vuelve a validar y calcula la división; lo que se guarda es lo del servidor.
+/// Valida simétricamente antes de enviar, solo encola ante fallo real de red (MI-07, MI-08).
 #[tauri::command]
 async fn registrar_gasto(
     state: State<'_, AppState>,
     payload: RegistrarGastoPayload,
 ) -> Result<GastoRemoto, ErrorValidacionDto> {
+    let concepto_trim = payload.concepto.trim();
+    if concepto_trim.is_empty() {
+        return Err(error_campo("concepto", "El concepto no puede estar vacío."));
+    }
     let monto = decimal_de_texto(
         &payload.monto,
         "monto",
         "Escribe un monto válido, por ejemplo 100,00.",
     )?;
+    if chrono::NaiveDate::parse_from_str(&payload.fecha, "%Y-%m-%d").is_err() {
+        return Err(error_campo(
+            "fecha",
+            "La fecha debe tener el formato AAAA-MM-DD.",
+        ));
+    }
+
     let participantes = payload
         .participantes
         .iter()
@@ -870,8 +902,20 @@ async fn registrar_gasto(
         })
         .collect::<Result<Vec<_>, ErrorValidacionDto>>()?;
 
+    let pares_validacion: Vec<(String, Option<rust_decimal::Decimal>)> = participantes
+        .iter()
+        .map(|p| (p.usuario_id.clone(), p.valor))
+        .collect();
+    vista_grupos::validar_reglas_division(
+        monto,
+        &payload.pagado_por,
+        payload.regla,
+        &pares_validacion,
+    )
+    .map_err(|(campo, msg)| error_campo(&campo, msg))?;
+
     let gasto = RegistrarGastoRemoto {
-        concepto: payload.concepto,
+        concepto: concepto_trim.to_string(),
         monto,
         fecha: payload.fecha,
         pagado_por: payload.pagado_por,
@@ -884,44 +928,38 @@ async fn registrar_gasto(
 
     let resultado = state
         .cliente_servidor
-        .registrar_gasto_con_idempotencia(&token, &payload.grupo_id, &gasto, Some(&key))
+        .registrar_gasto_con_idempotencia_detallado(&token, &payload.grupo_id, &gasto, Some(&key))
         .await;
 
     match resultado {
         Ok(gasto_creado) => Ok(gasto_creado),
-        Err(e) => {
-            if e.campo == "servidor" {
-                // Riesgo de duplicado mitigado (Punto 14): compartir la misma clave en cola offline
-                if let Ok(repo) = state.repo.lock() {
-                    if let Ok(conn) = repo.conexion_mutex().lock() {
-                        let mut val = serde_json::to_value(&gasto).unwrap_or_default();
-                        if let Ok(Some((listado_json, _))) =
-                            sincronizacion::obtener_copia_listado_grupos(&conn)
-                        {
-                            if let Ok(listado) =
-                                serde_json::from_str::<ListadoGruposRemoto>(&listado_json)
-                            {
-                                if let Some(g) =
-                                    listado.grupos.iter().find(|g| g.id == payload.grupo_id)
-                                {
-                                    val["nombre_grupo"] =
-                                        serde_json::Value::String(g.nombre.clone());
-                                    val["moneda"] = serde_json::Value::String(g.moneda.clone());
-                                }
-                            }
-                        }
-                        let payload_json = serde_json::to_string(&val).unwrap_or_default();
-                        let _ = sincronizacion::guardar_en_cola_offline(
-                            &conn,
-                            &key,
-                            &payload.grupo_id,
-                            &payload_json,
-                        );
+        Err(e) if e.es_error_red => {
+            // Fallo de transporte/red únicamente (MI-07): encolar en SQLite local con Idempotency-Key.
+            let conn = state.local_db.lock().map_err(error_sistema)?;
+            let mut val = serde_json::to_value(&gasto).map_err(error_sistema)?;
+            if let Ok(Some((listado_json, _))) = sincronizacion::obtener_copia_listado_grupos(&conn)
+            {
+                if let Ok(listado) = serde_json::from_str::<ListadoGruposRemoto>(&listado_json) {
+                    if let Some(g) = listado.grupos.iter().find(|g| g.id == payload.grupo_id) {
+                        val["nombre_grupo"] = serde_json::Value::String(g.nombre.clone());
+                        val["moneda"] = serde_json::Value::String(g.moneda.clone());
                     }
                 }
             }
-            purgar_si_vencida(Err(e))
+            let payload_json = serde_json::to_string(&val).map_err(error_sistema)?;
+            sincronizacion::guardar_en_cola_offline(&conn, &key, &payload.grupo_id, &payload_json)
+                .map_err(|err_sql| {
+                    error_campo(
+                        "cola_offline",
+                        format!(
+                            "Sin conexión y no se pudo guardar en la cola local: {}",
+                            err_sql
+                        ),
+                    )
+                })?;
+            Err(e.dto)
         }
+        Err(e) => purgar_si_vencida(&state, Err(e.dto)),
     }
 }
 
@@ -940,7 +978,7 @@ async fn asociar_cuenta_grupo(
     grupo_id: String,
     cuenta_id: String,
 ) -> Result<usize, ErrorValidacionDto> {
-    let (_cuenta_moneda, usuario_id) = {
+    let (_cuenta_moneda, usuario_id_local) = {
         let repo = state.repo.lock().map_err(error_sistema)?;
         let use_case = ListarCuentasUseCase::nuevo(&*repo);
         let resumen = use_case.ejecutar().map_err(a_dto)?;
@@ -950,7 +988,7 @@ async fn asociar_cuenta_grupo(
             .find(|c| c.id == cuenta_id)
             .ok_or_else(|| error_campo("cuenta_id", "La cuenta no existe o está inactiva."))?;
 
-        let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+        let conn = state.local_db.lock().map_err(error_sistema)?;
 
         // Validar compatibilidad de moneda contra grupo si tenemos su información
         if let Ok(Some((json_str, _))) = sincronizacion::obtener_copia_grupo(&conn, &grupo_id) {
@@ -992,36 +1030,42 @@ async fn asociar_cuenta_grupo(
         (cuenta.moneda.clone(), u_id)
     };
 
-    let usuario_id = match usuario_id {
-        Some(id) if !id.trim().is_empty() => id,
+    let usuario_id = match usuario_id_local {
+        Some(id) if !id.trim().is_empty() => id.trim().to_string(),
         _ => match recuperar_token_seguro() {
             Some(token) => match state.cliente_servidor.obtener_perfil(&token).await {
                 Ok(u) => {
-                    if let Ok(repo) = state.repo.lock() {
-                        if let Ok(conn) = repo.conexion_mutex().lock() {
-                            let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
-                        }
+                    if let Ok(conn) = state.local_db.lock() {
+                        let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
                     }
                     u.id
                 }
-                Err(_) => "usuario_local".to_string(),
+                Err(e) => return purgar_si_vencida(&state, Err(e)),
             },
-            None => "usuario_local".to_string(),
+            None => {
+                return Err(error_campo(
+                    "sesion",
+                    "Inicia sesión para asociar la cuenta y aplicar tus cuotas pendientes.",
+                ))
+            }
         },
     };
 
-    let mut repo = state.repo.lock().map_err(error_sistema)?;
-    let aplicadas = sincronizacion::despachar_partes_pendientes_grupo(
-        &mut repo,
-        &state.reloj,
-        &state.generador_id,
-        &state.dispositivo,
-        &usuario_id,
-        &grupo_id,
-        &cuenta_id,
-    )
-    .map_err(|e| error_campo("cuenta_id", &e))?;
-    drop(repo);
+    let aplicadas = {
+        let mut repo = state.repo.lock().map_err(error_sistema)?;
+        let local_conn = state.local_db.lock().map_err(error_sistema)?;
+        sincronizacion::despachar_partes_pendientes_grupo(
+            &mut repo,
+            &local_conn,
+            &state.reloj,
+            &state.generador_id,
+            &state.dispositivo,
+            &usuario_id,
+            &grupo_id,
+            &cuenta_id,
+        )
+        .map_err(|e| error_campo("cuenta_id", &e))?
+    };
     state.invalidar_indice_sugerencias();
     Ok(aplicadas)
 }
@@ -1032,8 +1076,7 @@ fn obtener_cuenta_grupo(
     state: State<'_, AppState>,
     grupo_id: String,
 ) -> Result<Option<String>, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     sincronizacion::obtener_cuenta_de_grupo(&conn, &grupo_id).map_err(error_sistema)
 }
 
@@ -1042,8 +1085,7 @@ fn obtener_cuenta_grupo(
 fn listar_partes_pendientes(
     state: State<'_, AppState>,
 ) -> Result<Vec<sincronizacion::PartePendienteDto>, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     sincronizacion::listar_partes_pendientes_dtos(&conn).map_err(error_sistema)
 }
 
@@ -1055,23 +1097,17 @@ async fn sincronizar_ahora(
     let token = token_de_sesion()?;
     let usuario = match state.cliente_servidor.obtener_perfil(&token).await {
         Ok(u) => {
-            if let Ok(repo) = state.repo.lock() {
-                if let Ok(conn) = repo.conexion_mutex().lock() {
-                    let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
-                }
+            if let Ok(conn) = state.local_db.lock() {
+                let _ = sincronizacion::guardar_usuario_activo(&conn, &u.id);
             }
             u
         }
-        Err(e) => {
-            if e.campo == "sesion" {
-                let _ = borrar_token_seguro();
-            }
-            return Err(e);
-        }
+        Err(e) => return purgar_si_vencida(&state, Err(e)),
     };
 
     let res = sincronizacion::sincronizar_todo(
         &state.repo,
+        &state.local_db,
         &state.cliente_servidor,
         &token,
         &state.reloj,
@@ -1085,7 +1121,7 @@ async fn sincronizar_ahora(
         state.invalidar_indice_sugerencias();
     }
 
-    purgar_si_vencida(res)
+    purgar_si_vencida(&state, res)
 }
 
 /// Encola un gasto de grupo validado cuando no hay conexión disponible (RNF-17, ESC-09, Punto 11).
@@ -1105,9 +1141,6 @@ fn registrar_gasto_grupo_offline(
         "monto",
         "Escribe un monto válido, por ejemplo 100,00.",
     )?;
-    if monto <= rust_decimal::Decimal::ZERO {
-        return Err(error_campo("monto", "El monto debe ser mayor a cero."));
-    }
 
     if chrono::NaiveDate::parse_from_str(&payload.fecha, "%Y-%m-%d").is_err() {
         return Err(error_campo(
@@ -1135,6 +1168,18 @@ fn registrar_gasto_grupo_offline(
         })
         .collect::<Result<Vec<_>, ErrorValidacionDto>>()?;
 
+    let pares_validacion: Vec<(String, Option<rust_decimal::Decimal>)> = participantes
+        .iter()
+        .map(|p| (p.usuario_id.clone(), p.valor))
+        .collect();
+    vista_grupos::validar_reglas_division(
+        monto,
+        &payload.pagado_por,
+        payload.regla,
+        &pares_validacion,
+    )
+    .map_err(|(campo, msg)| error_campo(&campo, msg))?;
+
     let gasto_para_envio = serde_json::json!({
         "concepto": concepto_trim,
         "monto": monto,
@@ -1147,8 +1192,7 @@ fn registrar_gasto_grupo_offline(
     });
 
     let key = cola_offline::despachador::generar_clave_idempotencia();
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     let payload_str = serde_json::to_string(&gasto_para_envio).map_err(error_sistema)?;
 
     sincronizacion::guardar_en_cola_offline(&conn, &key, &grupo_id, &payload_str)
@@ -1162,21 +1206,47 @@ fn registrar_gasto_grupo_offline(
 fn obtener_estado_sincronizacion(
     state: State<'_, AppState>,
 ) -> Result<sincronizacion::EstadoSincronizacionDto, ErrorValidacionDto> {
+    use aplicacion::puertos::RepositorioSincronizacion;
     let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-    let usuario_id = sincronizacion::obtener_usuario_activo(&conn)
-        .unwrap_or_else(|| "usuario_local".to_string());
-    sincronizacion::obtener_estado_sincronizacion(&conn, &usuario_id).map_err(error_sistema)
+    let conn = state.local_db.lock().map_err(error_sistema)?;
+    let cursor = match sincronizacion::obtener_usuario_activo(&conn) {
+        Some(uid) if !uid.trim().is_empty() => repo.obtener_cursor(uid.trim()).unwrap_or(0),
+        _ => 0,
+    };
+    let movimientos_aplicados = repo
+        .contar_eventos_por_tipo("GastoDeGrupoAplicado")
+        .unwrap_or(0);
+    sincronizacion::obtener_estado_sincronizacion(&conn, cursor, movimientos_aplicados)
+        .map_err(error_sistema)
 }
 
-/// Reinicia a cero el cursor de sincronización para pruebas de idempotencia (Punto 2).
+/// Reinicia a cero el cursor de sincronización para pruebas de idempotencia únicamente en desarrollo (MI-30).
 #[tauri::command]
 fn reiniciar_cursor_sincronizacion(state: State<'_, AppState>) -> Result<(), ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-    let usuario_id = sincronizacion::obtener_usuario_activo(&conn)
-        .unwrap_or_else(|| "usuario_local".to_string());
-    sincronizacion::reiniciar_cursor_local(&conn, &usuario_id).map_err(error_sistema)
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = state;
+        Err(error_campo(
+            "modo_desarrollo",
+            "Reiniciar el cursor solo está habilitado en modo desarrollo.",
+        ))
+    }
+    #[cfg(debug_assertions)]
+    {
+        use aplicacion::puertos::RepositorioSincronizacion;
+        let mut repo = state.repo.lock().map_err(error_sistema)?;
+        let conn = state.local_db.lock().map_err(error_sistema)?;
+        let usuario_id = sincronizacion::obtener_usuario_activo(&conn)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                error_campo("sesion", "No hay usuario activo para reiniciar el cursor.")
+            })?;
+        let cursor_actual = repo.obtener_cursor(&usuario_id).map_err(a_dto)?;
+        repo.guardar_lote_con_cursor(&usuario_id, cursor_actual, 0, &[])
+            .map_err(a_dto)?;
+        Ok(())
+    }
 }
 
 /// Obtiene las cuentas activas cuya moneda coincide con la del grupo (Punto 3).
@@ -1202,8 +1272,7 @@ fn cuentas_para_grupo(
 fn listar_cola_offline(
     state: State<'_, AppState>,
 ) -> Result<Vec<sincronizacion::GastoColaOfflineDto>, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     sincronizacion::listar_cola_offline_dtos(&conn).map_err(error_sistema)
 }
 
@@ -1213,8 +1282,7 @@ fn descartar_gasto_fallido(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<(), ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     sincronizacion::descartar_gasto_fallido(&conn, &id)
         .map_err(|(campo, mensaje)| error_campo(&campo, mensaje))
 }
@@ -1303,10 +1371,27 @@ fn configurar_sincronizacion_multidispositivo(
                 "La URL del repositorio Git es obligatoria.",
             ));
         }
+        if url.starts_with('-') || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err(error_campo(
+                "url_git",
+                "La URL del repositorio Git contiene caracteres o prefijos no permitidos.",
+            ));
+        }
         let rama = payload.rama_git.as_deref().unwrap_or("").trim();
         let rama_final = if rama.is_empty() {
             "main".to_string()
         } else {
+            if rama.starts_with('-')
+                || rama.contains("..")
+                || rama.chars().any(|c| {
+                    c.is_whitespace() || c.is_control() || matches!(c, '~' | '^' | ':' | '\\')
+                })
+            {
+                return Err(error_campo(
+                    "rama_git",
+                    "El nombre de la rama Git contiene caracteres o prefijos no permitidos.",
+                ));
+            }
             rama.to_string()
         };
         (Some(url.to_string()), Some(rama_final))
@@ -1342,16 +1427,15 @@ fn configurar_sincronizacion_multidispositivo(
         _ => None,
     };
 
-    // Primero guardar secretos en el llavero. Si falla, no tocar SQLite (destino anterior utilizable)
-    if let Some(ref f) = frase_a_guardar {
-        sesion::guardar_frase_paso_sync(f).map_err(|e| error_campo("frase_paso", e))?;
-    }
+    // Validar y guardar credenciales Git primero antes de sobrescribir frase_paso (MI-28)
     if let Some(ref c) = creds_a_guardar {
         sesion::guardar_credenciales_git_sync(c).map_err(|e| error_campo("credenciales_git", e))?;
     }
+    if let Some(ref f) = frase_a_guardar {
+        sesion::guardar_frase_paso_sync(f).map_err(|e| error_campo("frase_paso", e))?;
+    }
 
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
 
     sincronizacion::guardar_sync_config(&conn, "tipo_destino", &tipo).map_err(error_sistema)?;
     sincronizacion::guardar_sync_config(&conn, "ruta_destino", payload.ruta_destino.trim())
@@ -1374,8 +1458,7 @@ fn configurar_sincronizacion_multidispositivo(
 fn obtener_configuracion_sincronizacion(
     state: State<'_, AppState>,
 ) -> Result<ConfigSyncDto, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
 
     let tipo_destino = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
         .map_err(error_sistema)?
@@ -1434,8 +1517,7 @@ fn desactivar_sincronizacion_multidispositivo(
     sesion::borrar_frase_paso_sync().map_err(|e| error_campo("frase_paso", e))?;
     sesion::borrar_credenciales_git_sync().map_err(|e| error_campo("credenciales_git", e))?;
 
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
 
     sincronizacion::guardar_sync_config(&conn, "tipo_destino", "").map_err(error_sistema)?;
     sincronizacion::guardar_sync_config(&conn, "ruta_destino", "").map_err(error_sistema)?;
@@ -1449,7 +1531,7 @@ fn mapear_error_sync(e: &str) -> ErrorValidacionDto {
     if e.contains("Las credenciales fueron rechazadas") || e.contains("AuthFailed") {
         error_campo(
             "credenciales_git",
-            "Las credenciales fueron rechazadas; cómo actualizarlas",
+            "Las credenciales fueron rechazadas. Actualízalas en la configuración de sincronización.",
         )
     } else if e.contains("No se pudo llegar al repositorio o a la carpeta")
         || e.contains("Unreachable")
@@ -1468,26 +1550,30 @@ fn mapear_error_sync(e: &str) -> ErrorValidacionDto {
 }
 
 #[tauri::command]
-fn sincronizar_dispositivos(
+async fn sincronizar_dispositivos(
     state: State<'_, AppState>,
 ) -> Result<sincronizacion::InformeSyncDto, ErrorValidacionDto> {
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
-
-    let tipo = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
-        .map_err(error_sistema)?
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| {
-            error_campo(
-                "configuracion",
-                "No hay destino de sincronización configurado.",
-            )
-        })?;
-
-    let ruta = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
-        .map_err(error_sistema)?
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| error_campo("configuracion", "Ruta de destino no configurada."))?;
+    let (tipo, ruta, url_git, rama_git) = {
+        let conn = state.local_db.lock().map_err(error_sistema)?;
+        let tipo = sincronizacion::obtener_sync_config(&conn, "tipo_destino")
+            .map_err(error_sistema)?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                error_campo(
+                    "configuracion",
+                    "No hay destino de sincronización configurado.",
+                )
+            })?;
+        let ruta = sincronizacion::obtener_sync_config(&conn, "ruta_destino")
+            .map_err(error_sistema)?
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| error_campo("configuracion", "Ruta de destino no configurada."))?;
+        let url_git =
+            sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
+        let rama_git =
+            sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
+        (tipo, ruta, url_git, rama_git)
+    };
 
     let frase_paso = sesion::recuperar_frase_paso_sync().ok_or_else(|| {
         error_campo(
@@ -1495,55 +1581,85 @@ fn sincronizar_dispositivos(
             "Frase de paso no configurada en el llavero seguro.",
         )
     })?;
+    let dispositivo = state.dispositivo.clone();
 
-    let resultado = match tipo.to_uppercase().as_str() {
+    let informe = match tipo.to_uppercase().as_str() {
         "CARPETA" => {
-            let transporte =
-                adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &state.dispositivo);
+            let transporte = adaptadores::TransporteCarpetaCompartida::nuevo(&ruta, &dispositivo);
             let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(
                 transporte,
-                &state.dispositivo,
+                dispositivo,
                 Some(frase_paso),
             );
+            let ctx = {
+                let repo = state.repo.lock().map_err(error_sistema)?;
+                let conn = state.local_db.lock().map_err(error_sistema)?;
+                orquestador
+                    .preparar_contexto(&*repo, &conn)
+                    .map_err(|e| mapear_error_sync(&e))?
+            };
+            let (orquestador, res) =
+                tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+                    let res = orquestador.ejecutar_transporte_y_fusion(ctx)?;
+                    Ok((orquestador, res))
+                })
+                .await
+                .map_err(|e| error_sistema(format!("Fallo en tarea de sincronización: {}", e)))?
+                .map_err(|e| mapear_error_sync(&e))?;
+
+            let mut repo = state.repo.lock().map_err(error_sistema)?;
+            let conn = state.local_db.lock().map_err(error_sistema)?;
             orquestador
-                .sincronizar_ahora(&conn)
-                .map_err(|e| mapear_error_sync(&e))
+                .confirmar_resultados(&mut *repo, &conn, res)
+                .map_err(|e| mapear_error_sync(&e))?
         }
         "GIT" => {
-            let url =
-                sincronizacion::obtener_sync_config(&conn, "url_git").map_err(error_sistema)?;
-            let rama =
-                sincronizacion::obtener_sync_config(&conn, "rama_git").map_err(error_sistema)?;
             let credenciales = sesion::recuperar_credenciales_git_sync();
             let transporte = adaptadores::TransporteGit::nuevo_con_credenciales(
                 &ruta,
-                &state.dispositivo,
-                url,
-                rama,
+                &dispositivo,
+                url_git,
+                rama_git,
                 credenciales,
             )
             .map_err(|e| mapear_error_sync(&e))?;
             let orquestador = sincronizacion::OrquestadorSincronizacion::nuevo(
                 transporte,
-                &state.dispositivo,
+                dispositivo,
                 Some(frase_paso),
             );
+            let ctx = {
+                let repo = state.repo.lock().map_err(error_sistema)?;
+                let conn = state.local_db.lock().map_err(error_sistema)?;
+                orquestador
+                    .preparar_contexto(&*repo, &conn)
+                    .map_err(|e| mapear_error_sync(&e))?
+            };
+            let (orquestador, res) =
+                tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+                    let res = orquestador.ejecutar_transporte_y_fusion(ctx)?;
+                    Ok((orquestador, res))
+                })
+                .await
+                .map_err(|e| error_sistema(format!("Fallo en tarea de sincronización: {}", e)))?
+                .map_err(|e| mapear_error_sync(&e))?;
+
+            let mut repo = state.repo.lock().map_err(error_sistema)?;
+            let conn = state.local_db.lock().map_err(error_sistema)?;
             orquestador
-                .sincronizar_ahora(&conn)
-                .map_err(|e| mapear_error_sync(&e))
+                .confirmar_resultados(&mut *repo, &conn, res)
+                .map_err(|e| mapear_error_sync(&e))?
         }
-        otro => Err(error_campo(
-            "tipo_destino",
-            format!("Tipo de destino desconocido: {}", otro),
-        )),
+        otro => {
+            return Err(error_campo(
+                "tipo_destino",
+                format!("Tipo de destino desconocido: {}", otro),
+            ))
+        }
     };
 
-    drop(conn);
-    drop(repo);
-    if resultado.is_ok() {
-        state.invalidar_indice_sugerencias();
-    }
-    resultado
+    state.invalidar_indice_sugerencias();
+    Ok(informe)
 }
 
 #[tauri::command]
@@ -1626,18 +1742,28 @@ fn inspeccionar_copia_seguridad(
         },
     };
 
-    let bytes = std::fs::read(&ruta)
-        .map_err(|e| error_campo("archivo", format!("No se pudo leer el archivo: {}", e)))?;
+    let bytes = std::fs::read(&ruta).map_err(|e| {
+        let mensaje = match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                "El archivo de respaldo no existe en la ruta indicada.".to_string()
+            }
+            std::io::ErrorKind::PermissionDenied => {
+                "No tienes permisos para leer el archivo de respaldo.".to_string()
+            }
+            _ => format!("No se pudo leer el archivo de respaldo: {}", e),
+        };
+        error_campo("archivo", mensaje)
+    })?;
 
     if bytes.is_empty() {
-        return Err(error_campo("archivo", "El archivo de respaldo está vacío"));
+        return Err(error_campo("archivo", "El archivo de respaldo está vacío."));
     }
 
     if bytes.starts_with(infraestructura::MAGIC_BYTES) {
         if bytes.len() < infraestructura::HEADER_LEN + 16 {
             return Err(error_campo(
-                "archivo",
-                "Frase de paso incorrecta o archivo dañado",
+                "cifrado",
+                "El archivo cifrado está truncado o dañado.",
             ));
         }
         let version = bytes[4];
@@ -1653,15 +1779,19 @@ fn inspeccionar_copia_seguridad(
         return Ok(InspeccionCopiaSeguridadDto { cifrada: true });
     }
 
-    let texto = std::str::from_utf8(&bytes)
-        .map_err(|_| error_campo("formato", "Frase de paso incorrecta o archivo dañado"))?;
+    let texto = std::str::from_utf8(&bytes).map_err(|_| {
+        error_campo(
+            "formato",
+            "El archivo no es una copia de respaldo válida de Cuentas Claras.",
+        )
+    })?;
 
     let primera_linea = texto.lines().next().unwrap_or("");
     let partes: Vec<&str> = primera_linea.split('|').collect();
     if partes.len() < 3 {
         return Err(error_campo(
             "formato",
-            "Formato de archivo de respaldo no reconocido",
+            "Formato de archivo de respaldo no reconocido.",
         ));
     }
     let version = partes[0];
@@ -1674,7 +1804,7 @@ fn inspeccionar_copia_seguridad(
         }
         return Err(error_campo(
             "formato",
-            "Encabezado de respaldo no reconocido",
+            "Encabezado de respaldo no reconocido.",
         ));
     }
 
@@ -1763,7 +1893,8 @@ pub fn configurar_categoria_grupo_en_estado(
         ));
     }
 
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    drop(repo);
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     let guardada = sincronizacion::configurar_categoria_grupo(&conn, grupo_limpio, cat_solicitada)
         .map_err(error_sistema)?;
 
@@ -1785,8 +1916,7 @@ pub fn obtener_categoria_grupo_en_estado(
             "El identificador del grupo es obligatorio.",
         ));
     }
-    let repo = state.repo.lock().map_err(error_sistema)?;
-    let conn = repo.conexion_mutex().lock().map_err(error_sistema)?;
+    let conn = state.local_db.lock().map_err(error_sistema)?;
     let cat =
         sincronizacion::obtener_categoria_grupo(&conn, grupo_limpio).map_err(error_sistema)?;
     Ok(ConfiguracionGrupoCategoriaDto {
@@ -1847,26 +1977,48 @@ pub fn run() {
             fs::create_dir_all(&app_data)?;
             let db_path = app_data.join("cuentas_claras.db");
 
-            let repo = RepositorioSqlite::abrir_en_archivo(db_path).map_err(|e| {
+            let repo = RepositorioSqlite::abrir_en_archivo(&db_path).map_err(|e| {
                 Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
             })?;
 
-            let dispositivo_id = {
-                let conn = repo.conexion_mutex().lock().unwrap();
-                sincronizacion::inicializar_tablas_locales(&conn).map_err(|e| {
+            let local_conn = rusqlite::Connection::open(&db_path).map_err(|e| {
+                Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+            })?;
+            local_conn
+                .execute_batch(
+                    "PRAGMA journal_mode = WAL;
+                     PRAGMA foreign_keys = ON;
+                     PRAGMA busy_timeout = 5000;",
+                )
+                .map_err(|e| {
                     Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
                 })?;
-                sincronizacion::obtener_o_crear_dispositivo_id(&conn).map_err(|e| {
+
+            sincronizacion::inicializar_tablas_locales(&local_conn).map_err(|e| {
+                Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
+            })?;
+            let dispositivo_id = sincronizacion::obtener_o_crear_dispositivo_id(&local_conn)
+                .map_err(|e| {
                     Box::new(std::io::Error::other(e.to_string())) as Box<dyn std::error::Error>
-                })?
-            };
+                })?;
+
+            let cliente_servidor = ClienteServidor::default();
+            if let Some(url_guardada) = sincronizacion::obtener_url_servidor_local(&local_conn) {
+                if let Err(err) = cliente_servidor.establecer_url_base(&url_guardada) {
+                    eprintln!(
+                        "[Servidor] URL persistida inválida ignorada: {}",
+                        err.mensaje
+                    );
+                }
+            }
 
             app.manage(AppState {
                 repo: Mutex::new(repo),
+                local_db: Mutex::new(local_conn),
                 reloj: RelojSistema,
                 generador_id: GeneradorIdUuid,
                 dispositivo: dispositivo_id,
-                cliente_servidor: ClienteServidor::default(),
+                cliente_servidor,
                 indice_sugerencias: Mutex::new(None),
             });
 
@@ -1900,6 +2052,8 @@ pub fn run() {
             listar_historial_tasas,
             consultar_patrimonio,
             ping_servidor,
+            obtener_url_servidor,
+            configurar_url_servidor,
             registrar_usuario,
             iniciar_sesion,
             obtener_sesion_activa,

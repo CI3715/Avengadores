@@ -34,20 +34,45 @@ impl TransporteEnMemoria {
     pub fn medio(&self) -> MedioCompartido {
         Arc::clone(&self.medio)
     }
+
+    fn validar_segmento(valor: &str, campo: &str) -> Result<(), String> {
+        let trimmed = valor.trim();
+        if trimmed.is_empty()
+            || trimmed.contains("..")
+            || trimmed.contains('/')
+            || trimmed.contains('\\')
+        {
+            return Err(format!(
+                "Identificador inválido en '{}': no puede estar vacío ni contener rutas o traversal",
+                campo
+            ));
+        }
+        Ok(())
+    }
+
+    fn nombre_base_lote(lote_id: &str) -> Result<String, String> {
+        Self::validar_segmento(lote_id, "lote_id")?;
+        let trimmed = lote_id.trim();
+        Ok(trimmed.strip_suffix(".bin").unwrap_or(trimmed).to_string())
+    }
 }
 
 impl TransporteSincronizacion for TransporteEnMemoria {
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
+        Self::validar_segmento(&self.dispositivo_id, "dispositivo_id")?;
+        let base_lote = Self::nombre_base_lote(lote_id)?;
         let mut guard = self.medio.lock().map_err(|e| e.to_string())?;
         let lotes_dispositivo = guard
             .entry(self.dispositivo_id.clone())
             .or_insert_with(HashMap::new);
 
-        lotes_dispositivo.insert(lote_id.to_string(), datos_cifrados.to_vec());
+        lotes_dispositivo.insert(base_lote, datos_cifrados.to_vec());
         Ok(())
     }
 
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
+        Self::validar_segmento(dispositivo_id, "dispositivo_id")?;
+        let base_lote = Self::nombre_base_lote(lote_id)?;
         let guard = self.medio.lock().map_err(|e| e.to_string())?;
         let lotes_dispositivo = guard.get(dispositivo_id).ok_or_else(|| {
             format!(
@@ -56,7 +81,7 @@ impl TransporteSincronizacion for TransporteEnMemoria {
             )
         })?;
 
-        let contenido = lotes_dispositivo.get(lote_id).ok_or_else(|| {
+        let contenido = lotes_dispositivo.get(&base_lote).ok_or_else(|| {
             format!(
                 "Lote '{}' no encontrado para el dispositivo '{}'",
                 lote_id, dispositivo_id
@@ -67,6 +92,7 @@ impl TransporteSincronizacion for TransporteEnMemoria {
     }
 
     fn listar_lotes_dispositivo(&self, dispositivo_id: &str) -> Result<Vec<String>, String> {
+        Self::validar_segmento(dispositivo_id, "dispositivo_id")?;
         let guard = self.medio.lock().map_err(|e| e.to_string())?;
         if let Some(lotes) = guard.get(dispositivo_id) {
             let mut claves: Vec<String> = lotes.keys().cloned().collect();

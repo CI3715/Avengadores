@@ -90,7 +90,8 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
         .unwrap_or(false);
 
     if migrar_lotes {
-        let _ = conn.execute_batch(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS sync_lotes_procesados_nueva (
                 destino_id TEXT NOT NULL DEFAULT '',
                 lote_id TEXT NOT NULL,
@@ -102,7 +103,8 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
                 SELECT '', lote_id, dispositivo_id, procesado_en FROM sync_lotes_procesados;
             DROP TABLE sync_lotes_procesados;
             ALTER TABLE sync_lotes_procesados_nueva RENAME TO sync_lotes_procesados;",
-        );
+        )?;
+        tx.commit()?;
     }
 
     let migrar_eventos = conn
@@ -118,11 +120,11 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
                 }
             }
             Ok(!tiene_col)
-        })
-        .unwrap_or(false);
+        })?;
 
     if migrar_eventos {
-        let _ = conn.execute_batch(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS sync_eventos_publicados_nueva (
                 destino_id TEXT NOT NULL DEFAULT '',
                 evento_id TEXT NOT NULL,
@@ -134,30 +136,32 @@ pub fn inicializar_tablas_locales(conn: &Connection) -> Result<(), rusqlite::Err
                 SELECT '', evento_id, lote_id, publicado_en FROM sync_eventos_publicados;
             DROP TABLE sync_eventos_publicados;
             ALTER TABLE sync_eventos_publicados_nueva RENAME TO sync_eventos_publicados;",
-        );
+        )?;
+        tx.commit()?;
     }
 
     // Migración Entrega 9: añadir columna categoria_id en grupo_cuentas con default 'cat-otros'
-    let migrar_grupo_categoria = conn
-        .prepare("PRAGMA table_info(grupo_cuentas)")
-        .and_then(|mut stmt| {
-            let mut rows = stmt.query([])?;
-            let mut tiene_col = false;
-            while let Some(row) = rows.next()? {
-                let name: String = row.get(1)?;
-                if name == "categoria_id" {
-                    tiene_col = true;
-                    break;
+    let migrar_grupo_categoria =
+        conn.prepare("PRAGMA table_info(grupo_cuentas)")
+            .and_then(|mut stmt| {
+                let mut rows = stmt.query([])?;
+                let mut tiene_col = false;
+                while let Some(row) = rows.next()? {
+                    let name: String = row.get(1)?;
+                    if name == "categoria_id" {
+                        tiene_col = true;
+                        break;
+                    }
                 }
-            }
-            Ok(!tiene_col)
-        })
-        .unwrap_or(false);
+                Ok(!tiene_col)
+            })?;
 
     if migrar_grupo_categoria {
-        let _ = conn.execute_batch(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
             "ALTER TABLE grupo_cuentas ADD COLUMN categoria_id TEXT NOT NULL DEFAULT 'cat-otros';",
-        );
+        )?;
+        tx.commit()?;
     }
 
     Ok(())
@@ -531,22 +535,6 @@ pub fn limpiar_usuario_activo(conn: &Connection) -> Result<(), rusqlite::Error> 
     Ok(())
 }
 
-pub fn reiniciar_cursor_local(conn: &Connection, usuario_id: &str) -> Result<(), rusqlite::Error> {
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS sync_cursores (
-            usuario_id TEXT PRIMARY KEY,
-            cursor INTEGER NOT NULL CHECK (cursor >= 0)
-        );",
-        [],
-    )?;
-    conn.execute(
-        "INSERT INTO sync_cursores (usuario_id, cursor) VALUES (?1, 0)
-         ON CONFLICT(usuario_id) DO UPDATE SET cursor = 0",
-        params![usuario_id],
-    )?;
-    Ok(())
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EstadoSincronizacionDto {
     pub ultima_sincronizacion: Option<String>,
@@ -559,25 +547,10 @@ pub struct EstadoSincronizacionDto {
 
 pub fn obtener_estado_sincronizacion(
     conn: &Connection,
-    usuario_id: &str,
+    cursor: i64,
+    movimientos_aplicados: usize,
 ) -> Result<EstadoSincronizacionDto, rusqlite::Error> {
     let ultima_sincronizacion = obtener_ultima_sincronizacion(conn)?;
-
-    let cursor: i64 = conn
-        .query_row(
-            "SELECT cursor FROM sync_cursores WHERE usuario_id = ?1",
-            params![usuario_id],
-            |row| row.get(0),
-        )
-        .unwrap_or(0);
-
-    let movimientos_aplicados: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM eventos_libro WHERE tipo = 'GastoDeGrupoAplicado'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or(0);
 
     let partes_pendientes: i64 = conn
         .query_row("SELECT COUNT(*) FROM partes_pendientes", [], |row| {
@@ -604,7 +577,7 @@ pub fn obtener_estado_sincronizacion(
     Ok(EstadoSincronizacionDto {
         ultima_sincronizacion,
         cursor,
-        movimientos_aplicados: movimientos_aplicados as usize,
+        movimientos_aplicados,
         partes_pendientes: partes_pendientes as usize,
         gastos_en_cola: gastos_en_cola as usize,
         gastos_rechazados: gastos_rechazados as usize,
@@ -704,17 +677,9 @@ pub fn listar_cola_offline_dtos(
         let fecha = val["fecha"].as_str().unwrap_or("").to_string();
         let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
 
-        let monto_raw = if let Some(s) = val["monto"].as_str() {
-            s.to_string()
-        } else if let Some(n) = val["monto"].as_f64() {
-            format!("{:.2}", n)
-        } else {
-            "0.00".to_string()
-        };
-        let monto_dec = monto_raw
-            .parse::<rust_decimal::Decimal>()
-            .unwrap_or_default();
-        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+        let monto_dec = serde_json::from_value::<rust_decimal::Decimal>(val["monto"].clone())
+            .unwrap_or(rust_decimal::Decimal::ZERO);
+        let monto_formateado = crate::vista_grupos::formatear_monto(monto_dec);
 
         Ok(GastoColaOfflineDto {
             id,
@@ -797,14 +762,9 @@ pub fn listar_partes_pendientes_dtos(
         let fecha = val["fecha"].as_str().unwrap_or("").to_string();
         let moneda = val["moneda"].as_str().unwrap_or("USD").to_string();
 
-        let monto_dec = if let Some(m) = val["monto"].as_str() {
-            m.parse::<rust_decimal::Decimal>().unwrap_or_default()
-        } else if let Some(m) = val["monto"].as_f64() {
-            rust_decimal::Decimal::try_from(m).unwrap_or_default()
-        } else {
-            rust_decimal::Decimal::ZERO
-        };
-        let monto_formateado = format!("{:.2}", monto_dec).replace('.', ",");
+        let monto_dec = serde_json::from_value::<rust_decimal::Decimal>(val["monto"].clone())
+            .unwrap_or(rust_decimal::Decimal::ZERO);
+        let monto_formateado = crate::vista_grupos::formatear_monto(monto_dec);
         let incluye_redondeo = val["incluye_redondeo"].as_bool().unwrap_or(false);
 
         Ok(PartePendienteDto {
@@ -959,6 +919,18 @@ pub fn obtener_siguiente_secuencia_lote(conn: &Connection) -> Result<u64, rusqli
     Ok(siguiente)
 }
 
+pub fn guardar_url_servidor_local(conn: &Connection, url: &str) -> Result<(), rusqlite::Error> {
+    guardar_sync_config(conn, "url_servidor_central", url.trim())
+}
+
+pub fn obtener_url_servidor_local(conn: &Connection) -> Option<String> {
+    obtener_sync_config(conn, "url_servidor_central")
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1079,7 +1051,7 @@ mod tests {
             Some("2026-11-23T00:00:00Z".to_string())
         );
 
-        let estado = obtener_estado_sincronizacion(&conn, "usuario_1").unwrap();
+        let estado = obtener_estado_sincronizacion(&conn, 0, 0).unwrap();
         assert_eq!(estado.cursor, 0);
         assert_eq!(estado.gastos_en_cola, 0);
         assert_eq!(estado.gastos_rechazados, 0);

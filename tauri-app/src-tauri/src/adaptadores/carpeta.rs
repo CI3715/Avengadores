@@ -21,18 +21,36 @@ impl TransporteCarpetaCompartida {
         }
     }
 
-    fn normalizar_nombre_lote(lote_id: &str) -> (String, String) {
-        if lote_id.ends_with(".bin") {
-            let base = lote_id.trim_end_matches(".bin").to_string();
-            (format!("{}.tmp", base), lote_id.to_string())
+    fn validar_segmento(valor: &str, campo: &str) -> Result<String, String> {
+        let trimmed = valor.trim();
+        if trimmed.is_empty()
+            || trimmed == "."
+            || trimmed == ".."
+            || trimmed.contains("..")
+            || trimmed.contains('/')
+            || trimmed.contains('\\')
+            || trimmed.contains('\0')
+        {
+            return Err(format!(
+                "Identificador inválido en '{}': contiene caracteres o secuencias de ruta no permitidas",
+                campo
+            ));
+        }
+        Ok(trimmed.to_string())
+    }
+
+    fn normalizar_nombre_lote(lote_id: &str) -> Result<(String, String), String> {
+        let limpio = Self::validar_segmento(lote_id, "lote_id")?;
+        if let Some(base) = limpio.strip_suffix(".bin") {
+            Ok((format!("{}.tmp", base), limpio))
         } else {
-            (format!("{}.tmp", lote_id), format!("{}.bin", lote_id))
+            Ok((format!("{}.tmp", limpio), format!("{}.bin", limpio)))
         }
     }
 
     fn nombre_base_lote(archivo: &str) -> String {
-        if archivo.ends_with(".bin") {
-            archivo.trim_end_matches(".bin").to_string()
+        if let Some(base) = archivo.strip_suffix(".bin") {
+            base.to_string()
         } else {
             archivo.to_string()
         }
@@ -45,11 +63,12 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
     }
 
     fn escribir_lote(&self, lote_id: &str, datos_cifrados: &[u8]) -> Result<(), String> {
-        let dir_dispositivo = self.ruta_raiz.join(&self.dispositivo_id);
+        let dispositivo = Self::validar_segmento(&self.dispositivo_id, "dispositivo_id")?;
+        let dir_dispositivo = self.ruta_raiz.join(&dispositivo);
         fs::create_dir_all(&dir_dispositivo)
             .map_err(|e| format!("Error al crear directorio de dispositivo: {}", e))?;
 
-        let (nombre_tmp, nombre_final) = Self::normalizar_nombre_lote(lote_id);
+        let (nombre_tmp, nombre_final) = Self::normalizar_nombre_lote(lote_id)?;
         let archivo_tmp = dir_dispositivo.join(&nombre_tmp);
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
@@ -72,7 +91,8 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
     }
 
     fn leer_lote(&self, dispositivo_id: &str, lote_id: &str) -> Result<Vec<u8>, String> {
-        let dir_dispositivo = self.ruta_raiz.join(dispositivo_id);
+        let dispositivo = Self::validar_segmento(dispositivo_id, "dispositivo_id")?;
+        let dir_dispositivo = self.ruta_raiz.join(&dispositivo);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
             return Err(format!(
                 "Dispositivo '{}' no encontrado en el destino",
@@ -80,7 +100,7 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
             ));
         }
 
-        let (_, nombre_final) = Self::normalizar_nombre_lote(lote_id);
+        let (_, nombre_final) = Self::normalizar_nombre_lote(lote_id)?;
         let archivo_final = dir_dispositivo.join(&nombre_final);
 
         if !archivo_final.exists() {
@@ -95,7 +115,8 @@ impl TransporteSincronizacion for TransporteCarpetaCompartida {
     }
 
     fn listar_lotes_dispositivo(&self, dispositivo_id: &str) -> Result<Vec<String>, String> {
-        let dir_dispositivo = self.ruta_raiz.join(dispositivo_id);
+        let dispositivo = Self::validar_segmento(dispositivo_id, "dispositivo_id")?;
+        let dir_dispositivo = self.ruta_raiz.join(&dispositivo);
         if !dir_dispositivo.exists() || !dir_dispositivo.is_dir() {
             return Ok(Vec::new());
         }
