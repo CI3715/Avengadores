@@ -1,82 +1,272 @@
-use aplicacion::puertos::RepositorioLibro;
-use chrono::{NaiveDate, Utc};
+use aplicacion::errores::ErrorAplicacion;
+use aplicacion::puertos::{RepositorioLibro, RepositorioSincronizacion, TransporteSincronizacion};
+use chrono::{Duration, NaiveDate, Utc};
 use dominio::{
-    CategoriaCreada, CodigoMoneda, CuentaCreada, EventoLibro, Monto, MovimientoCorregido,
-    MovimientoRegistrado, TipoCategoria, TipoCuenta, TipoMovimiento,
+    CategoriaArchivada, CategoriaCreada, CategoriaEliminada, CategoriaRenombrada, CodigoMoneda,
+    CuentaCreada, EventoLibro, GastoDeGrupoAplicado, MonedaBaseCambiada, MonedaCreada, Monto,
+    MovimientoCorregido, MovimientoRegistrado, PresupuestoDefinido, PresupuestoQuitado,
+    TasaEliminada, TasaRegistrada, TipoCategoria, TipoCuenta, TipoMovimiento,
 };
-use infraestructura::RepositorioSqlite;
+use infraestructura::{RepositorioEnMemoria, RepositorioSqlite, TransporteEnMemoria};
 use rust_decimal::Decimal;
+use std::collections::HashSet;
 use std::fs;
 use uuid::Uuid;
+
+fn construir_los_14_eventos() -> Vec<EventoLibro> {
+    let base_ts = Utc::now();
+    let cuenta_id = Uuid::new_v4();
+    let mov_id = Uuid::new_v4();
+    let cat_id = Uuid::new_v4();
+    let tasa_id = Uuid::new_v4();
+
+    vec![
+        EventoLibro::CuentaCreada(CuentaCreada {
+            id: Uuid::new_v4(),
+            cuenta_id,
+            nombre: "Banesco USD".into(),
+            tipo: TipoCuenta::Banco,
+            moneda: CodigoMoneda::USD,
+            saldo_inicial: Decimal::new(100000, 2),
+            fecha_contable: None,
+            timestamp: base_ts,
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
+            id: mov_id,
+            cuenta_id,
+            tipo: TipoMovimiento::Gasto,
+            monto: Monto::nuevo(Decimal::new(50000, 2), CodigoMoneda::USD).unwrap(),
+            categoria_id: "cat-alim".into(),
+            descripcion: "Cena en restaurante".into(),
+            fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+            timestamp: base_ts + Duration::seconds(1),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::MovimientoCorregido(MovimientoCorregido {
+            id: Uuid::new_v4(),
+            cuenta_id,
+            movimiento_original_id: mov_id,
+            monto_ajuste: Monto::nuevo(Decimal::new(45000, 2), CodigoMoneda::USD).unwrap(),
+            nuevo_monto_vigente: Monto::nuevo(Decimal::new(5000, 2), CodigoMoneda::USD).unwrap(),
+            nueva_categoria_id: None,
+            nueva_descripcion: Some("Cena corregida".into()),
+            nueva_fecha: None,
+            timestamp: base_ts + Duration::seconds(2),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::CategoriaCreada(CategoriaCreada {
+            id: cat_id,
+            nombre: "Mascotas".into(),
+            tipo: TipoCategoria::Gasto,
+            padre_id: None,
+            timestamp: base_ts + Duration::seconds(3),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::CategoriaRenombrada(CategoriaRenombrada {
+            id: Uuid::new_v4(),
+            categoria_id: cat_id.to_string(),
+            nuevo_nombre: "Mascotas y Veterinaria".into(),
+            timestamp: base_ts + Duration::seconds(4),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::CategoriaArchivada(CategoriaArchivada {
+            id: Uuid::new_v4(),
+            categoria_id: cat_id.to_string(),
+            timestamp: base_ts + Duration::seconds(5),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::CategoriaEliminada(CategoriaEliminada {
+            id: Uuid::new_v4(),
+            categoria_id: Uuid::new_v4().to_string(),
+            timestamp: base_ts + Duration::seconds(6),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::PresupuestoDefinido(PresupuestoDefinido {
+            id: Uuid::new_v4(),
+            categoria_id: "cat-alim".into(),
+            monto_limite: Decimal::new(40000, 2),
+            moneda: "USD".into(),
+            umbral_porcentaje: 80,
+            anio_mes: "2026-10".into(),
+            timestamp: base_ts + Duration::seconds(7),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::PresupuestoQuitado(PresupuestoQuitado {
+            id: Uuid::new_v4(),
+            categoria_id: "cat-alim".into(),
+            anio_mes: "2026-11".into(),
+            timestamp: base_ts + Duration::seconds(8),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::TasaRegistrada(TasaRegistrada {
+            id: tasa_id,
+            moneda_origen: "USD".into(),
+            moneda_destino: "VES".into(),
+            valor: Decimal::new(88700, 2),
+            fecha: NaiveDate::from_ymd_opt(2026, 10, 20).unwrap(),
+            fuente: "BCV".into(),
+            timestamp: base_ts + Duration::seconds(9),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::TasaEliminada(TasaEliminada {
+            id: Uuid::new_v4(),
+            tasa_id,
+            timestamp: base_ts + Duration::seconds(10),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::MonedaCreada(MonedaCreada {
+            id: Uuid::new_v4(),
+            codigo: "BTC".into(),
+            nombre: "Bitcoin".into(),
+            simbolo: "₿".into(),
+            decimales: 8,
+            timestamp: base_ts + Duration::seconds(11),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::MonedaBaseCambiada(MonedaBaseCambiada {
+            id: Uuid::new_v4(),
+            nueva_moneda_base: "VES".into(),
+            timestamp: base_ts + Duration::seconds(12),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+        EventoLibro::GastoDeGrupoAplicado(GastoDeGrupoAplicado {
+            id: Uuid::new_v4(),
+            evento_servidor_id: "srv-evt-14".into(),
+            grupo_id: "grp-1".into(),
+            gasto_id: "gst-1".into(),
+            cuenta_id,
+            monto: Monto::nuevo(Decimal::new(2500, 2), CodigoMoneda::USD).unwrap(),
+            descripcion: "Viaje compartido".into(),
+            fecha: NaiveDate::from_ymd_opt(2026, 10, 21).unwrap(),
+            incluye_redondeo: false,
+            categoria_id: Some("cat-otros".into()),
+            timestamp: base_ts + Duration::seconds(13),
+            dispositivo_origen: "desktop-alejandro".into(),
+        }),
+    ]
+}
 
 #[test]
 fn test_persistencia_todos_los_tipos_de_eventos() {
     let mut repo = RepositorioSqlite::abrir_en_memoria().expect("SQLite en memoria");
-    let cuenta_id = Uuid::new_v4();
+    let los_14 = construir_los_14_eventos();
+    assert_eq!(los_14.len(), 14);
 
-    // 1. CuentaCreada
-    let evento_cuenta = EventoLibro::CuentaCreada(CuentaCreada {
-        id: Uuid::new_v4(),
-        cuenta_id,
-        nombre: "Banesco USD".into(),
-        tipo: TipoCuenta::Banco,
-        moneda: CodigoMoneda::USD,
-        saldo_inicial: Decimal::new(100000, 2), // $1000.00
-        fecha_contable: None,
-        timestamp: Utc::now(),
-        dispositivo_origen: "desktop-stefano".into(),
-    });
-    repo.guardar_evento(&evento_cuenta).expect("Guardar cuenta");
+    for ev in &los_14 {
+        repo.guardar_evento(ev)
+            .expect("Debe persistir las 14 variantes de EventoLibro");
+    }
 
-    // 2. MovimientoRegistrado (Gasto de $500.00)
-    let mov_id = Uuid::new_v4();
-    let evento_gasto = EventoLibro::MovimientoRegistrado(MovimientoRegistrado {
-        id: mov_id,
-        cuenta_id,
-        tipo: TipoMovimiento::Gasto,
-        monto: Monto::nuevo(Decimal::new(50000, 2), CodigoMoneda::USD).unwrap(),
-        categoria_id: "cat-alim".into(),
-        descripcion: "Cena en restaurante".into(),
-        fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
-        timestamp: Utc::now(),
-        dispositivo_origen: "desktop-stefano".into(),
-    });
-    repo.guardar_evento(&evento_gasto).expect("Guardar gasto");
+    let recuperados = repo.listar_eventos().expect("Listar 14 eventos");
+    assert_eq!(recuperados.len(), 14);
+    let tipos: HashSet<&'static str> = recuperados.iter().map(|e| e.tipo_str()).collect();
+    assert_eq!(tipos.len(), 14);
+    for (esperado, actual) in los_14.iter().zip(recuperados.iter()) {
+        assert_eq!(esperado, actual);
+    }
+}
 
-    // 3. MovimientoCorregido (Ajuste de $500 a $50 -> Delta +$450.00)
-    let evento_correccion = EventoLibro::MovimientoCorregido(MovimientoCorregido {
-        id: Uuid::new_v4(),
-        cuenta_id,
-        movimiento_original_id: mov_id,
-        monto_ajuste: Monto::nuevo(Decimal::new(45000, 2), CodigoMoneda::USD).unwrap(),
-        nuevo_monto_vigente: Monto::nuevo(Decimal::new(5000, 2), CodigoMoneda::USD).unwrap(),
-        nueva_categoria_id: None,
-        nueva_descripcion: Some("Cena almuerzo ejecutivo corregido".into()),
-        nueva_fecha: None,
-        timestamp: Utc::now(),
-        dispositivo_origen: "desktop-stefano".into(),
-    });
-    repo.guardar_evento(&evento_correccion)
-        .expect("Guardar corrección");
+#[test]
+fn test_inmutabilidad_triggers_completos_y_colision_en_guardar_evento() {
+    let ruta_temp = std::env::temp_dir().join(format!(
+        "cuentas_claras_inmutabilidad_{}.db",
+        Uuid::new_v4()
+    ));
+    let eventos = construir_los_14_eventos();
+    let cuenta = &eventos[0];
+    let tasa = &eventos[9];
 
-    // 4. CategoriaCreada
-    let evento_cat = EventoLibro::CategoriaCreada(CategoriaCreada {
-        id: Uuid::new_v4(),
-        nombre: "Mascotas y Veterinaria".into(),
-        tipo: TipoCategoria::Gasto,
-        padre_id: None,
-        timestamp: Utc::now(),
-        dispositivo_origen: "desktop-stefano".into(),
-    });
-    repo.guardar_evento(&evento_cat).expect("Guardar categoría");
+    {
+        let mut repo = RepositorioSqlite::abrir_en_archivo(&ruta_temp).expect("Abrir SQLite");
+        repo.guardar_evento(cuenta).unwrap();
+        repo.guardar_evento(tasa).unwrap();
 
-    // Verificar que los 4 eventos están presentes
-    let eventos = repo.listar_eventos().expect("Listar eventos");
-    assert_eq!(eventos.len(), 4);
-    assert_eq!(eventos[0].tipo_str(), "CuentaCreada");
-    assert_eq!(eventos[1].tipo_str(), "MovimientoRegistrado");
-    assert_eq!(eventos[2].tipo_str(), "MovimientoCorregido");
-    assert_eq!(eventos[3].tipo_str(), "CategoriaCreada");
+        // Colisión de identidad: mismo UUID pero distinto contenido debe fallar
+        let mut colision = cuenta.clone();
+        if let EventoLibro::CuentaCreada(ref mut c) = colision {
+            c.nombre = "Nombre Alterado".into();
+        }
+        let err_col = repo
+            .guardar_evento(&colision)
+            .expect_err("Debe rechazar colisión de identidad");
+        assert!(matches!(err_col, ErrorAplicacion::Validacion { .. }));
+    }
+
+    // Triggers SQLite deben rechazar UPDATE y DELETE sobre cualquier tipo de evento
+    let conn = rusqlite::Connection::open(&ruta_temp).expect("Abrir conexión directa");
+    let fk: i64 = conn
+        .query_row("PRAGMA foreign_keys;", [], |r| r.get(0))
+        .unwrap_or(0);
+    // foreign_keys es por conexión, pero los triggers viven en el esquema de archivo:
+    let _ = fk;
+    let res_update = conn.execute(
+        "UPDATE eventos_libro SET dispositivo_origen = 'hacked' WHERE id = ?1;",
+        rusqlite::params![cuenta.id().to_string()],
+    );
+    assert!(res_update.is_err(), "UPDATE en eventos_libro debe abortar");
+
+    let res_delete = conn.execute(
+        "DELETE FROM eventos_libro WHERE id = ?1;",
+        rusqlite::params![tasa.id().to_string()],
+    );
+    assert!(res_delete.is_err(), "DELETE en eventos_libro debe abortar");
+
+    drop(conn);
+    let _ = fs::remove_file(&ruta_temp);
+}
+
+#[test]
+fn test_contrato_dual_sqlite_y_memoria_en_sincronizacion_y_transporte() {
+    fn ejecutar_contrato<R: RepositorioSincronizacion>(repo: &mut R) {
+        let cuenta_id = Uuid::new_v4();
+        let cuota = GastoDeGrupoAplicado {
+            id: Uuid::new_v4(),
+            evento_servidor_id: "srv-1".into(),
+            grupo_id: "grp-1".into(),
+            gasto_id: "gst-1".into(),
+            cuenta_id,
+            monto: Monto::nuevo(Decimal::new(1500, 2), CodigoMoneda::USD).unwrap(),
+            descripcion: "Almuerzo".into(),
+            fecha: NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(),
+            incluye_redondeo: false,
+            categoria_id: Some("cat-otros".into()),
+            timestamp: Utc::now(),
+            dispositivo_origen: "dev-a".into(),
+        };
+
+        // Preexistencia previa en eventos_libro (ej. importado por P2P) se reconcilia sin fallar UNIQUE
+        repo.guardar_evento(&EventoLibro::GastoDeGrupoAplicado(cuota.clone()))
+            .expect("Pre-guardar evento en libro");
+
+        let mut cuota_con_espacios = cuota.clone();
+        cuota_con_espacios.evento_servidor_id = "  srv-1  ".into();
+        let n = repo
+            .guardar_lote_con_cursor("  user-1 ", 0, 5, &[cuota_con_espacios])
+            .expect("Debe reconciliar eventos_libro existente con sync_aplicados");
+        assert_eq!(n, 0);
+        assert_eq!(repo.obtener_cursor("user-1").unwrap(), 5);
+        assert!(repo
+            .eventos_servidor_aplicados("  user-1")
+            .unwrap()
+            .contains("srv-1"));
+    }
+
+    let mut sqlite = RepositorioSqlite::abrir_en_memoria().unwrap();
+    let mut mem = RepositorioEnMemoria::nuevo();
+    ejecutar_contrato(&mut sqlite);
+    ejecutar_contrato(&mut mem);
+
+    // Contrato TransporteEnMemoria con normalización .bin y rechazo de traversal
+    let t = TransporteEnMemoria::nuevo("dev-1");
+    t.escribir_lote("lote_001.bin", b"hola").unwrap();
+    assert_eq!(t.leer_lote("dev-1", "lote_001").unwrap(), b"hola");
+    assert_eq!(
+        t.listar_lotes_dispositivo("dev-1").unwrap(),
+        vec!["lote_001"]
+    );
+    assert!(t.escribir_lote("../malo", b"x").is_err());
+    assert!(t.leer_lote("../otro", "lote_001").is_err());
 }
 
 #[test]

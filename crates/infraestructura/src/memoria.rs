@@ -1,99 +1,61 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use aplicacion::dtos::{ColisionImportacionDto, ResumenImportacionDto};
 use aplicacion::errores::ErrorAplicacion;
-use aplicacion::puertos::{RepositorioImportacion, RepositorioLibro};
-use dominio::{fusionar_evento, ordenar_eventos_canonicamente, EventoLibro, ResultadoFusion};
+use aplicacion::puertos::{RepositorioImportacion, RepositorioLibro, RepositorioSincronizacion};
+use dominio::{
+    fusionar_evento, ordenar_eventos_canonicamente, EventoLibro, GastoDeGrupoAplicado,
+    ResultadoFusion,
+};
 use uuid::Uuid;
 
+fn error_sync_memoria(mensaje: impl std::fmt::Display) -> ErrorAplicacion {
+    ErrorAplicacion::Repositorio(format!("Error de sincronización en memoria: {mensaje}"))
+}
+
 /// Implementacion en memoria del puerto RepositorioLibro.
-/// Provee un entorno de persistencia volatil para pruebas unitarias rapidas
-/// sin interactuar con el motor SQLite ni con el disco fisico.
+/// Provee un entorno de persistencia volatil con semántica equivalente a SQLite
+/// para pruebas unitarias y de contrato rapidas sin interactuar con disco.
 #[derive(Debug, Default)]
 pub struct RepositorioEnMemoria {
-    pub eventos: Vec<EventoLibro>,
+    eventos: Vec<EventoLibro>,
+    sync_cursores: HashMap<String, i64>,
+    sync_aplicados: HashMap<String, HashSet<String>>,
+    sync_locales: HashSet<Uuid>,
 }
 
 impl RepositorioEnMemoria {
     pub fn nuevo() -> Self {
-        Self {
-            eventos: Vec::new(),
-        }
-    }
-
-    /// Recupera las tasas de cambio activas en memoria, descartando aquellas
-    /// anuladas por un evento TasaEliminada (INV-13, RF-CAM-03, RF-CAM-06).
-    pub fn listar_tasas_activas(&self) -> Result<Vec<dominio::TasaRegistrada>, ErrorAplicacion> {
-        let eventos = <Self as RepositorioLibro>::listar_eventos(self)?;
-        let mut eliminadas = std::collections::HashSet::new();
-
-        for evento in &eventos {
-            if let EventoLibro::TasaEliminada(e) = evento {
-                eliminadas.insert(e.tasa_id);
-            }
-        }
-
-        let mut tasas = Vec::new();
-        for evento in eventos {
-            if let EventoLibro::TasaRegistrada(e) = evento {
-                if !eliminadas.contains(&e.id) {
-                    tasas.push(e);
-                }
-            }
-        }
-
-        Ok(tasas)
-    }
-
-    /// Recupera las monedas personalizadas creadas por el usuario en el libro (RF-CAM-01, INV-13).
-    /// Descarta duplicados de código garantizando unicidad insensible a mayúsculas.
-    pub fn listar_monedas_personalizadas(
-        &self,
-    ) -> Result<Vec<dominio::MonedaCreada>, ErrorAplicacion> {
-        let eventos = self.listar_eventos()?;
-        let mut monedas = Vec::new();
-        let mut codigos = std::collections::HashSet::new();
-
-        for evento in eventos {
-            if let EventoLibro::MonedaCreada(e) = evento {
-                let code_upper = e.codigo.trim().to_uppercase();
-                if !codigos.contains(&code_upper) {
-                    codigos.insert(code_upper);
-                    monedas.push(e);
-                }
-            }
-        }
-
-        Ok(monedas)
-    }
-
-    /// Determina la moneda base activa del libro recuperando el último evento MonedaBaseCambiada.
-    /// Si no se ha emitido ningún cambio de moneda base, retorna por defecto "USD" (INV-13, RF-CAM-02).
-    pub fn obtener_moneda_base(&self) -> Result<String, ErrorAplicacion> {
-        let eventos = self.listar_eventos()?;
-        for evento in eventos.iter().rev() {
-            if let EventoLibro::MonedaBaseCambiada(e) = evento {
-                return Ok(e.nueva_moneda_base.clone());
-            }
-        }
-        Ok("USD".to_string())
+        Self::default()
     }
 }
 
 impl RepositorioLibro for RepositorioEnMemoria {
-    /// Inserta el evento en el vector local respetando idempotencia por identificador (INV-13).
+    /// Inserta el evento respetando idempotencia por identificador (INV-13)
+    /// y rechazando colisiones de identidad con datos distintos.
     fn guardar_evento(&mut self, evento: &EventoLibro) -> Result<(), ErrorAplicacion> {
         let id = evento.id();
-        if self.eventos.iter().any(|e| e.id() == id) {
-            return Ok(());
+        if let Some(anterior) = self.eventos.iter().find(|e| e.id() == id) {
+            if anterior == evento {
+                return Ok(());
+            }
+            return Err(ErrorAplicacion::Validacion {
+                campo: "evento",
+                mensaje: format!(
+                    "Colisión de identidad para el evento {}: ya existe con datos distintos",
+                    id
+                ),
+            });
         }
         self.eventos.push(evento.clone());
         Ok(())
     }
 
-    /// Retorna una copia de la secuencia de eventos acumulados en memoria.
+    /// Retorna una copia ordenada canónicamente de los eventos acumulados en memoria.
     fn listar_eventos(&self) -> Result<Vec<EventoLibro>, ErrorAplicacion> {
-        Ok(self.eventos.clone())
+        let mut copia = self.eventos.clone();
+        ordenar_eventos_canonicamente(&mut copia);
+        Ok(copia)
     }
 
     /// Comprueba la existencia de una cuenta por coincidencia exacta insensible a mayusculas.
@@ -162,5 +124,130 @@ impl RepositorioImportacion for RepositorioEnMemoria {
             rechazados,
             mensaje_resumen,
         })
+    }
+}
+
+impl RepositorioSincronizacion for RepositorioEnMemoria {
+    fn obtener_cursor(&self, usuario_id: &str) -> Result<i64, ErrorAplicacion> {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
+            return Err(error_sync_memoria(
+                "El usuario de sincronización es obligatorio",
+            ));
+        }
+        Ok(*self.sync_cursores.get(usuario_id).unwrap_or(&0))
+    }
+
+    fn eventos_servidor_aplicados(
+        &self,
+        usuario_id: &str,
+    ) -> Result<HashSet<String>, ErrorAplicacion> {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
+            return Err(error_sync_memoria(
+                "El usuario de sincronización es obligatorio",
+            ));
+        }
+        Ok(self
+            .sync_aplicados
+            .get(usuario_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn guardar_lote_con_cursor(
+        &mut self,
+        usuario_id: &str,
+        cursor_esperado: i64,
+        cursor_nuevo: i64,
+        cuotas: &[GastoDeGrupoAplicado],
+    ) -> Result<usize, ErrorAplicacion> {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
+            return Err(error_sync_memoria(
+                "El usuario de sincronización es obligatorio",
+            ));
+        }
+
+        if cursor_esperado < 0 || cursor_nuevo < 0 {
+            return Err(error_sync_memoria("El cursor no puede ser negativo"));
+        }
+
+        if !cuotas.is_empty() && cursor_nuevo < cursor_esperado {
+            return Err(error_sync_memoria(
+                "El cursor de un lote no puede retroceder",
+            ));
+        }
+
+        let actual = *self.sync_cursores.get(usuario_id).unwrap_or(&0);
+        if actual != cursor_esperado {
+            return Err(error_sync_memoria(
+                "El cursor cambió durante la sincronización. Vuelve a consultar los cambios",
+            ));
+        }
+
+        // Trabajar sobre copias locales para garantizar atomicidad completa en caso de error.
+        let mut nuevos_eventos = Vec::new();
+        let mut aplicados_usuario = self
+            .sync_aplicados
+            .get(usuario_id)
+            .cloned()
+            .unwrap_or_default();
+        let mut locales_registrados = self.sync_locales.clone();
+        let mut eventos_por_id: HashMap<Uuid, EventoLibro> =
+            self.eventos.iter().map(|e| (e.id(), e.clone())).collect();
+        let mut insertados = 0usize;
+
+        for cuota in cuotas {
+            let id_servidor = cuota.evento_servidor_id.trim();
+            if id_servidor.is_empty() {
+                return Err(error_sync_memoria(
+                    "El identificador del evento es obligatorio",
+                ));
+            }
+
+            if aplicados_usuario.contains(id_servidor) {
+                continue;
+            }
+
+            let mut normalizada = cuota.clone();
+            normalizada.evento_servidor_id = id_servidor.to_string();
+            let evento = EventoLibro::GastoDeGrupoAplicado(normalizada);
+            let id_local = evento.id();
+
+            if let Some(existente) = eventos_por_id.get(&id_local) {
+                if existente != &evento {
+                    return Err(error_sync_memoria(format!(
+                        "Colisión de identidad para cuota {}: ya existe con contenido distinto",
+                        id_local
+                    )));
+                }
+                aplicados_usuario.insert(id_servidor.to_string());
+                locales_registrados.insert(id_local);
+                continue;
+            }
+
+            if !locales_registrados.insert(id_local) {
+                return Err(error_sync_memoria(format!(
+                    "Identificador local {} ya vinculado a otro evento de servidor",
+                    id_local
+                )));
+            }
+
+            aplicados_usuario.insert(id_servidor.to_string());
+            eventos_por_id.insert(id_local, evento.clone());
+            nuevos_eventos.push(evento);
+            insertados += 1;
+        }
+
+        self.eventos.extend(nuevos_eventos);
+        ordenar_eventos_canonicamente(&mut self.eventos);
+        self.sync_aplicados
+            .insert(usuario_id.to_string(), aplicados_usuario);
+        self.sync_locales = locales_registrados;
+        self.sync_cursores
+            .insert(usuario_id.to_string(), cursor_nuevo);
+
+        Ok(insertados)
     }
 }

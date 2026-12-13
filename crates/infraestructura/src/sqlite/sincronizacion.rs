@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use aplicacion::{errores::ErrorAplicacion, puertos::RepositorioSincronizacion};
 use dominio::{EventoLibro, GastoDeGrupoAplicado};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
 
 use super::RepositorioSqlite;
 
@@ -10,46 +10,14 @@ fn error_sqlite(error: impl std::fmt::Display) -> ErrorAplicacion {
     ErrorAplicacion::Repositorio(format!("Error de sincronización SQLite: {error}"))
 }
 
-fn preparar_tablas(conn: &Connection) -> Result<(), ErrorAplicacion> {
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS sync_cursores (
-            usuario_id TEXT PRIMARY KEY,
-            cursor INTEGER NOT NULL CHECK (cursor >= 0)
-        );
-
-        CREATE TABLE IF NOT EXISTS sync_aplicados (
-            usuario_id TEXT NOT NULL,
-            evento_servidor_id TEXT NOT NULL,
-            evento_local_id TEXT NOT NULL UNIQUE,
-            PRIMARY KEY (usuario_id, evento_servidor_id),
-            FOREIGN KEY (evento_local_id) REFERENCES eventos_libro(id)
-        );
-
-        CREATE TRIGGER IF NOT EXISTS gasto_grupo_inmutable_update
-        BEFORE UPDATE ON eventos_libro
-        WHEN OLD.tipo = 'GastoDeGrupoAplicado'
-        BEGIN
-            SELECT RAISE(ABORT, 'Un gasto de grupo aplicado es inmutable');
-        END;
-
-        CREATE TRIGGER IF NOT EXISTS gasto_grupo_inmutable_delete
-        BEFORE DELETE ON eventos_libro
-        WHEN OLD.tipo = 'GastoDeGrupoAplicado'
-        BEGIN
-            SELECT RAISE(ABORT, 'Un gasto de grupo aplicado es inmutable');
-        END;",
-    )
-    .map_err(error_sqlite)
-}
-
 impl RepositorioSincronizacion for RepositorioSqlite {
     fn obtener_cursor(&self, usuario_id: &str) -> Result<i64, ErrorAplicacion> {
-        if usuario_id.trim().is_empty() {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
             return Err(error_sqlite("El usuario de sincronización es obligatorio"));
         }
 
         let conn = self.conn.lock().map_err(error_sqlite)?;
-        preparar_tablas(&conn)?;
 
         let cursor = conn
             .query_row(
@@ -67,12 +35,12 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         &self,
         usuario_id: &str,
     ) -> Result<HashSet<String>, ErrorAplicacion> {
-        if usuario_id.trim().is_empty() {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
             return Err(error_sqlite("El usuario de sincronización es obligatorio"));
         }
 
         let conn = self.conn.lock().map_err(error_sqlite)?;
-        preparar_tablas(&conn)?;
 
         let mut consulta = conn
             .prepare("SELECT evento_servidor_id FROM sync_aplicados WHERE usuario_id = ?1")
@@ -94,7 +62,8 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         cursor_nuevo: i64,
         cuotas: &[GastoDeGrupoAplicado],
     ) -> Result<usize, ErrorAplicacion> {
-        if usuario_id.trim().is_empty() {
+        let usuario_id = usuario_id.trim();
+        if usuario_id.is_empty() {
             return Err(error_sqlite("El usuario de sincronización es obligatorio"));
         }
 
@@ -108,8 +77,9 @@ impl RepositorioSincronizacion for RepositorioSqlite {
         }
 
         let mut conn = self.conn.lock().map_err(error_sqlite)?;
-        preparar_tablas(&conn)?;
-        let tx = conn.transaction().map_err(error_sqlite)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(error_sqlite)?;
 
         let actual: i64 = tx
             .query_row(
@@ -155,6 +125,34 @@ impl RepositorioSincronizacion for RepositorioSqlite {
             let evento = EventoLibro::GastoDeGrupoAplicado(normalizada);
             let payload = serde_json::to_string(&evento).map_err(error_sqlite)?;
             let id_local = evento.id().to_string();
+
+            let payload_existente: Option<String> = tx
+                .query_row(
+                    "SELECT payload FROM eventos_libro WHERE id = ?1",
+                    params![&id_local],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(error_sqlite)?;
+
+            if let Some(json_existente) = payload_existente {
+                let existente: EventoLibro =
+                    serde_json::from_str(&json_existente).map_err(error_sqlite)?;
+                if existente != evento {
+                    return Err(error_sqlite(format!(
+                        "Colisión de identidad para cuota {}: ya existe en eventos_libro con contenido distinto",
+                        id_local
+                    )));
+                }
+                tx.execute(
+                    "INSERT OR IGNORE INTO sync_aplicados
+                        (usuario_id, evento_servidor_id, evento_local_id)
+                     VALUES (?1, ?2, ?3)",
+                    params![usuario_id, id_servidor, id_local],
+                )
+                .map_err(error_sqlite)?;
+                continue;
+            }
 
             tx.execute(
                 "INSERT INTO eventos_libro

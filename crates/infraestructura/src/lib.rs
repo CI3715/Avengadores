@@ -4,8 +4,6 @@ pub mod sistema;
 pub mod sqlite;
 pub mod transporte;
 
-pub use rusqlite;
-
 pub use cripto::{
     cifrar_payload, derivar_clave_argon2id, descifrar_payload, desempaquetar_archivo_cifrado,
     empaquetar_archivo_cifrado, CifradorXChaCha20, ParametrosKdf, HEADER_LEN, MAGIC_BYTES,
