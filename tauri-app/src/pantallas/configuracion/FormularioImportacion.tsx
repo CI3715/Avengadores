@@ -64,7 +64,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
         setArchivo({ ruta, cifrada });
       } catch (e) {
         const error = e as ErrorApp;
-        // Mientras Rust incorpora la inspección, la importación decide el formato al leer la copia.
+        // Si el comando no está disponible, la importación determina el formato al leer la copia.
         if (error.campo === null && error.mensaje.toLowerCase() === "command inspeccionar_copia_seguridad not found") {
           setArchivo({ ruta, cifrada: null });
         } else {
@@ -86,6 +86,7 @@ function FormularioImportacion({ onCerrar }: { onCerrar: () => void }) {
       setErrores({ archivo: "Selecciona la copia que quieres importar." });
       return;
     }
+    // La contraseña de una copia existente debe llegar tal cual al motor de descifrado.
     if (archivo.cifrada === true && frase.length === 0) {
       setErrores({ frase_paso: "Escribe la contraseña del respaldo." });
       return;

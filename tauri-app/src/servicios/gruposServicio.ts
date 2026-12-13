@@ -50,18 +50,26 @@ export function previsualizarDivision(payload: VistaPreviaPayload, decimales = 2
   return invocar<VistaPreviaDivisionDto>("previsualizar_division", { payload, decimales });
 }
 
+type RespuestaCategoriaGrupo = ConfiguracionGrupoCategoria | { grupoId: string; categoriaId: string };
+
+function normalizarCategoriaGrupo(respuesta: RespuestaCategoriaGrupo): ConfiguracionGrupoCategoria {
+  if ("grupo_id" in respuesta) return respuesta;
+  return { grupo_id: respuesta.grupoId, categoria_id: respuesta.categoriaId };
+}
+
 // La categoría de las cuotas se guarda en este dispositivo.
-export function obtenerCategoriaGrupo(grupoId: string): Promise<ConfiguracionGrupoCategoria> {
-  return invocar<ConfiguracionGrupoCategoria>("obtener_categoria_grupo", { grupoId });
+export async function obtenerCategoriaGrupo(grupoId: string): Promise<ConfiguracionGrupoCategoria> {
+  const respuesta = await invocar<RespuestaCategoriaGrupo>("obtener_categoria_grupo", { grupoId });
+  return normalizarCategoriaGrupo(respuesta);
 }
 
 // Rust usa la categoría predeterminada si se envía null.
-export function configurarCategoriaGrupo(params: {
+export async function configurarCategoriaGrupo(params: {
   grupoId: string;
   categoriaId: string | null;
 }): Promise<ConfiguracionGrupoCategoria> {
-  return invocar<ConfiguracionGrupoCategoria>("configurar_categoria_grupo", {
-    grupoId: params.grupoId,
-    categoriaId: params.categoriaId,
+  const respuesta = await invocar<RespuestaCategoriaGrupo>("configurar_categoria_grupo", {
+    payload: { grupo_id: params.grupoId, categoria_id: params.categoriaId },
   });
+  return normalizarCategoriaGrupo(respuesta);
 }

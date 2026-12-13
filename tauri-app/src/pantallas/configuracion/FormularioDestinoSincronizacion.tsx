@@ -12,6 +12,7 @@ import type {
 } from "../../tipos/sincronizacionPersonal";
 import { esUrlGitValida } from "../../utilidades/destinoSincronizacionPersonal";
 import SelectorRuta from "./SelectorRuta";
+import { validarContrasenaNueva } from "./validarContrasenaNueva";
 
 const ID_FORMULARIO = "formulario-destino-sincronizacion";
 type ErroresDestino = Partial<Record<"ruta_destino" | "url_git" | "rama_git" | "frase_paso" | "credenciales_git" | "general", string>>;
@@ -76,10 +77,9 @@ function FormularioDestinoSincronizacion({ configuracion, onGuardar, onCerrar }:
     if (!ruta) validacion.ruta_destino = "Selecciona una carpeta.";
     if (esGit && !esUrlGitValida(direccion)) validacion.url_git = "Indica una URL de Git por HTTPS o SSH, sin credenciales en la dirección.";
     if (esGit && !ramaGit) validacion.rama_git = "Indica la rama del repositorio.";
-    if (!fraseGuardada && [...frase.trim()].length < 12) {
-      validacion.frase_paso = "Escribe al menos 12 caracteres.";
-    } else if (!fraseGuardada && frase !== frase.trim()) {
-      validacion.frase_paso = "Quita los espacios al inicio y al final.";
+    if (!fraseGuardada) {
+      const errorContrasena = validarContrasenaNueva(frase);
+      if (errorContrasena) validacion.frase_paso = errorContrasena;
     }
 
     setErrores(validacion);

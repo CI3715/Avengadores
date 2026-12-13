@@ -33,8 +33,8 @@ export default function PresupuestoTarjeta({
       </header>
 
       <dl className="presupuesto-datos">
-        <div><dt>Monto límite</dt><dd className="monto">{mostrarMonto(presupuesto.monto_limite, moneda)}</dd></div>
-        <div><dt>Monto gastado</dt><dd className="monto">{gastado === null ? "No disponible" : mostrarMonto(gastado, moneda)}</dd></div>
+        <div><dt>Monto límite</dt><dd className="monto">{mostrarMonto(presupuesto.monto_limite, moneda, presupuesto.monto_limite_formateado)}</dd></div>
+        <div><dt>Monto gastado</dt><dd className="monto">{gastado === null ? "No disponible" : mostrarMonto(gastado, moneda, presupuesto.gastado_formateado)}</dd></div>
         <div><dt>Umbral de aviso</dt><dd>{presupuesto.umbral_porcentaje} %</dd></div>
       </dl>
 
@@ -47,7 +47,9 @@ export default function PresupuestoTarjeta({
             aria-label={`Avance de ${presupuesto.nombre_categoria}`}
             aria-valuetext={`${porcentaje} por ciento consumido`}
           />
-          {excedido !== null && <p>Excedente: <strong className="monto">{mostrarMonto(excedido, moneda)}</strong></p>}
+          {excedido !== null && (
+            <p>Excedente: <strong className="monto">{mostrarMonto(excedido.monto_excedido, moneda, excedido.monto_excedido_formateado)}</strong></p>
+          )}
         </div>
       )}
 

@@ -70,7 +70,7 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
     setErrorCategoria(null);
     try {
       const preferencia = await obtenerCategoriaGrupo(grupoId);
-      if (esUltima()) setCategoriaId(preferencia.categoriaId);
+      if (esUltima()) setCategoriaId(preferencia.categoria_id);
     } catch (e) {
       if (esUltima()) setErrorCategoria(e as ErrorApp);
     }
@@ -86,7 +86,7 @@ export function useCuentaDelGrupo(grupoId: string, moneda: string | null) {
     const esUltima = iniciarConsultaCategoria();
     if (esUltima()) {
       setErrorCategoria(null);
-      setCategoriaId(preferencia.categoriaId);
+      setCategoriaId(preferencia.categoria_id);
     }
   }
 

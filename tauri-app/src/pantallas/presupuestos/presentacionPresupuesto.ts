@@ -22,12 +22,13 @@ export function mostrarMesCorto(mes: string) {
 export function presentarEstadoPresupuesto(estado: EstadoPresupuesto | null) {
   if (estado === "EnOrden") return { etiqueta: "En orden", clase: "en-orden", excedido: null };
   if (estado === "CercaDelLimite") return { etiqueta: "Cerca del límite", clase: "cerca", excedido: null };
-  if (estado) return { etiqueta: "Excedido", clase: "excedido", excedido: estado.Excedido.monto_excedido };
+  if (estado) return { etiqueta: "Excedido", clase: "excedido", excedido: estado.Excedido };
   return { etiqueta: "Avance no disponible", clase: "sin-avance", excedido: null };
 }
 
-// Solo cambia los separadores y conserva todos los dígitos del decimal de Rust.
-export function mostrarMonto(monto: string, moneda: string) {
+// Conserva todos los dígitos cuando la respuesta solo incluye el decimal.
+export function mostrarMonto(monto: string, moneda: string, formateado?: string | null) {
+  if (formateado != null) return formateado;
   const [entero, decimales] = monto.split(".");
   const agrupado = entero.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return agrupado + (decimales ? "," + decimales : "") + " " + moneda;

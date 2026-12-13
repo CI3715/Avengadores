@@ -17,6 +17,7 @@ import { useCategorias } from "../../hooks/useCategorias";
 import { useVersionLibro } from "../../hooks/useCambiosLibro";
 import { useFechaContable } from "../../hooks/useFechaContable";
 import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
+import { previsualizarMovimiento } from "../../servicios/movimientosServicio";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
@@ -111,7 +112,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
     habilitada: tipo === "Gasto",
     versionLibro,
   });
-  const sugerida = sugerencia && opciones.find((opcion) => opcion.id === (sugerencia.subcategoriaId ?? sugerencia.categoriaId));
+  const sugerida = sugerencia && opciones.find((opcion) => opcion.id === (sugerencia.subcategoria_id ?? sugerencia.categoria_id));
   const candidataId = categoriaManualId ?? sugerida?.id ?? "";
   const categoriaElegida = opciones.some((opcion) => opcion.id === candidataId) ? candidataId : "";
 
@@ -126,8 +127,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
   function limpiarError(campo: Campo) {
     setErrores((actuales) => ({ ...actuales, [campo]: undefined }));
     setErrorGeneral(null);
-    // Si cambia la cuenta, el monto o el tipo, la advertencia anterior ya no aplica
-    if (campo === "cuenta" || campo === "monto" || campo === "tipo") setConfirmandoNegativo(false);
+    setConfirmandoNegativo(false);
   }
 
   // Muestra el error del núcleo debajo del campo indicado, o arriba si es general
@@ -153,25 +153,28 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
       return;
     }
 
-    // 2. Si es un gasto que deja la cuenta en negativo, primero se pide confirmación
-    if (tipo === "Gasto" && !confirmandoNegativo && gastoDejaSaldoNegativo(cuentaElegida.saldoActual, montoNucleo)) {
-      setConfirmandoNegativo(true);
-      return;
-    }
+    const payload: RegistrarMovimientoPayload = {
+      cuenta_id: cuentaElegida.id,
+      tipo_movimiento: tipo,
+      monto: montoNucleo,
+      moneda: cuentaElegida.moneda,
+      categoria_id: categoriaElegida,
+      descripcion: nota,
+      fecha,
+    };
 
-    // 3. El registro y la actualización posterior de la pantalla son operaciones distintas.
     setGuardando(true);
     let movimiento: MovimientoDetalleDto;
     try {
-      movimiento = await onRegistrar({
-        cuenta_id: cuentaElegida.id,
-        tipo_movimiento: tipo,
-        monto: montoNucleo,
-        moneda: cuentaElegida.moneda,
-        categoria_id: categoriaElegida,
-        descripcion: nota,
-        fecha,
-      });
+      if (tipo === "Gasto" && !confirmandoNegativo) {
+        const vista = await previsualizarMovimiento(payload);
+        const dejaSaldoNegativo = vista?.deja_saldo_negativo ?? gastoDejaSaldoNegativo(cuentaElegida.saldoActual, montoNucleo);
+        if (dejaSaldoNegativo) {
+          setConfirmandoNegativo(true);
+          return;
+        }
+      }
+      movimiento = await onRegistrar(payload);
     } catch (error) {
       setConfirmandoNegativo(false);
       mostrarError(error as ErrorApp);

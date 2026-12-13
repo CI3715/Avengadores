@@ -25,7 +25,7 @@ export default function AvisosPresupuesto({ movimiento, errorRecarga, onCerrar }
                 <strong>{nombre_categoria} · {mostrarMes(anio_mes)}</strong>
                 {" · "}
                 {aviso === "CercaDelLimite" ? "Alcanzaste el umbral de aviso del presupuesto."
-                  : `Superaste el límite por ${mostrarMonto(aviso.Excedido.monto_excedido, moneda)}.`}
+                  : `Superaste el límite por ${mostrarMonto(aviso.Excedido.monto_excedido, moneda, aviso.Excedido.monto_excedido_formateado)}.`}
               </li>
             ))}
           </ul>

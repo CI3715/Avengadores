@@ -7,6 +7,7 @@ import Modal from "../../componentes/comunes/Modal";
 import { exportarCopiaSeguridad } from "../../servicios/copiasSeguridadServicio";
 import type { ErrorApp } from "../../tipos/errores";
 import SelectorRuta from "./SelectorRuta";
+import { validarContrasenaNueva } from "./validarContrasenaNueva";
 
 const ID_FORMULARIO = "formulario-exportacion";
 type ErroresExportacion = Partial<Record<"archivo" | "frase_paso" | "confirmacion" | "general", string>>;
@@ -57,11 +58,8 @@ function FormularioExportacion({ onCerrar }: { onCerrar: () => void }) {
 
     const validacion: ErroresExportacion = {};
     if (cifrada) {
-      if ([...frase].length < 12) {
-        validacion.frase_paso = "Escribe al menos 12 caracteres.";
-      } else if (frase !== frase.trim()) {
-        validacion.frase_paso = "Quita los espacios al inicio y al final.";
-      }
+      const errorContrasena = validarContrasenaNueva(frase);
+      if (errorContrasena) validacion.frase_paso = errorContrasena;
       if (confirmacion !== frase || confirmacion.length === 0) {
         validacion.confirmacion = "Las contraseñas deben coincidir.";
       }

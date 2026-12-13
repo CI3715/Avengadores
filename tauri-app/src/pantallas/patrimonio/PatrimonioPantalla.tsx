@@ -17,10 +17,8 @@ import { usePatrimonio } from "../../hooks/usePatrimonio";
 import { useFechaContable } from "../../hooks/useFechaContable";
 import { useMonedaBase } from "../../hooks/useMonedaBase";
 import { useMonedas } from "../../hooks/useMonedas";
-import { useCuentas } from "../../hooks/useCuentas";
-import { useTasas } from "../../hooks/useTasas";
+import { useRegistrarTasa } from "../../hooks/useTasas";
 import { formatearFecha } from "../../utilidades/fechas";
-import type { TipoCuenta } from "../../tipos/cuenta";
 import type { ErrorApp } from "../../tipos/errores";
 import "../mis-cuentas/misCuentas.css";
 import "./patrimonio.css";
@@ -33,17 +31,13 @@ function PatrimonioPantalla() {
   const { patrimonio, cargando, error, recargar } = usePatrimonio(fecha);
   const { monedaBase, cambiarMonedaBase } = useMonedaBase();
   const { monedas } = useMonedas();
-  const { cuentas } = useCuentas();       // solo para el tipo de cada cuenta (ícono), mientras el núcleo no lo envíe aquí
-  const { registrarTasa } = useTasas();   // para registrar la tasa que falta sin salir de la pantalla
+  const registrarTasa = useRegistrarTasa();
 
   const [errorBase, setErrorBase] = useState<string | null>(null); // si el núcleo rechaza el cambio de moneda base
   const [registrandoTasa, setRegistrandoTasa] = useState(false);   // ventana "Registrar tasa de cambio" abierta
 
   // La moneda base que se muestra: la del hook, o la que vino en el patrimonio mientras carga
   const base = monedaBase ?? patrimonio?.moneda_base ?? "";
-
-  // Tipo de cada cuenta por id (para el ícono y "Efectivo · VES" en la tabla)
-  const tipoPorCuenta: Record<string, TipoCuenta> = Object.fromEntries(cuentas.map((c) => [c.id, c.tipo]));
 
   // Cambia la moneda base y vuelve a pedir el patrimonio. Ningún saldo cambia, solo la moneda del total (RF-CAM-02)
   async function alCambiarBase(codigo: string) {
@@ -58,7 +52,6 @@ function PatrimonioPantalla() {
   const tasasUsadas = patrimonio?.tasas_utilizadas ?? [];
   const hayTotal = patrimonio?.total_consolidado_formateado != null;
   const hayCuentas = patrimonio !== null && patrimonio.cuentas.length > 0;
-  // Par que falta, si el núcleo lo envía separado (propuesta); si no, el formulario abre con la base como destino
   const faltante = patrimonio?.tasas_faltantes?.[0];
 
   return (
@@ -160,7 +153,7 @@ function PatrimonioPantalla() {
                 </p>
               </div>
             </header>
-            <TablaPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} tipoPorCuenta={tipoPorCuenta} />
+            <TablaPatrimonio cuentas={patrimonio.cuentas} monedaBase={patrimonio.moneda_base} />
           </section>
         )}
         <GraficasPatrimonio />
