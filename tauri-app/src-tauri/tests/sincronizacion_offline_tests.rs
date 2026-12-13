@@ -59,8 +59,7 @@ fn test_co_creacion_adr17_funciones_atomicas() {
 
 #[test]
 fn test_persistencia_local_cola_offline_y_mapeo_grupo() {
-    let repo = RepositorioSqlite::abrir_en_memoria().unwrap();
-    let conn = repo.conexion_mutex().lock().unwrap();
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
     inicializar_tablas_locales(&conn).unwrap();
 
     // INV-18: Mapeo grupo -> cuenta
@@ -90,15 +89,12 @@ fn test_persistencia_local_cola_offline_y_mapeo_grupo() {
 #[test]
 fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
     let mut repo = RepositorioSqlite::abrir_en_memoria().unwrap();
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    inicializar_tablas_locales(&conn).unwrap();
     let reloj = RelojSistema;
     let generador_id = GeneradorIdUuid;
     let dispositivo = "test-desktop";
     let usuario_id = "user-beto";
-
-    {
-        let conn = repo.conexion_mutex().lock().unwrap();
-        inicializar_tablas_locales(&conn).unwrap();
-    }
 
     // Crear cuenta personal activa en USD
     let mut caso_cuenta = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador_id, dispositivo);
@@ -126,24 +122,22 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
         creado_en: "2026-11-21T10:00:00Z".to_string(),
     };
 
-    {
-        let conn = repo.conexion_mutex().lock().unwrap();
-        guardar_parte_pendiente(
-            &conn,
-            &evento_remoto.id,
-            &evento_remoto.grupo_id,
-            &serde_json::to_string(&evento_remoto).unwrap(),
-        )
-        .unwrap();
+    guardar_parte_pendiente(
+        &conn,
+        &evento_remoto.id,
+        &evento_remoto.grupo_id,
+        &serde_json::to_string(&evento_remoto).unwrap(),
+    )
+    .unwrap();
 
-        let pendientes = listar_partes_pendientes(&conn).unwrap();
-        assert_eq!(pendientes.len(), 1);
-        assert_eq!(pendientes[0].grupo_id, "grupo-merida");
-    }
+    let pendientes = listar_partes_pendientes(&conn).unwrap();
+    assert_eq!(pendientes.len(), 1);
+    assert_eq!(pendientes[0].grupo_id, "grupo-merida");
 
     // Usuario asocia cuenta al grupo y se despachan las pendientes reactivamente
     let aplicadas = despachar_partes_pendientes_grupo(
         &mut repo,
+        &conn,
         &reloj,
         &generador_id,
         dispositivo,
@@ -156,11 +150,8 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
     assert_eq!(aplicadas, 1);
 
     // Verificar que la parte pendiente fue eliminada de la bandeja
-    {
-        let conn = repo.conexion_mutex().lock().unwrap();
-        let pendientes = listar_partes_pendientes(&conn).unwrap();
-        assert!(pendientes.is_empty());
-    }
+    let pendientes = listar_partes_pendientes(&conn).unwrap();
+    assert!(pendientes.is_empty());
 
     // Verificar que en el libro se generó exactamente un GastoDeGrupoAplicado (INV-13, INV-15)
     let eventos = repo.listar_eventos().unwrap();
@@ -179,6 +170,7 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
     // Si se reintenta despachar el mismo evento (idempotencia INV-13, INV-15), no se duplica
     let aplicadas_segunda_vez = despachar_partes_pendientes_grupo(
         &mut repo,
+        &conn,
         &reloj,
         &generador_id,
         dispositivo,
@@ -195,4 +187,89 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
         .filter(|e| matches!(e, EventoLibro::GastoDeGrupoAplicado(_)))
         .collect();
     assert_eq!(gastos_grupo_despues.len(), 1);
+}
+
+#[test]
+fn test_sincronizar_todo_multiples_cuotas_en_un_lote_avanza_cursor_correctamente() {
+    use aplicacion::puertos::RepositorioSincronizacion;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{Ipv4Addr, TcpListener};
+    use std::sync::Mutex;
+    use std::thread;
+    use tauri_app_lib::servicios_remotos::ClienteServidor;
+    use tauri_app_lib::sincronizacion::sincronizar_todo;
+
+    let mut repo = RepositorioSqlite::abrir_en_memoria().unwrap();
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    inicializar_tablas_locales(&conn).unwrap();
+    let reloj = RelojSistema;
+    let generador_id = GeneradorIdUuid;
+    let dispositivo = "test-desktop";
+
+    let mut caso_cuenta = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador_id, dispositivo);
+    let cuenta_dto = caso_cuenta
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Banco USD".to_string(),
+            tipo: "banco".to_string(),
+            moneda: "USD".to_string(),
+            saldo_inicial: Decimal::new(50000, 2),
+        })
+        .unwrap();
+    asociar_cuenta_a_grupo(&conn, "grp-1", &cuenta_dto.id).unwrap();
+
+    let repo_mutex = Mutex::new(repo);
+    let local_db_mutex = Mutex::new(conn);
+
+    // Servidor mock: primera respuesta devuelve 2 cuotas seguidas (pos 1 y 2) y nuevo_cursor=3; segunda vacía.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = thread::spawn(move || {
+        for idx in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 0 {
+                if line == "\r\n" {
+                    break;
+                }
+                line.clear();
+            }
+            let body = if idx == 0 {
+                r#"{"eventos":[
+                    {"id":"ev-1","posicion":1,"grupo_id":"grp-1","gasto_id":"g-1","nombre_grupo":"Viaje","concepto":"Taxi","monto":"10.00","moneda":"USD","fecha":"2026-11-20","incluye_redondeo":false,"creado_en":"2026-11-20T10:00:00Z"},
+                    {"id":"ev-2","posicion":2,"grupo_id":"grp-1","gasto_id":"g-2","nombre_grupo":"Viaje","concepto":"Café","monto":"5.50","moneda":"USD","fecha":"2026-11-20","incluye_redondeo":true,"creado_en":"2026-11-20T10:05:00Z"}
+                ],"nuevo_cursor":3,"quedan_mas":false}"#
+            } else {
+                r#"{"eventos":[],"nuevo_cursor":3,"quedan_mas":false}"#
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(resp.as_bytes()).unwrap();
+        }
+    });
+
+    let cliente = ClienteServidor::nuevo(format!("http://{}", addr));
+    let resultado = tauri::async_runtime::block_on(sincronizar_todo(
+        &repo_mutex,
+        &local_db_mutex,
+        &cliente,
+        "tok",
+        &reloj,
+        &generador_id,
+        dispositivo,
+        "user-1",
+    ))
+    .unwrap();
+    drop(handle);
+
+    assert_eq!(resultado.eventos_procesados, 2);
+    assert_eq!(resultado.movimientos_nuevos, 2);
+    assert_eq!(resultado.nuevo_cursor, 3);
+    assert_eq!(
+        repo_mutex.lock().unwrap().obtener_cursor("user-1").unwrap(),
+        3
+    );
 }
