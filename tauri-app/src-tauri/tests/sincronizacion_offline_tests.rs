@@ -138,9 +138,6 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
     let aplicadas = despachar_partes_pendientes_grupo(
         &mut repo,
         &conn,
-        &reloj,
-        &generador_id,
-        dispositivo,
         usuario_id,
         "grupo-merida",
         &cuenta_dto.id,
@@ -171,9 +168,6 @@ fn test_partes_pendientes_y_despacho_reactivo_al_asignar_cuenta() {
     let aplicadas_segunda_vez = despachar_partes_pendientes_grupo(
         &mut repo,
         &conn,
-        &reloj,
-        &generador_id,
-        dispositivo,
         usuario_id,
         "grupo-merida",
         &cuenta_dto.id,
@@ -257,9 +251,6 @@ fn test_sincronizar_todo_multiples_cuotas_en_un_lote_avanza_cursor_correctamente
         &local_db_mutex,
         &cliente,
         "tok",
-        &reloj,
-        &generador_id,
-        dispositivo,
         "user-1",
     ))
     .unwrap();

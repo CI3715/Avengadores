@@ -405,7 +405,7 @@ fn paridad_exacta_rust_vs_python_en_libro_complejo_y_tasas_faltantes() {
         .expect("gasto EUR");
 
     // 4. GastoDeGrupoAplicado en USD
-    AplicarCuotaDeGrupoUseCase::nuevo(&mut repo, &reloj, &gen, "pc-audit")
+    AplicarCuotaDeGrupoUseCase::nuevo(&mut repo)
         .ejecutar(
             "nazareth",
             0,

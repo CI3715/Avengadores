@@ -3,7 +3,7 @@ use aplicacion::dtos::ErrorValidacionDto;
 use aplicacion::proyectar_categorias;
 use aplicacion::puertos::{RepositorioLibro, RepositorioSincronizacion};
 use dominio::{TipoCategoria, CATEGORIA_GRUPO_POR_DEFECTO};
-use infraestructura::{GeneradorIdUuid, RelojSistema, RepositorioSqlite};
+use infraestructura::RepositorioSqlite;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -73,15 +73,11 @@ pub struct SincronizacionResultadoDto {
 /// 1. Vacía la cola local de gastos offline enviándolos con su Idempotency-Key.
 /// 2. Consulta al servidor los eventos de cambios posteriores al cursor actual.
 /// 3. Aplica de forma idempotente las cuotas en las cuentas elegidas, o las retiene si no tienen cuenta.
-#[allow(clippy::too_many_arguments)]
 pub async fn sincronizar_todo(
     repo_mutex: &Mutex<RepositorioSqlite>,
     local_db_mutex: &Mutex<rusqlite::Connection>,
     cliente: &ClienteServidor,
     token: &str,
-    reloj: &RelojSistema,
-    generador_id: &GeneradorIdUuid,
-    dispositivo: &str,
     usuario_id: &str,
 ) -> Result<SincronizacionResultadoDto, ErrorValidacionDto> {
     // Fase 1: Vaciado de cola offline (ESC-09). Si hay 401 ("sesion"), propaga directamente sin envolver.
@@ -149,12 +145,7 @@ pub async fn sincronizar_todo(
                         };
 
                         let cursor_siguiente = ev.posicion.max(cursor_actual);
-                        let mut caso_uso = AplicarCuotaDeGrupoUseCase::nuevo(
-                            &mut *repo,
-                            reloj,
-                            generador_id,
-                            dispositivo,
-                        );
+                        let mut caso_uso = AplicarCuotaDeGrupoUseCase::nuevo(&mut *repo);
                         let reporte_cuota = caso_uso
                             .ejecutar_con_metricas(
                                 usuario_id,
@@ -238,13 +229,9 @@ pub async fn sincronizar_todo(
 
 /// Aplica reactivamente todas las partes pendientes acumuladas para un grupo
 /// cuando el usuario le asigna por primera vez una cuenta personal (RF-COM-10).
-#[allow(clippy::too_many_arguments)]
 pub fn despachar_partes_pendientes_grupo(
     repo: &mut RepositorioSqlite,
     local_conn: &rusqlite::Connection,
-    reloj: &RelojSistema,
-    generador_id: &GeneradorIdUuid,
-    dispositivo: &str,
     usuario_id: &str,
     grupo_id: &str,
     cuenta_id: &str,
@@ -298,8 +285,7 @@ pub fn despachar_partes_pendientes_grupo(
         };
 
         let cursor = repo.obtener_cursor(usuario_id).map_err(|e| e.to_string())?;
-        let mut caso_uso =
-            AplicarCuotaDeGrupoUseCase::nuevo(repo, reloj, generador_id, dispositivo);
+        let mut caso_uso = AplicarCuotaDeGrupoUseCase::nuevo(repo);
 
         caso_uso
             .ejecutar(usuario_id, cursor, cursor, &[cuota_dto])

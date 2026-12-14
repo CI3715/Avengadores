@@ -187,7 +187,7 @@ fn round_trip_cifrado_real_en_disco_sqlite() {
         })
         .expect("corregir gasto USD");
 
-    AplicarCuotaDeGrupoUseCase::nuevo(&mut repo_origen, &reloj, &gen, "pc-origen")
+    AplicarCuotaDeGrupoUseCase::nuevo(&mut repo_origen)
         .ejecutar(
             "nazareth",
             0,

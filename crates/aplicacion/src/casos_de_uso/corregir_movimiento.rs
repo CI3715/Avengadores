@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use dominio::{catalogo_categorias_base, EventoLibro, Monto, MovimientoCorregido, TipoMovimiento};
+use dominio::{EventoLibro, Monto, MovimientoCorregido, TipoMovimiento};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
@@ -244,30 +244,18 @@ impl<'a, R: RepositorioLibro, C: Reloj, G: GeneradorId> CorregirMovimientoUseCas
         self.repo
             .guardar_evento(&EventoLibro::MovimientoCorregido(evento_corr))?;
 
-        // 8. Buscar nombre de la categoría vigente
-        let mut nombre_categoria = None;
-        for cat in catalogo_categorias_base() {
-            if cat.id == categoria_id_vigente {
-                nombre_categoria = Some(cat.nombre);
-                break;
-            }
-        }
-        if nombre_categoria.is_none() {
-            for evento in &eventos {
-                if let EventoLibro::CategoriaCreada(cat) = evento {
-                    if cat.id.to_string() == categoria_id_vigente
-                        || cat
-                            .nombre
-                            .trim()
-                            .eq_ignore_ascii_case(&categoria_id_vigente)
-                    {
-                        nombre_categoria = Some(cat.nombre.clone());
-                        break;
-                    }
-                }
-            }
-        }
-        let categoria_nombre = nombre_categoria.unwrap_or_else(|| categoria_id_vigente.clone());
+        // 8. Buscar nombre vigente de la categoría (aplicando renombres, MI-04)
+        let categorias = crate::proyeccion_e9::proyectar_categorias(&eventos);
+        let categoria_nombre = categorias
+            .iter()
+            .find(|c| c.id == categoria_id_vigente)
+            .or_else(|| {
+                categorias
+                    .iter()
+                    .find(|c| c.nombre.trim().eq_ignore_ascii_case(&categoria_id_vigente))
+            })
+            .map(|c| c.nombre.clone())
+            .unwrap_or_else(|| categoria_id_vigente.clone());
 
         Ok(MovimientoDetalleDto {
             id: original.id.to_string(), // Mantiene el ID del movimiento
