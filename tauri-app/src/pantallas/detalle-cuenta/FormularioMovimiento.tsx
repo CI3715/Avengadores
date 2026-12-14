@@ -17,7 +17,6 @@ import { useCategorias } from "../../hooks/useCategorias";
 import { useVersionLibro } from "../../hooks/useCambiosLibro";
 import { useFechaContable } from "../../hooks/useFechaContable";
 import { useSugerenciaCategoria } from "../../hooks/useSugerenciaCategoria";
-import { previsualizarMovimiento } from "../../servicios/movimientosServicio";
 import { entradaMontoParaNucleo, limpiarEntradaMonto } from "../../utilidades/entradaMonto";
 import { gastoDejaSaldoNegativo } from "../../utilidades/compararMontos";
 import type { CuentaDto, DetalleCuentaDto } from "../../tipos/cuenta";
@@ -167,9 +166,7 @@ function FormularioMovimiento({ cuenta, cuentas, onRegistrar, onRegistrado, onCe
     let movimiento: MovimientoDetalleDto;
     try {
       if (tipo === "Gasto" && !confirmandoNegativo) {
-        const vista = await previsualizarMovimiento(payload);
-        const dejaSaldoNegativo = vista?.deja_saldo_negativo ?? gastoDejaSaldoNegativo(cuentaElegida.saldoActual, montoNucleo);
-        if (dejaSaldoNegativo) {
+        if (gastoDejaSaldoNegativo(cuentaElegida.saldoActual, montoNucleo)) {
           setConfirmandoNegativo(true);
           return;
         }
