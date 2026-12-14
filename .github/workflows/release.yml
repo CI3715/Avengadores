@@ -13,8 +13,63 @@ env:
   SERVER_URL: ${{ secrets.SERVER_URL || vars.SERVER_URL }}
 
 jobs:
+  calidad:
+    name: Quality gate previo al release
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Instalar dependencias del sistema (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            pkg-config
+
+      - name: Preparar Python para validar OpenAPI
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validar OpenAPI contra el servidor
+        run: |
+          python -m pip install -r scripts/requirements-openapi.txt
+          python scripts/validar_openapi.py
+
+      - name: Verificar formato y linter estricto
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Ejecutar pruebas (workspace completo)
+        run: cargo test --workspace
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: tauri-app/package-lock.json
+
+      - name: Verificar build del frontend
+        working-directory: tauri-app
+        run: |
+          npm ci
+          npm run build
+
   instalador:
     name: Instalador ${{ matrix.etiqueta }}
+    needs: [calidad]
     strategy:
       fail-fast: true
       matrix:
@@ -92,6 +147,7 @@ jobs:
 
   android-apk:
     name: Instalador android-apk
+    needs: [calidad]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -118,7 +174,7 @@ jobs:
           esac
           for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!var}" ]; then
-              echo "ERROR: falta el secret $var en GitHub Actions (D-003)."
+              echo "ERROR: falta el secret $var en GitHub Actions (D-008)."
               exit 1
             fi
           done
