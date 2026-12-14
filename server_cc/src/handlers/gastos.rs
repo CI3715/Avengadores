@@ -31,7 +31,10 @@ async fn registrar_gasto(
     entrada: Result<Json<RegistrarGastoRequestDto>, JsonRejection>,
 ) -> Result<(StatusCode, Json<GastoResponseDto>), ApiError> {
     tokio::task::spawn_blocking(move || {
-        db::verificar_miembro_activo(&state.pool, &grupo_id, &claims.sub)?;
+        let miembros_activos = db::obtener_mapa_miembros_activos(&state.pool, &grupo_id)?;
+        if !miembros_activos.contains_key(&claims.sub) {
+            return Err(ApiError::no_encontrado("Grupo no encontrado"));
+        }
 
         let Json(mut dto) = entrada.map_err(|_| {
             ApiError::bad_request("Se requiere un JSON válido para registrar el gasto")
@@ -72,17 +75,24 @@ async fn registrar_gasto(
         validar_participantes_gasto(&ids)
             .map_err(|mensaje| ApiError::validacion(&mensaje, "participantes"))?;
 
-        comprobar_miembro(&state, &grupo_id, &dto.pagado_por, "pagado_por")?;
+        if !miembros_activos.contains_key(&dto.pagado_por) {
+            return Err(ApiError::validacion(
+                "El usuario debe ser miembro activo del grupo",
+                "pagado_por",
+            ));
+        }
 
         for participante in &mut dto.participantes {
-            comprobar_miembro(&state, &grupo_id, &participante.usuario_id, "participantes")?;
-
+            let username = miembros_activos
+                .get(&participante.usuario_id)
+                .ok_or_else(|| {
+                    ApiError::validacion(
+                        "El usuario debe ser miembro activo del grupo",
+                        "participantes",
+                    )
+                })?;
             // El motor usa el username para asignar los centavos sobrantes.
-            // Tomamos ese dato de la base de datos.
-            let usuario = db::buscar_por_id(&state.pool, &participante.usuario_id)
-                .map_err(|_| ApiError::interno())?
-                .ok_or_else(ApiError::interno)?;
-            participante.username = usuario.username;
+            participante.username = username.clone();
         }
 
         let decimales = db::obtener_precision_grupo(&state.pool, &grupo_id)?;
@@ -126,23 +136,6 @@ async fn registrar_gasto(
     })
     .await
     .map_err(|_| ApiError::interno())?
-}
-
-fn comprobar_miembro(
-    state: &AppState,
-    grupo_id: &str,
-    usuario_id: &str,
-    campo: &str,
-) -> Result<(), ApiError> {
-    db::verificar_miembro_activo(&state.pool, grupo_id, usuario_id)
-        .map(|_| ())
-        .map_err(|error| {
-            if error.estado == StatusCode::NOT_FOUND {
-                ApiError::validacion("El usuario debe ser miembro activo del grupo", campo)
-            } else {
-                error
-            }
-        })
 }
 
 async fn obtener_detalle_grupo(
