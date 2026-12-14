@@ -1,6 +1,6 @@
 # ADR-018: Estrategia de Despliegue del Servidor y Releases de Escritorio
 
-* **Estado:** Aceptada
+* **Estado:** Sustituida por ADR-020
 * **Fecha:** 2026-11-30
 * **Decisores:** Equipo Avengadores
 
