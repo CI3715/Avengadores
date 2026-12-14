@@ -47,12 +47,12 @@
 - **Como resolverla:** Limitar el selector de años al rango real con registros, incorporar control de cancelación o `useUltimaConsulta` en hooks compartidos, bloquear el envío de `FormularioGrupo` mientras cargan las monedas y usar `fecha_contable` en los filtros de informes — estimacion: 5 h
 - **Condicion de disparo:** Al estabilizar la UX y rendimiento de `tauri-app/src/` en pruebas con redes lentas o grandes volúmenes de datos.
 
-## D-005 — Código muerto/duplicado, pantalla huérfana, CORS abierto y lockfile extra
-- **Que y donde:** Parámetros sin usar en `aplicar_cuota_de_grupo.rs`, pruebas o argumentos fijos en `despachador.rs` y `git.rs`, `EstadoServidorPantalla` comentada en `SideBar.tsx`, `CorsLayer::permissive()` en `server_cc/src/lib.rs`, helpers sin uso en `sincronizacion_helpers.rs` y `validaciones.rs`, y `server_cc/Cargo.lock` con `.gitignore` incompleto en `server_cc/`.
+## D-005 — Código muerto/duplicado, pantalla huérfana, CORS abierto y lockfile extra (estado: resuelta)
+- **Que y donde:** Parámetros sin usar en `aplicar_cuota_de_grupo.rs`, pruebas o argumentos fijos en `despachador.rs` y `git.rs`, `EstadoServidorPantalla` comentada en `SideBar.tsx`, `CorsLayer::permissive()` en `server_cc/src/lib.rs`, helpers sin uso en `server_cc/src/db.rs` y `validaciones_grupos.rs`, y `server_cc/Cargo.lock` con `.gitignore` incompleto en `server_cc/`.
 - **Por que se acepto:** Se dejaron helpers, pruebas rápidas, rutas comentadas y configuraciones permisivas durante el desarrollo iterativo para no bloquear pruebas locales ni integraciones entre módulos.
-- **Impacto si no se paga:** Afecta a todo el equipo (`M1+M3+M4+M5`) por mayor ruido de mantenimiento, señales engañosas en pruebas, exposición permisiva de CORS en el servidor y duplicación de lockfiles.
-- **Como resolverla:** Retirar o habilitar formalmente `EstadoServidorPantalla`, eliminar código muerto y pruebas falsas, restringir `CorsLayer` a los orígenes requeridos y depurar `server_cc/Cargo.lock` junto con el `.gitignore` de `server_cc/` — estimacion: 4 h
-- **Condicion de disparo:** Antes de cerrar la limpieza transversal del repositorio o preparar un despliegue de servidor más estricto.
+- **Impacto si no se paga:** Afectaba a todo el equipo (`M1+M3+M4+M5`) por mayor ruido de mantenimiento, señales engañosas en pruebas, exposición permisiva de CORS en el servidor y duplicación de lockfiles.
+- **Como resolverla:** Resuelta en el cierre final: se habilitó `EstadoServidorPantalla`, se restringió `CorsLayer` a orígenes explícitos, se eliminaron funciones muertas y parámetros sin uso en `aplicar_cuota_de_grupo.rs`/`server_cc`, se corrigió `git.rs`/`despachador.rs` y se retiró `server_cc/Cargo.lock` usando el `Cargo.lock` del workspace — estimacion: 4 h (completada)
+- **Condicion de disparo:** Cerrada antes de la entrega final.
 
 ## D-006 — Lecturas repetidas en patrimonio, cobertura parcial de eventos y filtro por prefijos
 - **Que y donde:** Cinco lecturas de `listar_eventos()` por consulta en `consultar_patrimonio.rs` y `repositorio.rs`, cobertura de 4 de 14 variantes de `EventoLibro` en `sqlite_eventos_test.rs`, y filtrado de errores por prefijos de texto en `invocar.ts`.
@@ -67,3 +67,17 @@
 - **Impacto si no se paga:** Afecta al equipo backend (`M3`/`M5`) ante el riesgo de divergencia futura entre la vista previa/cola offline de Tauri y la validación autoritativa de `server_cc` si cambian las reglas de división.
 - **Como resolverla:** Extraer las funciones puras de validación y reparto de gastos compartidos a un crate común del workspace reutilizado por `server_cc` y `tauri-app/src-tauri` — estimacion: 3 h
 - **Condicion de disparo:** Antes de agregar nuevas reglas de división o cambiar la lógica de reparto de gastos compartidos.
+
+## D-008 — Firma de instaladores Android (`.apk`) dependiente de secretos externos en GitHub Actions
+- **Que y donde:** La firma de distribución del `.apk` en `.github/workflows/release.yml` (`android-apk`) y `tauri-app/src-tauri/gen/android/app/build.gradle.kts` requiere los cuatro secretos externos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD` descritos en `docs/adr/ADR-021-inclusion-instalador-android.md`.
+- **Por que se acepto:** Por seguridad (`RES-07`) el repositorio no debe almacenar ningún `.keystore` ni sus contraseñas, delegando la firma a secretos configurados en el entorno de GitHub Actions.
+- **Impacto si no se paga:** Afecta al proceso de publicación móvil (`M4`/`M5`): si faltan los secretos en el repositorio de GitHub, el job `android-apk` falla explícitamente al ejecutar un tag `v*` en lugar de emitir un `.apk` sin firmar.
+- **Como resolverla:** Generar o rotar un keystore de producción bajo custodia del equipo y registrar los cuatro secretos en Settings -> Secrets and variables -> Actions de GitHub — estimacion: 1 h
+- **Condicion de disparo:** Al configurar por primera vez o rotar los certificados de firma antes de publicar un tag `v*`.
+
+## D-009 — Claves de idempotencia sin caducidad ni poda automática en `server_cc` (`MI-02`)
+- **Que y donde:** La tabla `idempotencia_claves` en `server_cc/src/db.rs` y `server_cc/src/db/migraciones.rs` conserva indefinidamente todas las respuestas cacheadas por `(clave, usuario_id, ruta)`, sin TTL ni limpieza periódica (documentado en `docs/c4/README.md`).
+- **Por que se acepto:** Todavía no existe un plazo máximo definido para reintentos de la cola offline en dispositivos desconectados, por lo que purgar claves arbitrariamente podría causar duplicación si un dispositivo reconecta semanas después.
+- **Impacto si no se paga:** Afecta al almacenamiento y mantenimiento de `server_cc` (`M5`) porque `idempotencia_claves` crece de forma monótona conforme se registran gastos compartidos.
+- **Como resolverla:** Definir un TTL oficial de cola offline (por ejemplo 30 días), añadir expiración en `cola_gastos_offline` y ejecutar una poda periódica (`DELETE FROM idempotencia_claves WHERE creado_en < ...`) al arrancar o en tarea programada de `server_cc` — estimacion: 2 h
+- **Condicion de disparo:** Cuando la aplicación pase a operar con volumen sostenido en producción o se fije una ventana máxima oficial de retención offline.

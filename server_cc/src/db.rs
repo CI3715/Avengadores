@@ -635,6 +635,49 @@ pub fn verificar_miembro_activo(
     }
 }
 
+/// Obtiene en una sola consulta los miembros activos (`usuario_id -> username`) de un grupo (MI-33).
+pub fn obtener_mapa_miembros_activos(
+    pool: &DbPool,
+    grupo_id: &str,
+) -> Result<std::collections::HashMap<String, String>, ApiError> {
+    let conn = pool.lock().map_err(|_| ApiError::interno())?;
+
+    let grupo_existe: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM grupos WHERE id = ?1",
+            params![grupo_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|c| c > 0)
+        .map_err(|_| ApiError::interno())?;
+
+    if !grupo_existe {
+        return Err(ApiError::no_encontrado("Grupo no encontrado"));
+    }
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT gm.usuario_id, u.username
+             FROM grupo_miembros gm
+             JOIN usuarios u ON u.id = gm.usuario_id
+             WHERE gm.grupo_id = ?1 AND gm.estado = 'ACEPTADO'",
+        )
+        .map_err(|_| ApiError::interno())?;
+
+    let filas = stmt
+        .query_map(params![grupo_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(|_| ApiError::interno())?;
+
+    let mut miembros = std::collections::HashMap::new();
+    for fila in filas {
+        let (uid, username) = fila.map_err(|_| ApiError::interno())?;
+        miembros.insert(uid, username);
+    }
+    Ok(miembros)
+}
+
 /// Crea un grupo de forma transaccional e inserta al creador como miembro ADMIN y ACEPTADO (RF-COM-01).
 pub fn crear_grupo_con_admin(
     pool: &DbPool,
@@ -1458,59 +1501,6 @@ pub fn consultar_cambios_usuario(
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     Ok((eventos, nuevo_cursor, quedan_mas))
-}
-
-pub fn buscar_idempotencia_clave(
-    pool: &DbPool,
-    clave: &str,
-    usuario_id: &str,
-    ruta: &str,
-) -> std::result::Result<Option<IdempotenciaClaveDb>, ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en
-             FROM idempotencia_claves
-             WHERE clave = ?1 AND usuario_id = ?2 AND ruta = ?3",
-        )
-        .map_err(|_| ApiError::interno())?;
-
-    stmt.query_row(params![clave, usuario_id, ruta], |row| {
-        let status_int: i32 = row.get(4)?;
-        Ok(IdempotenciaClaveDb {
-            clave: row.get(0)?,
-            usuario_id: row.get(1)?,
-            ruta: row.get(2)?,
-            request_hash: row.get(3)?,
-            response_status: status_int as u16,
-            response_body: row.get(5)?,
-            creado_en: row.get(6)?,
-        })
-    })
-    .optional()
-    .map_err(|_| ApiError::interno())
-}
-
-pub fn guardar_idempotencia_clave(
-    pool: &DbPool,
-    registro: &IdempotenciaClaveDb,
-) -> std::result::Result<(), ApiError> {
-    let conn = pool.lock().map_err(|_| ApiError::interno())?;
-    conn.execute(
-        "INSERT INTO idempotencia_claves (clave, usuario_id, ruta, request_hash, response_status, response_body, creado_en)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            registro.clave,
-            registro.usuario_id,
-            registro.ruta,
-            registro.request_hash,
-            registro.response_status as i32,
-            registro.response_body,
-            registro.creado_en
-        ],
-    )
-    .map_err(|_| ApiError::interno())?;
-    Ok(())
 }
 
 pub fn obtener_precision_grupo(pool: &DbPool, grupo_id: &str) -> Result<u32, ApiError> {

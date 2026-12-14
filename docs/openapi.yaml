@@ -322,7 +322,7 @@ paths:
     post:
       summary: Crear un grupo de gastos compartidos
       operationId: crearGrupo
-      description: 'Crea un grupo definiendo nombre, moneda ISO de 3 letras obligatoria, descripción y actividad
+      description: 'Crea un grupo definiendo nombre, moneda obligatoria (3 a 5 caracteres alfanuméricos, por ejemplo `USD`, `VES` o `USDT`), descripción y actividad
         opcionales. El creador se registra atómicamente como miembro ADMIN aceptado (RF-COM-01).
 
         '

@@ -6,27 +6,6 @@ import type {
   MovimientoDetalleDto,
   RegistrarMovimientoPayload,
 } from "../tipos/movimiento";
-import type { ErrorApp } from "../tipos/errores";
-
-interface VistaPreviaMovimiento {
-  deja_saldo_negativo: boolean;
-}
-
-let vistaPreviaDisponible = true;
-
-export async function previsualizarMovimiento(payload: RegistrarMovimientoPayload): Promise<VistaPreviaMovimiento | null> {
-  if (!vistaPreviaDisponible) return null;
-  try {
-    return await invocar<VistaPreviaMovimiento>("previsualizar_movimiento", { payload });
-  } catch (e) {
-    const error = e as ErrorApp;
-    if (error.codigo === "comando_no_disponible") {
-      vistaPreviaDisponible = false;
-      return null;
-    }
-    throw e;
-  }
-}
 
 // Anota un gasto o un ingreso. Si los datos no son válidos, el núcleo lo rechaza con un ErrorApp
 export function registrarMovimiento(payload: RegistrarMovimientoPayload): Promise<MovimientoDetalleDto> {

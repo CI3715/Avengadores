@@ -8,7 +8,7 @@ use aplicacion::casos_de_uso::{
     CrearCategoriaCmd, CrearCategoriaUseCase, CrearCuentaCmd, CrearCuentaUseCase,
     GestionarMonedasUseCase, ListarCategoriasUseCase, ListarCuentasUseCase, ListarMonedasUseCase,
     ListarTasasUseCase, ObtenerDetalleCuentaUseCase, RegistrarMovimientoCmd,
-    RegistrarMovimientoUseCase, RegistrarTasaUseCase,
+    RegistrarMovimientoUseCase, RegistrarTasaUseCase, RenombrarCategoriaUseCase,
 };
 use aplicacion::dtos::{formatear_monto, CrearMonedaDto, RegistrarTasaDto};
 use aplicacion::errores::ErrorAplicacion;
@@ -1291,4 +1291,54 @@ fn test_punto_4_fechas_formato_latinoamericano_patrimonio() {
         detalle
     );
     assert_eq!(detalle, "15/10/2026 · BCE");
+}
+
+#[test]
+fn test_corregir_movimiento_devuelve_nombre_vigente_de_categoria_renombrada() {
+    let (mut repo, reloj, generador) = crear_entorno_prueba();
+
+    let cuenta = CrearCuentaUseCase::nuevo(&mut repo, &reloj, &generador, "pc")
+        .ejecutar(CrearCuentaCmd {
+            nombre: "Principal".into(),
+            tipo: "efectivo".into(),
+            moneda: "USD".into(),
+            saldo_inicial: Decimal::new(50000, 2),
+        })
+        .unwrap();
+
+    let cat = CrearCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "pc")
+        .ejecutar(CrearCategoriaCmd {
+            nombre: "Salidas".into(),
+            tipo: "gasto".into(),
+        })
+        .unwrap();
+
+    let mov = RegistrarMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "pc")
+        .ejecutar(RegistrarMovimientoCmd {
+            cuenta_id: cuenta.id.clone(),
+            tipo_movimiento: "Gasto".into(),
+            monto: Decimal::new(1500, 2),
+            moneda: "USD".into(),
+            categoria_id: cat.id.clone(),
+            descripcion: "Cine".into(),
+            fecha: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+        })
+        .unwrap();
+
+    RenombrarCategoriaUseCase::nuevo(&mut repo, &reloj, &generador, "pc")
+        .ejecutar(&cat.id, "Ocio Nocturno")
+        .unwrap();
+
+    let corregido = CorregirMovimientoUseCase::nuevo(&mut repo, &reloj, &generador, "pc")
+        .ejecutar(CorregirMovimientoCmd {
+            cuenta_id: cuenta.id,
+            movimiento_original_id: mov.id,
+            nuevo_monto: Decimal::new(2000, 2),
+            nueva_categoria_id: Some(cat.id),
+            nueva_descripcion: Some("Cine IMAX".into()),
+            nueva_fecha: None,
+        })
+        .unwrap();
+
+    assert_eq!(corregido.categoria_nombre, "Ocio Nocturno");
 }

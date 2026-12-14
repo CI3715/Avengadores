@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     errores::ErrorAplicacion,
     proyeccion_e9::proyectar_categorias,
-    puertos::{GeneradorId, Reloj, RepositorioSincronizacion},
+    puertos::RepositorioSincronizacion,
     soporte_sync::{
         construir_glosa_gasto_grupo, existe_evento_servidor, validar_coincidencia_moneda,
     },
@@ -44,36 +44,19 @@ pub struct ReporteAplicarCuotas {
     pub duplicados_ignorados: usize,
 }
 
-pub struct AplicarCuotaDeGrupoUseCase<'a, R, C, G>
+pub struct AplicarCuotaDeGrupoUseCase<'a, R>
 where
     R: RepositorioSincronizacion,
-    C: Reloj,
-    G: GeneradorId,
 {
     pub repo: &'a mut R,
-    pub reloj: &'a C,
-    pub generador_id: &'a G,
-    pub dispositivo: String,
 }
 
-impl<'a, R, C, G> AplicarCuotaDeGrupoUseCase<'a, R, C, G>
+impl<'a, R> AplicarCuotaDeGrupoUseCase<'a, R>
 where
     R: RepositorioSincronizacion,
-    C: Reloj,
-    G: GeneradorId,
 {
-    pub fn nuevo(
-        repo: &'a mut R,
-        reloj: &'a C,
-        generador_id: &'a G,
-        dispositivo: impl Into<String>,
-    ) -> Self {
-        Self {
-            repo,
-            reloj,
-            generador_id,
-            dispositivo: dispositivo.into(),
-        }
+    pub fn nuevo(repo: &'a mut R) -> Self {
+        Self { repo }
     }
 
     pub fn ejecutar_con_metricas(

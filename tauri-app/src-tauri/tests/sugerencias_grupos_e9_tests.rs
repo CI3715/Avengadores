@@ -235,9 +235,6 @@ fn categoria_por_defecto_en_grupos_validaciones_y_aplicacion_de_partes() {
         let aplicadas = despachar_partes_pendientes_grupo(
             &mut repo,
             &conn,
-            &state.reloj,
-            &state.generador_id,
-            &state.dispositivo,
             "alejandro",
             "grp-amigos",
             &cuenta_usd.to_string(),
@@ -282,9 +279,6 @@ fn categoria_por_defecto_en_grupos_validaciones_y_aplicacion_de_partes() {
         let aplicadas = despachar_partes_pendientes_grupo(
             &mut repo,
             &conn,
-            &state.reloj,
-            &state.generador_id,
-            &state.dispositivo,
             "alejandro",
             "grp-amigos",
             &cuenta_usd.to_string(),

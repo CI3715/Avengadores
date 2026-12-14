@@ -67,8 +67,7 @@ fn aplicar(
     nuevo: i64,
     cuotas: &[AplicarCuotaDeGrupoDto],
 ) -> Result<usize, ErrorAplicacion> {
-    AplicarCuotaDeGrupoUseCase::nuevo(repo, &RelojSistema, &GeneradorIdUuid, "prueba")
-        .ejecutar("beto", anterior, nuevo, cuotas)
+    AplicarCuotaDeGrupoUseCase::nuevo(repo).ejecutar("beto", anterior, nuevo, cuotas)
 }
 
 fn contar_cuotas(repo: &RepositorioSqlite) -> usize {

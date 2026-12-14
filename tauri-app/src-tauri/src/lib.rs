@@ -1087,9 +1087,6 @@ async fn asociar_cuenta_grupo(
         sincronizacion::despachar_partes_pendientes_grupo(
             &mut repo,
             &local_conn,
-            &state.reloj,
-            &state.generador_id,
-            &state.dispositivo,
             &usuario_id,
             &grupo_id,
             &cuenta_id,
@@ -1140,9 +1137,6 @@ async fn sincronizar_ahora(
         &state.local_db,
         &state.cliente_servidor,
         &token,
-        &state.reloj,
-        &state.generador_id,
-        &state.dispositivo,
         &usuario.id,
     )
     .await;
