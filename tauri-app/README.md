@@ -9,17 +9,16 @@ La siguiente estructura es un **ejemplo** de lo que debería contener cada carpe
 ```
 src/
 ├── main.tsx, App.tsx
-├── tipos/        moneda, cuenta, movimiento, categoria, errores, ping
-├── servicios/    invocar, monedas/cuentas/movimientos/categoriasServicio, servidorServicio
-├── hooks/        usePing, useMonedas, useCuentas, useDetalleCuenta, useCategorias
+├── tipos/        moneda, cuenta, movimiento, categoria, errores
+├── servicios/    invocar, monedas/cuentas/movimientos/categoriasServicio
+├── hooks/        useMonedas, useCuentas, useDetalleCuenta, useCategorias
 ├── componentes/
 │   ├── layout/   SideBar, SideBarButton, MainPage, layout.css
 │   └── comunes/  Boton, CampoFormulario, MensajeError, EstadoVacio, Modal
 ├── pantallas/
 │   ├── mis-cuentas/      MisCuentasPantalla, ListaCuentas, TarjetaCuenta, SubtotalesMoneda, FormularioNuevaCuenta
 │   ├── detalle-cuenta/   DetalleCuentaPantalla, ComposicionSaldo, ListaMovimientos, FilaMovimiento, FormularioMovimiento, FormularioCorreccion
-│   ├── categorias/       FormularioNuevaCategoria
-│   └── estado-servidor/  EstadoServidorPantalla
+│   └── categorias/       FormularioNuevaCategoria
 ├── utilidades/   fechas.ts
 └── estilos/      global.css, variables.css
 ```
@@ -52,7 +51,6 @@ Una subcarpeta por cada pantalla de la app, con sus `.tsx` y `.css`. Dentro de c
 - `mis-cuentas/` (Entrega 2): lista de cuentas, subtotales por moneda y formulario de nueva cuenta.
 - `detalle-cuenta/` (Entrega 3): saldo y su composición, lista de movimientos, registrar gasto o ingreso y corregir movimientos.
 - `categorias/` (Entrega 3): crear categorías personalizadas.
-- `estado-servidor/` (Entrega 1): verificar la conexión con el servidor (ping).
 
 **`utilidades/`**
 Archivos `.ts` con funciones pequeñas y puras de presentación, por ejemplo `fechas.ts`, para mostrar fechas en formato local. **Aquí no van cálculos de dinero ni validaciones**: eso lo hace el núcleo en Rust.

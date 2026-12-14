@@ -1,5 +1,5 @@
 // MainPage.tsx — Contenedor del área principal a la derecha de la SideBar. 
-// Aquí se renderiza la pantalla activa (MisCuentasPantalla, EstadoServidorPantalla...), que trae su propia CabeceraPagina.
+// Aquí se renderiza la pantalla activa (MisCuentasPantalla, DetalleCuentaPantalla...), que trae su propia CabeceraPagina.
 import type { ReactNode } from "react";
 
 interface MainPageProps {

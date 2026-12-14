@@ -927,18 +927,6 @@ pub fn obtener_siguiente_secuencia_lote(conn: &Connection) -> Result<u64, rusqli
     Ok(siguiente)
 }
 
-pub fn guardar_url_servidor_local(conn: &Connection, url: &str) -> Result<(), rusqlite::Error> {
-    guardar_sync_config(conn, "url_servidor_central", url.trim())
-}
-
-pub fn obtener_url_servidor_local(conn: &Connection) -> Option<String> {
-    obtener_sync_config(conn, "url_servidor_central")
-        .ok()
-        .flatten()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

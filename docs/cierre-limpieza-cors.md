@@ -21,9 +21,10 @@ Se mantienen el hash y la extracción de clave cocreados con pi que sí se usan.
 La trazabilidad del código retirado permanece en el historial Git.
 El validador de moneda no se elimina: ya es la implementación común del servidor.
 
-La pantalla Estado del servidor queda accesible desde Ajustes en la barra
-lateral, utilizando su ruta e implementación existentes. El botón deja de estar
-comentado. No se agrega cálculo de negocio a React.
+La pantalla Estado del servidor y su entrada comentada en la barra lateral se
+retiran de la interfaz de usuario para no exponer configuración técnica al
+usuario final ni mantener código comentado o pantallas huérfanas. No se agrega
+cálculo de negocio a React.
 
 La prueba `test_serializar_payload_offline_error` ahora fuerza un error real
 de Serialize y exige Err, en lugar de probar de nuevo un resultado exitoso.

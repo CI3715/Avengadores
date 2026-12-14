@@ -11,7 +11,6 @@ import SideBar from "./componentes/layout/SideBar";
 import MainPage from "./componentes/layout/MainPage";
 import MisCuentasPantalla from "./pantallas/mis-cuentas/MisCuentasPantalla";
 import DetalleCuentaPantalla from "./pantallas/detalle-cuenta/DetalleCuentaPantalla";
-import EstadoServidorPantalla from "./pantallas/estado-servidor/EstadoServidorPantalla";
 import TasasPantalla from "./pantallas/tasas/TasasPantalla";
 import CategoriasPantalla from "./pantallas/categorias/CategoriasPantalla";
 import PresupuestosPantalla from "./pantallas/presupuestos/PresupuestosPantalla";
@@ -31,7 +30,6 @@ import type { GrupoTasas } from "./pantallas/tasas/gruposTasa";
 export type Pantalla =
   | "mis-cuentas"
   | "detalle-cuenta"
-  | "estado-servidor"
   | "tasas"
   | "categorias"
   | "presupuestos"
@@ -117,7 +115,6 @@ function ContenidoApp() {
                 onAbrirGrupo={abrirGrupoCompartido}
               />
             )}
-            {pantalla === "estado-servidor" && <EstadoServidorPantalla />}
             {pantalla === "tasas" && <TasasPantalla onAbrirGrupo={abrirGrupo} />}
             {pantalla === "categorias" && <CategoriasPantalla />}
             {pantalla === "presupuestos" && <PresupuestosPantalla />}

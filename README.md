@@ -38,9 +38,7 @@ El servidor central colaborativo (`server_cc`) se configura mediante variables d
 
 | Variable | Tipo / Valor por defecto | Descripción |
 |---|---|---|
-| `SERVER_URL` | `http://127.0.0.1:3000` | URL base que el cliente HTTP de Rust comparte entre el ping, la autenticación y las funciones colaborativas. Se define en el entorno del proceso Tauri. |
-
-Para verificar el ping desde **Estado del servidor**, consulta la [corrección de la Entrega 1](docs/correccion-entrega-1-ping.md#demostración-local).
+| `SERVER_URL` | `http://127.0.0.1:3000` | URL base que el cliente HTTP de Rust comparte entre la autenticación y las funciones colaborativas. Se define en el entorno del proceso Tauri o al compilar el release. |
 
 ---
 
