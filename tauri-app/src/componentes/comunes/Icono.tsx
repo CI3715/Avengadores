@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 // Lista de nombres válidos
 export type NombreIcono =
   | "billetera"
-  | "servidor"
   | "efectivo"
   | "banco"
   | "billetera_digital"
@@ -49,13 +48,6 @@ const trazos: Record<NombreIcono, ReactNode> = {
       <path d="M3 10h18" />
       <path d="M6 6V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
       <circle cx="16.5" cy="14.5" r="1" />
-    </>
-  ),
-  servidor: (
-    <>
-      <rect x="4" y="4" width="16" height="6" rx="1.5" />
-      <rect x="4" y="14" width="16" height="6" rx="1.5" />
-      <path d="M8 7h.01M8 17h.01" />
     </>
   ),
   // Tipos de cuenta: efectivo, banco y billetera digital.
