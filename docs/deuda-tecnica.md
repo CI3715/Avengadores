@@ -51,7 +51,7 @@
 - **Que y donde:** Parámetros sin usar en `aplicar_cuota_de_grupo.rs`, pruebas o argumentos fijos en `despachador.rs` y `git.rs`, `EstadoServidorPantalla` comentada en `SideBar.tsx`, `CorsLayer::permissive()` en `server_cc/src/lib.rs`, helpers sin uso en `server_cc/src/db.rs` y `validaciones_grupos.rs`, y `server_cc/Cargo.lock` con `.gitignore` incompleto en `server_cc/`.
 - **Por que se acepto:** Se dejaron helpers, pruebas rápidas, rutas comentadas y configuraciones permisivas durante el desarrollo iterativo para no bloquear pruebas locales ni integraciones entre módulos.
 - **Impacto si no se paga:** Afectaba a todo el equipo (`M1+M3+M4+M5`) por mayor ruido de mantenimiento, señales engañosas en pruebas, exposición permisiva de CORS en el servidor y duplicación de lockfiles.
-- **Como resolverla:** Resuelta en el cierre final: se habilitó `EstadoServidorPantalla`, se restringió `CorsLayer` a orígenes explícitos, se eliminaron funciones muertas y parámetros sin uso en `aplicar_cuota_de_grupo.rs`/`server_cc`, se corrigió `git.rs`/`despachador.rs` y se retiró `server_cc/Cargo.lock` usando el `Cargo.lock` del workspace — estimacion: 4 h (completada)
+- **Como resolverla:** Resuelta en el cierre final: se retiró `EstadoServidorPantalla` y su código asociado de la interfaz por no aportar valor al usuario final, se restringió `CorsLayer` a orígenes explícitos, se eliminaron funciones muertas y parámetros sin uso en `aplicar_cuota_de_grupo.rs`/`server_cc`, se corrigió `git.rs`/`despachador.rs` y se retiró `server_cc/Cargo.lock` usando el `Cargo.lock` del workspace — estimacion: 4 h (completada)
 - **Condicion de disparo:** Cerrada antes de la entrega final.
 
 ## D-006 — Lecturas repetidas en patrimonio, cobertura parcial de eventos y filtro por prefijos

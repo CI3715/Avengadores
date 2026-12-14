@@ -9,7 +9,7 @@ La Entrega 10 requiere desplegar `server_cc` en un proveedor con nivel gratuito 
 
 ## Decisión
 * **Servidor (`server_cc`):** Desplegar en **Render** (Free Web Service mediante `server_cc/Dockerfile` multi-stage con HTTPS automático), manteniendo SQLite (`server_cc.db`) con migraciones versionadas idempotentes al arranque (`server_cc/src/db/migraciones.rs` y `server_cc/src/db.rs`) y **desactivando el Auto-Deploy** en Render para que las publicaciones de nuevas versiones del cliente en `main` no reinicien el servidor.
-* **Configuración de URL en cliente:** Resolver la URL base en `cliente.rs` y `EstadoServidorPantalla.tsx` priorizando la URL configurada y persistida localmente en runtime (editable sin sesión activa), luego `SERVER_URL` de compilación/entorno (`option_env!("SERVER_URL")`), y por último `http://127.0.0.1:3000`.
+* **Configuración de URL en cliente:** Resolver la URL base en `cliente.rs` priorizando la URL persistida localmente si existiera, luego `SERVER_URL` de compilación/entorno (`option_env!("SERVER_URL")`), y por último `http://127.0.0.1:3000`, sin exponer una pantalla de configuración de servidor al usuario final.
 * **Releases de escritorio:** Generar `.msi` (Windows) y `.deb` (Linux) desde el mismo commit al publicar un tag `v*` mediante `.github/workflows/release.yml` (previo job de calidad), adjuntando `LICENSE`, `THIRD-PARTY-NOTICES` y `SHA256SUMS.txt`.
 
 ## Alternativas consideradas
