@@ -3,11 +3,11 @@
 //! - Convierte el detalle que envía el servidor en textos para mostrar: montos con formato local ("1.234,56"),
 //!   balances con signo ("+36,66", "−48,33"), el porcentaje de cada parte y el largo de la barra de cada balance.
 //!   Así la interfaz no formatea ni calcula dinero.
-//! - `previsualizar_division` calcula EN VIVO cuánto le toca a cada participante, con decimales exactos (RNF-08)
-//!   y el mismo procedimiento que el servidor (INV-07, ESC-10): partes truncadas a céntimos y el residuo repartido
-//!   de a un céntimo en orden alfabético de nombre de usuario. Es solo una vista previa: al registrar,
-//!   el servidor vuelve a validar y calcular, y lo que se guarda es lo del servidor.
-//!   DEUDA TÉCNICA: este cálculo repite el de server_cc/src/division.rs; lo ideal es un crate compartido por ambos.
+//! - `previsualizar_division` / `previsualizar_division_con_precision` calculan EN VIVO cuánto le toca a cada
+//!   participante, con decimales exactos (RNF-08) y el mismo procedimiento que el servidor (INV-07, ESC-10):
+//!   partes truncadas según la precisión del grupo (`2..=8` decimales) y el residuo repartido por unidad mínima
+//!   (`10^-decimales`) en orden alfabético de nombre de usuario. Es solo una vista previa: al registrar, el servidor
+//!   vuelve a validar y calcular, y lo que se guarda es lo del servidor (ver deuda registrada `D-007` en `docs/deuda-tecnica.md`).
 
 use std::str::FromStr;
 

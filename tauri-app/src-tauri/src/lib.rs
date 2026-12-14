@@ -860,13 +860,52 @@ async fn obtener_grupo(
     }
 }
 
+/// Resultado estructurado al registrar un gasto de grupo desde Tauri (MI-07).
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+#[serde(tag = "estado", rename_all = "snake_case")]
+pub enum ResultadoRegistroGastoDto {
+    Registrado { gasto: GastoRemoto },
+    EnCola { id: String },
+}
+
+fn guardar_gasto_en_cola_red(
+    conn: &rusqlite::Connection,
+    key: &str,
+    grupo: &GrupoRemoto,
+    gasto: &RegistrarGastoRemoto,
+) -> Result<ResultadoRegistroGastoDto, ErrorValidacionDto> {
+    let mut val = serde_json::to_value(gasto).map_err(error_sistema)?;
+    val["nombre_grupo"] = serde_json::Value::String(grupo.nombre.clone());
+    val["moneda"] = serde_json::Value::String(grupo.moneda.clone());
+    val["decimales"] = serde_json::json!(grupo.decimales);
+    let payload_json = serde_json::to_string(&val).map_err(error_sistema)?;
+    let id_cola = uuid::Uuid::new_v4().to_string();
+    sincronizacion::persistencia_local::encolar_gasto_offline(
+        conn,
+        &id_cola,
+        key,
+        &grupo.id,
+        &payload_json,
+    )
+    .map_err(|err_sql| {
+        error_campo(
+            "cola_offline",
+            format!(
+                "Sin conexión y no se pudo guardar en la cola local: {}",
+                err_sql
+            ),
+        )
+    })?;
+    Ok(ResultadoRegistroGastoDto::EnCola { id: id_cola })
+}
+
 /// Comando IPC para registrar un gasto compartido (RF-COM-04, RF-COM-05).
 /// Valida simétricamente antes de enviar, solo encola ante fallo real de red (MI-07, MI-08).
 #[tauri::command]
 async fn registrar_gasto(
     state: State<'_, AppState>,
     payload: RegistrarGastoPayload,
-) -> Result<GastoRemoto, ErrorValidacionDto> {
+) -> Result<ResultadoRegistroGastoDto, ErrorValidacionDto> {
     let concepto_trim = payload.concepto.trim();
     if concepto_trim.is_empty() {
         return Err(error_campo("concepto", "El concepto no puede estar vacío."));
@@ -942,26 +981,13 @@ async fn registrar_gasto(
         .await;
 
     match resultado {
-        Ok(gasto_creado) => Ok(gasto_creado),
+        Ok(gasto_creado) => Ok(ResultadoRegistroGastoDto::Registrado {
+            gasto: gasto_creado,
+        }),
         Err(e) if e.es_error_red => {
             // Fallo de transporte/red únicamente (MI-07): encolar en SQLite local con Idempotency-Key.
             let conn = state.local_db.lock().map_err(error_sistema)?;
-            let mut val = serde_json::to_value(&gasto).map_err(error_sistema)?;
-            val["nombre_grupo"] = serde_json::Value::String(grupo.nombre);
-            val["moneda"] = serde_json::Value::String(grupo.moneda);
-            val["decimales"] = serde_json::json!(grupo.decimales);
-            let payload_json = serde_json::to_string(&val).map_err(error_sistema)?;
-            sincronizacion::guardar_en_cola_offline(&conn, &key, &payload.grupo_id, &payload_json)
-                .map_err(|err_sql| {
-                    error_campo(
-                        "cola_offline",
-                        format!(
-                            "Sin conexión y no se pudo guardar en la cola local: {}",
-                            err_sql
-                        ),
-                    )
-                })?;
-            Err(e.dto)
+            guardar_gasto_en_cola_red(&conn, &key, &grupo, &gasto)
         }
         Err(e) => purgar_si_vencida(&state, Err(e.dto)),
     }
@@ -1303,6 +1329,26 @@ pub struct ConfigurarSyncPayload {
     pub rama_git: Option<String>,
     pub frase_paso: Option<String>,
     pub credenciales_git: Option<String>,
+    #[serde(default)]
+    pub borrar_credenciales_git: bool,
+}
+
+fn actualizar_credenciales_git_sync_con<G, B>(
+    creds_a_guardar: Option<&str>,
+    borrar_credenciales_git: bool,
+    guardar: G,
+    borrar: B,
+) -> Result<(), ErrorValidacionDto>
+where
+    G: FnOnce(&str) -> Result<(), String>,
+    B: FnOnce() -> Result<(), String>,
+{
+    if let Some(c) = creds_a_guardar {
+        guardar(c).map_err(|e| error_campo("credenciales_git", e))?;
+    } else if borrar_credenciales_git {
+        borrar().map_err(|e| error_campo("borrar_credenciales_git", e))?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -1431,10 +1477,13 @@ fn configurar_sincronizacion_multidispositivo(
         _ => None,
     };
 
-    // Validar y guardar credenciales Git primero antes de sobrescribir frase_paso (MI-28)
-    if let Some(ref c) = creds_a_guardar {
-        sesion::guardar_credenciales_git_sync(c).map_err(|e| error_campo("credenciales_git", e))?;
-    }
+    // Validar y guardar/borrar credenciales Git primero antes de sobrescribir frase_paso (MI-19, MI-28)
+    actualizar_credenciales_git_sync_con(
+        creds_a_guardar.as_deref(),
+        payload.borrar_credenciales_git,
+        sesion::guardar_credenciales_git_sync,
+        sesion::borrar_credenciales_git_sync,
+    )?;
     if let Some(ref f) = frase_a_guardar {
         sesion::guardar_frase_paso_sync(f).map_err(|e| error_campo("frase_paso", e))?;
     }
@@ -2438,5 +2487,121 @@ mod validacion_gastos_locales_tests {
         gasto.regla = ReglaDivision::Porcentajes;
         gasto.participantes[0].valor = Some(Decimal::from(100));
         assert!(validar_gasto_grupo_local(&gasto, 2).is_err());
+    }
+}
+
+#[cfg(test)]
+mod contrato_mi07_y_mi19_tests {
+    use super::*;
+    use rust_decimal::Decimal;
+
+    #[test]
+    fn resultado_registro_gasto_serializa_estado_registrado_y_en_cola() {
+        let registrado = ResultadoRegistroGastoDto::Registrado {
+            gasto: GastoRemoto {
+                id: "gasto-123".into(),
+                grupo_id: "grupo-1".into(),
+                concepto: "Mercado".into(),
+                monto: Decimal::new(2550, 2),
+                fecha: "2026-12-13".into(),
+                pagado_por: "u1".into(),
+                regla: ReglaDivision::PartesIguales,
+                divisiones: vec![],
+                creado_en: "2026-12-13T00:00:00Z".into(),
+            },
+        };
+        let json_reg = serde_json::to_value(&registrado).unwrap();
+        assert_eq!(json_reg["estado"], "registrado");
+        assert_eq!(json_reg["gasto"]["id"], "gasto-123");
+
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        sincronizacion::inicializar_tablas_locales(&conn).unwrap();
+        let grupo = GrupoRemoto {
+            id: "grupo-1".into(),
+            nombre: "Viaje".into(),
+            descripcion: None,
+            moneda: "USDT".into(),
+            decimales: 4,
+            actividad: None,
+            creado_por: "u1".into(),
+            creado_en: "2026-12-13T00:00:00Z".into(),
+        };
+        let gasto = RegistrarGastoRemoto {
+            concepto: "Peaje".into(),
+            monto: Decimal::new(12500, 4),
+            fecha: "2026-12-13".into(),
+            pagado_por: "u1".into(),
+            regla: ReglaDivision::PartesIguales,
+            participantes: vec![ParticipanteGastoRemoto {
+                usuario_id: "u1".into(),
+                valor: None,
+            }],
+        };
+
+        let en_cola = guardar_gasto_en_cola_red(&conn, "key-red-1", &grupo, &gasto).unwrap();
+        let json_cola = serde_json::to_value(&en_cola).unwrap();
+        assert_eq!(json_cola["estado"], "en_cola");
+        let cola_id = json_cola["id"].as_str().unwrap();
+        assert!(!cola_id.trim().is_empty());
+
+        let pendientes = sincronizacion::listar_cola_offline_dtos(&conn).unwrap();
+        assert_eq!(pendientes.len(), 1);
+        assert_eq!(pendientes[0].id, cola_id);
+        assert_eq!(pendientes[0].nombre_grupo, "Viaje");
+        assert_eq!(pendientes[0].moneda, "USDT");
+        assert_eq!(pendientes[0].monto_formateado, "1,2500");
+    }
+
+    #[test]
+    fn configurar_sync_procesa_y_deserializa_borrar_credenciales_git() {
+        let sin_flag: ConfigurarSyncPayload = serde_json::from_value(serde_json::json!({
+            "tipo_destino": "GIT",
+            "ruta_destino": "/tmp/repo",
+            "url_git": "https://example.com/repo.git",
+            "rama_git": "main",
+            "frase_paso": null,
+            "credenciales_git": null
+        }))
+        .unwrap();
+        assert!(!sin_flag.borrar_credenciales_git);
+
+        let con_flag: ConfigurarSyncPayload = serde_json::from_value(serde_json::json!({
+            "tipo_destino": "GIT",
+            "ruta_destino": "/tmp/repo",
+            "url_git": "https://example.com/repo.git",
+            "rama_git": "main",
+            "frase_paso": null,
+            "credenciales_git": null,
+            "borrar_credenciales_git": true
+        }))
+        .unwrap();
+        assert!(con_flag.borrar_credenciales_git);
+
+        let mut guardado = None;
+        let mut borrado = false;
+        actualizar_credenciales_git_sync_con(
+            None,
+            true,
+            |c| {
+                guardado = Some(c.to_string());
+                Ok(())
+            },
+            || {
+                borrado = true;
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(guardado.is_none());
+        assert!(borrado);
+
+        let err = actualizar_credenciales_git_sync_con(
+            None,
+            true,
+            |_| Ok(()),
+            || Err("fallo keyring".into()),
+        )
+        .unwrap_err();
+        assert_eq!(err.campo, "borrar_credenciales_git");
     }
 }

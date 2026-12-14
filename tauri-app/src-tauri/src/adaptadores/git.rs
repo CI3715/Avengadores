@@ -415,13 +415,19 @@ impl TransporteSincronizacion for TransporteGit {
             .map_err(|e| format!("Error al leer árbol Git: {}", e))?;
 
         let head_commit = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let head_tree = head_commit.as_ref().and_then(|c| c.tree().ok());
         let hay_cambios = match &head_commit {
             Some(c) => c.tree_id() != tree_oid,
             None => !tree.is_empty(),
         };
 
         if hay_cambios {
-            let mensaje = super::construir_mensaje_commit_sync(&self.dispositivo_id, 1);
+            let cant_archivos = repo
+                .diff_tree_to_tree(head_tree.as_ref(), Some(&tree), None)
+                .map(|diff| diff.deltas().len())
+                .unwrap_or(1)
+                .max(1);
+            let mensaje = super::construir_mensaje_commit_sync(&self.dispositivo_id, cant_archivos);
             let sig = Signature::now("Cuentas Claras Sync", "sync@cuentasclaras.local")
                 .map_err(|e| format!("Error al crear firma Git: {}", e))?;
             let parents: Vec<&git2::Commit> = head_commit.iter().collect();
@@ -475,6 +481,13 @@ mod tests {
             .unwrap();
 
         transporte.publicar_cambios().unwrap();
+
+        let repo = Repository::open(&temp_dir).unwrap();
+        let ultimo_commit = repo.head().unwrap().peel_to_commit().unwrap();
+        assert_eq!(
+            ultimo_commit.message().unwrap(),
+            crate::adaptadores::construir_mensaje_commit_sync("dispositivo_git_1", 2)
+        );
 
         let leido = transporte
             .leer_lote("dispositivo_git_1", "lote_001")
