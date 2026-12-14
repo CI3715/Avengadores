@@ -60,4 +60,10 @@
 - **Impacto si no se paga:** Impacta en el rendimiento de consulta de patrimonio (`M1`/`M2`), deja huecos en las pruebas de persistencia SQLite de eventos y expone a `tauri-app/src/servicios/invocar.ts` a filtrar errores técnicos mediante cadenas literales.
 - **Como resolverla:** Reutilizar una sola lectura de eventos en `ConsultarPatrimonioUseCase`, ampliar `sqlite_eventos_test.rs` a las 14 variantes de `EventoLibro` y asegurar que los comandos Tauri devuelvan `ErrorValidacionDto` tipado sin depender de prefijos en `invocar.ts` — estimacion: 4 h
 - **Condicion de disparo:** Cuando se optimice el rendimiento de consultas o se amplíe la suite de pruebas de infraestructura y IPC.
-```[cite: 16, 17, 18]
+
+## D-007 — Cálculo de vista previa y reglas de división duplicado entre `vista_grupos.rs` y `server_cc/src/division.rs`
+- **Que y donde:** Las validaciones y el reparto de gastos compartidos (`previsualizar_division_con_precision`) viven duplicados en `tauri-app/src-tauri/src/vista_grupos.rs` y en `server_cc/src/division.rs`.
+- **Por que se acepto:** Se priorizó alinear simétricamente ambas implementaciones (`decimales: 2..=8`, `.normalize().scale()`, unicidad de participantes y aritmética `checked_*`) sin introducir todavía un nuevo crate compartido en el workspace antes del cierre.
+- **Impacto si no se paga:** Afecta al equipo backend (`M3`/`M5`) ante el riesgo de divergencia futura entre la vista previa/cola offline de Tauri y la validación autoritativa de `server_cc` si cambian las reglas de división.
+- **Como resolverla:** Extraer las funciones puras de validación y reparto de gastos compartidos a un crate común del workspace reutilizado por `server_cc` y `tauri-app/src-tauri` — estimacion: 3 h
+- **Condicion de disparo:** Antes de agregar nuevas reglas de división o cambiar la lógica de reparto de gastos compartidos.
