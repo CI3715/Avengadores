@@ -24,7 +24,6 @@ use aplicacion::dtos::{
 };
 use aplicacion::ErrorAplicacion;
 use infraestructura::{CifradorXChaCha20, GeneradorIdUuid, RelojSistema, RepositorioSqlite};
-use servicios_remotos::cliente::ResultadoPingDto;
 use servicios_remotos::{
     AmistadRemota, ClienteServidor, CrearGrupoRemoto, GastoRemoto, GrupoDetalleRemoto, GrupoRemoto,
     ListadoAmistadesRemoto, ListadoGruposRemoto, LoginPayload, MiembroGrupoRemoto,
@@ -418,13 +417,6 @@ fn consultar_patrimonio(
 // Conectan Tauri con server_cc, protegen credenciales en Keyring y garantizan autonomía offline (RNF-17).
 // ---------------------------------------------------------------------------
 
-/// Verifica la conexión con el servidor configurado (Entrega 1).
-#[tauri::command]
-async fn ping_servidor(app: tauri::AppHandle) -> ResultadoPingDto {
-    let state = app.state::<AppState>();
-    state.cliente_servidor.ping().await
-}
-
 /// Comando IPC para registrar un nuevo usuario en el servidor central (RF-SOC-01).
 #[tauri::command]
 async fn registrar_usuario(
@@ -510,24 +502,6 @@ async fn cerrar_sesion(state: State<'_, AppState>) -> Result<(), ErrorValidacion
         let _ = sincronizacion::limpiar_usuario_activo(&conn);
     }
     Ok(())
-}
-
-/// Comando IPC para consultar la URL del servidor central vigente en runtime (ME-04).
-#[tauri::command]
-fn obtener_url_servidor(state: State<'_, AppState>) -> Result<String, ErrorValidacionDto> {
-    Ok(state.cliente_servidor.url_base())
-}
-
-/// Comando IPC para actualizar y persistir la URL del servidor central en runtime (ME-04, MI-28).
-#[tauri::command]
-fn configurar_url_servidor(
-    state: State<'_, AppState>,
-    url: String,
-) -> Result<String, ErrorValidacionDto> {
-    let validada = state.cliente_servidor.establecer_url_base(&url)?;
-    let conn = state.local_db.lock().map_err(error_sistema)?;
-    sincronizacion::guardar_url_servidor_local(&conn, &validada).map_err(error_sistema)?;
-    Ok(validada)
 }
 
 // ---------------------------------------------------------------------------
@@ -2050,14 +2024,6 @@ pub fn run() {
                 })?;
 
             let cliente_servidor = ClienteServidor::default();
-            if let Some(url_guardada) = sincronizacion::obtener_url_servidor_local(&local_conn) {
-                if let Err(err) = cliente_servidor.establecer_url_base(&url_guardada) {
-                    eprintln!(
-                        "[Servidor] URL persistida inválida ignorada: {}",
-                        err.mensaje
-                    );
-                }
-            }
 
             app.manage(AppState {
                 repo: Mutex::new(repo),
@@ -2098,9 +2064,6 @@ pub fn run() {
             eliminar_tasa,
             listar_historial_tasas,
             consultar_patrimonio,
-            ping_servidor,
-            obtener_url_servidor,
-            configurar_url_servidor,
             registrar_usuario,
             iniciar_sesion,
             obtener_sesion_activa,
